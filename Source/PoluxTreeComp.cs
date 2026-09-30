@@ -42,6 +42,20 @@ public sealed class CompPoluxTree : ThingComp
         bool canGrow = Plant.Spawned && Plant.GrowthRate > 0f &&
             (Plant.def.plant.vacuumResistant || Plant.Position.GetVacuum(Plant.Map) < 0.5f);
         string result = "PoluxStats_Growth".Translate(percent);
+#if RIMWORLD14 || RIMWORLD15 || RIMWORLD16
+        if (Plant.Spawned && Plant.Map != null)
+        {
+            int pollutedCells = 0;
+            foreach (IntVec3 cell in GenRadial.RadialCellsAround(Plant.Position, 7.9f, true))
+                if (cell.InBounds(Plant.Map) && Plant.Map.pollutionGrid.IsPolluted(cell))
+                    pollutedCells++;
+
+            // A wastepack pollutes roughly five cells; this is deliberately an estimate.
+            int wastepacks = Mathf.CeilToInt(pollutedCells / 5f);
+            float cleanDays = pollutedCells * 25000f / GenDate.TicksPerDay;
+            result += "\n" + "PoluxStats_LocalPollution".Translate(wastepacks, cleanDays.ToString("0.0"));
+        }
+#endif
         if (Plant.LifeStage == PlantLifeStage.Growing && canGrow)
         {
             // This is active growing time at the current rate. Night/rest and
