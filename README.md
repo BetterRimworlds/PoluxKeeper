@@ -3,7 +3,7 @@
 A small RimWorld 1.6 quality-of-life mod for inspecting and locating Polux trees.
 Requires Biotech. Harmony is not required.
 
-Select a Polux tree to see its existing vanilla growth percentage and growth state.
+Select a Polux tree to see its existing vanilla growth percentage.
 While it is growing, the inspect pane also estimates the growing time remaining at
 the current rate. This estimate excludes resting time and cannot predict changes
 in light, temperature, or other growing conditions.
@@ -49,7 +49,7 @@ restart RimWorld after building or updating the assembly.
 
 1. Load a Biotech map with several Polux trees at different growth percentages.
 2. Select each tree and compare the inspect percentage with its vanilla growth
-   value in developer tools. Check immature, paused, and mature states.
+   value in developer tools.
 3. Repeatedly click **Find other Polux trees**. Confirm one tree is selected at a
    time, the camera follows it, and the cycle wraps. Repeat with a single tree.
 4. Zoom out and back in. Confirm distant markers remain readable, show the right

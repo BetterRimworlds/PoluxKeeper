@@ -41,14 +41,7 @@ public sealed class CompPoluxTree : ThingComp
         int percent = Mathf.RoundToInt(Plant.Growth * 100f);
         bool canGrow = Plant.Spawned && Plant.GrowthRate > 0f &&
             (Plant.def.plant.vacuumResistant || Plant.Position.GetVacuum(Plant.Map) < 0.5f);
-        string state = Plant.LifeStage switch
-        {
-            PlantLifeStage.Mature => "PoluxStats_StateMature".Translate(),
-            PlantLifeStage.Sowing => "PoluxStats_StateSowing".Translate(),
-            _ => canGrow ? "PoluxStats_StateGrowing".Translate() : "PoluxStats_StatePaused".Translate()
-        };
-
-        string result = "PoluxStats_Growth".Translate(percent) + "\n" + "PoluxStats_State".Translate(state);
+        string result = "PoluxStats_Growth".Translate(percent);
         if (Plant.LifeStage == PlantLifeStage.Growing && canGrow)
         {
             // This is active growing time at the current rate. Night/rest and
