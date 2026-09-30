@@ -1,0 +1,8 @@
+<Patch>
+  <Operation Class="PatchOperationAdd">
+    <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/comps</xpath>
+    <value>
+      <li Class="BetterRimworlds.PoluxStats.CompPropertiesPoluxTree" />
+    </value>
+  </Operation>
+</Patch>

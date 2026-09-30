@@ -1,0 +1,60 @@
+# PoluxStats
+
+A small RimWorld 1.6 quality-of-life mod for inspecting and locating Polux trees.
+Requires Biotech. Harmony is not required.
+
+Select a Polux tree to see its existing vanilla growth percentage and growth state.
+While it is growing, the inspect pane also estimates the growing time remaining at
+the current rate. This estimate excludes resting time and cannot predict changes
+in light, temperature, or other growing conditions.
+
+The **Find other Polux trees** gizmo selects the next Polux tree on the current map
+and centers the camera on it. Repeated clicks cycle through the trees and wrap
+back to the beginning.
+
+At far zoom, persistent markers show where Polux trees are and their growth
+percentage. Markers scale with zoom and disappear at normal close zoom.
+You can turn them off in the mod settings. Markers and cycling include all Polux
+trees on the map, including trees under fog.
+
+The mod reads `Plant.Growth`; it does not store a separate growth value or change
+growth speed, pollution absorption, spawning, or any other tree behavior. It uses
+vanilla components and an XML patch instead of Harmony patches.
+
+## Build and install
+
+The C# project remains in `Source/` and targets .NET Framework 4.8. Building
+requires a .NET SDK and the managed assemblies from a RimWorld 1.6 installation.
+Run `./build.sh` from this repository's root. The default game installation is
+`/rimworld/1.6-steam`.
+
+```sh
+./build.sh
+# Use a different RimWorld installation:
+RimWorldInstall=/path/to/RimWorld ./build.sh
+# Build and copy the mod into that installation's Mods directory:
+./build.sh /path/to/RimWorld
+# Package the built mod:
+./release.sh /tmp/PoluxStats-1.0.0.zip
+```
+
+These paths assume the Linux game layout (`RimWorldLinux_Data/Managed`).
+
+`./build.sh` writes `PoluxStats.dll` to `/rimworld/1.6/Mods/PoluxStats/1.6/Assemblies/`
+and copies that installed pack to `/rimworld/1.6-steam/Mods/PoluxStats`. The
+assembly is not stored in this repository. Enable the mod after Biotech, and
+restart RimWorld after building or updating the assembly.
+
+## In-game verification
+
+1. Load a Biotech map with several Polux trees at different growth percentages.
+2. Select each tree and compare the inspect percentage with its vanilla growth
+   value in developer tools. Check immature, paused, and mature states.
+3. Repeatedly click **Find other Polux trees**. Confirm one tree is selected at a
+   time, the camera follows it, and the cycle wraps. Repeat with a single tree.
+4. Zoom out and back in. Confirm distant markers remain readable, show the right
+   percentages, and disappear at close zoom.
+5. Save and reload, switch maps, and remove or plant a tree. Confirm the markers
+   and cycling reflect the current map's trees.
+
+Part of the [Better Rimworlds](https://github.com/BetterRimworlds) collection.

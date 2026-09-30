@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <PoluxStats_Growth>Growth: {0}%</PoluxStats_Growth>
+  <PoluxStats_State>State: {0}</PoluxStats_State>
+  <PoluxStats_ActiveGrowthRemaining>Est. active growth remaining: {0} days (excludes rest)</PoluxStats_ActiveGrowthRemaining>
+  <PoluxStats_StateGrowing>Immature</PoluxStats_StateGrowing>
+  <PoluxStats_StatePaused>Paused</PoluxStats_StatePaused>
+  <PoluxStats_StateMature>Mature</PoluxStats_StateMature>
+  <PoluxStats_StateSowing>Sowing</PoluxStats_StateSowing>
+  <PoluxStats_FindOtherTrees>Find other Polux trees</PoluxStats_FindOtherTrees>
+  <PoluxStats_FindOtherTreesDesc>Select and center the next Polux tree on this map.</PoluxStats_FindOtherTreesDesc>
+  <PoluxStats_ShowMarkers>Show Polux tree markers at far zoom</PoluxStats_ShowMarkers>
+</LanguageData>

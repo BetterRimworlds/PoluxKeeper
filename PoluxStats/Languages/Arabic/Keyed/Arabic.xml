@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+<PoluxStats_Growth>النمو: {0}%</PoluxStats_Growth><PoluxStats_State>الحالة: {0}</PoluxStats_State><PoluxStats_ActiveGrowthRemaining>الوقت المتبقي للنمو النشط: {0} يوم (باستثناء الراحة)</PoluxStats_ActiveGrowthRemaining><PoluxStats_StateGrowing>غير ناضج</PoluxStats_StateGrowing><PoluxStats_StatePaused>متوقف</PoluxStats_StatePaused><PoluxStats_StateMature>ناضج</PoluxStats_StateMature><PoluxStats_StateSowing>بذر</PoluxStats_StateSowing><PoluxStats_FindOtherTrees>العثور على أشجار بولكس أخرى</PoluxStats_FindOtherTrees><PoluxStats_FindOtherTreesDesc>تحديد شجرة بولكس التالية وتوسيط الكاميرا عليها في هذه الخريطة.</PoluxStats_FindOtherTreesDesc><PoluxStats_ShowMarkers>إظهار علامات أشجار بولكس عند التصغير</PoluxStats_ShowMarkers>
+</LanguageData>
