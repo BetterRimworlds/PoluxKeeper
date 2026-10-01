@@ -5,4 +5,11 @@
       <li Class="BetterRimworlds.PoluxStats.CompPropertiesPoluxTree" />
     </value>
   </Operation>
+
+  <Operation Class="PatchOperationReplace">
+    <xpath>/Defs/ThingDef[defName="PoluxSeed"]/stackLimit</xpath>
+    <value>
+      <stackLimit>75</stackLimit>
+    </value>
+  </Operation>
 </Patch>
