@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <PoluxStats_Growth>Growth: {0}%</PoluxStats_Growth>
-  <PoluxStats_LocalPollution>Local Pollution: approximately {0} Toxic Wastepacks (Time to clean: {1} days)</PoluxStats_LocalPollution>
-  <PoluxStats_ActiveGrowthRemaining>Est. active growth remaining: {0} days (excludes rest)</PoluxStats_ActiveGrowthRemaining>
+  <PoluxStats_GrowthWithRemaining>Growth: {0}% grown ({1} days remaining)</PoluxStats_GrowthWithRemaining>
+  <PoluxStats_LocalPollution>Area Pollution: {0} Toxic Wastepacks</PoluxStats_LocalPollution>
+  <PoluxStats_TimeToClean>Time to clean: {0} days</PoluxStats_TimeToClean>
   <PoluxStats_FindOtherTrees>Find other Polux trees</PoluxStats_FindOtherTrees>
   <PoluxStats_FindOtherTreesDesc>Select and center the next Polux tree on this map.</PoluxStats_FindOtherTreesDesc>
   <PoluxStats_ShowMarkers>Show Polux tree markers at far zoom</PoluxStats_ShowMarkers>

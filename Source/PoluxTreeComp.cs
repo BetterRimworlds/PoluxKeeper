@@ -39,9 +39,14 @@ public sealed class CompPoluxTree : ThingComp
     public override string CompInspectStringExtra()
     {
         int percent = Mathf.RoundToInt(Plant.Growth * 100f);
-        bool canGrow = Plant.Spawned && Plant.GrowthRate > 0f &&
+        bool canGrow = Plant.Spawned && EstimatedGrowthRate() > 0f &&
             (Plant.def.plant.vacuumResistant || Plant.Position.GetVacuum(Plant.Map) < 0.5f);
         string result = "PoluxStats_Growth".Translate(percent);
+        if (Plant.LifeStage == PlantLifeStage.Growing && canGrow)
+        {
+            float days = (1f - Plant.Growth) * Plant.def.plant.growDays / EstimatedGrowthRate();
+            result = "PoluxStats_GrowthWithRemaining".Translate(percent, days.ToString("0.0"));
+        }
 #if RIMWORLD14 || RIMWORLD15 || RIMWORLD16
         if (Plant.Spawned && Plant.Map != null)
         {
@@ -53,17 +58,34 @@ public sealed class CompPoluxTree : ThingComp
             // A wastepack pollutes roughly five cells; this is deliberately an estimate.
             int wastepacks = Mathf.CeilToInt(pollutedCells / 5f);
             float cleanDays = pollutedCells * 25000f / GenDate.TicksPerDay;
-            result += "\n" + "PoluxStats_LocalPollution".Translate(wastepacks, cleanDays.ToString("0.0"));
+            result += "\n" + "PoluxStats_LocalPollution".Translate(wastepacks);
+            result += "\n" + "PoluxStats_TimeToClean".Translate(cleanDays.ToString("0.0"));
         }
 #endif
-        if (Plant.LifeStage == PlantLifeStage.Growing && canGrow)
-        {
-            // This is active growing time at the current rate. Night/rest and
-            // future fertility or temperature changes can extend calendar time.
-            float days = (1f - Plant.Growth) * Plant.def.plant.growDays / Plant.GrowthRate;
-            result += "\n" + "PoluxStats_ActiveGrowthRemaining".Translate(days.ToString("0.0"));
-        }
         return result;
+    }
+
+    private float EstimatedGrowthRate()
+    {
+        if (!Plant.Spawned || Plant.Map == null)
+            return 0f;
+
+        float nonLightRate = Plant.GrowthRateFactor_Fertility * Plant.GrowthRateFactor_Temperature;
+        if (nonLightRate <= 0f)
+            return 0f;
+
+        // GrowthRate's light factor is zero at night. Sample the celestial glow
+        // over the next 24 hours instead, so the estimate remains finite at night
+        // and follows the map's latitude and the current season's day length.
+        float averageGlow = 0f;
+        int startTick = Find.TickManager.TicksAbs;
+        for (int hour = 0; hour < GenDate.HoursPerDay; hour++)
+            averageGlow += GenCelestial.CelestialSunGlow(Plant.Map, startTick + hour * GenDate.TicksPerHour);
+        averageGlow /= GenDate.HoursPerDay;
+
+        float averageLightRate = GenMath.InverseLerp(
+            Plant.def.plant.growMinGlow, Plant.def.plant.growOptimalGlow, averageGlow);
+        return nonLightRate * averageLightRate;
     }
 
     public override IEnumerable<Gizmo> CompGetGizmosExtra()
