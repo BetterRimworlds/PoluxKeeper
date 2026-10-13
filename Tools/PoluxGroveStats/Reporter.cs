@@ -1,0 +1,188 @@
+/*
+ * This file is part of poluxgrove, a Better Rimworlds Project.
+ *
+ * Copyright © 2026 Theodore R. Smith
+ * Author: Theodore R. Smith <hopeseekr@gmail.com>
+ *   GPG Fingerprint: D8EA 6E4D 5952 159D 7759  2BB4 EEB6 CE72 F441 EC41
+ *
+ * This file is licensed under the MIT License.
+ */
+
+using System.Globalization;
+using System.Text.Json;
+
+namespace BetterRimworlds.PoluxGroveStats;
+
+public static class Reporter
+{
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    private static bool Color(Options options)
+        => !options.NoColor && !options.Json && !Console.IsOutputRedirected;
+
+    private static string Paint(string text, string code, bool useColor)
+        => useColor ? $"\u001b[{code}m{text}\u001b[0m" : text;
+
+    public static void WriteText(List<SaveStats> saves, Options options)
+    {
+        bool color = Color(options);
+        bool first = true;
+        foreach (SaveStats save in saves)
+        {
+            if (!first) Console.WriteLine();
+            first = false;
+
+            Console.WriteLine(Paint($"Save: {save.Path}", "1;36", color));
+            Console.WriteLine($"  RimWorld {save.GameVersion}    date {save.DateString}    tick {save.NowAbsTick:N0}");
+            Console.WriteLine($"  world pollution {save.WorldPollutionUnits:N1} tile-units across " +
+                              $"{save.WorldPollutedTiles:N0} polluted tiles ({(save.WorldTileCount > 0 ? 100.0 * save.WorldPollutedTiles / save.WorldTileCount : 0):N1}% of {save.WorldTileCount:N0})");
+
+            var maps = save.Maps
+                .Where(m => options.OnlyMap == null || m.MapIndex == options.OnlyMap)
+                .Where(m => m.GroundPercent >= options.MinPollution)
+                .ToList();
+
+            if (maps.Count == 0)
+            {
+                Console.WriteLine("  (no maps matched the filter)");
+            }
+
+            foreach (MapStats map in maps)
+                WriteMap(map, options, color);
+
+            foreach (string warning in save.Warnings)
+                Console.WriteLine(Paint("  ! " + warning, "33", color));
+        }
+    }
+
+    private static void WriteMap(MapStats map, Options options, bool color)
+    {
+        string title = $"Map {map.MapIndex} · uniqueID {map.UniqueId} · {map.SizeX}×{map.SizeZ}";
+        if (!string.IsNullOrEmpty(map.Biome)) title += " · " + map.Biome;
+        if (map.Tile >= 0) title += $" · tile {map.Tile}";
+        Console.WriteLine();
+        Console.WriteLine(Paint(title, "1;32", color));
+        Console.WriteLine($"  Parent            {(string.IsNullOrEmpty(map.Parent) ? "(none)" : map.Parent)}");
+        Console.WriteLine($"  Age               {map.MapAgeDays:N1} days" + (map.GenerationTick > 0 ? $" (founded tick {map.GenerationTick:N0})" : ""));
+
+        string atGen = map.AtGenPercent >= 0
+            ? $"{map.AtGenPercent:N1}%  ({map.PollutionAtGen:N0} cells)"
+            : "n/a";
+        Console.WriteLine($"  Ground pollution  {map.GroundPercent:N1}%  ({map.PollutedCells:N0} / {map.TotalCells:N0} cells)");
+        Console.WriteLine($"  At generation     {atGen}    net removed {map.NetRemoved:N0}");
+
+        if (map.WorldTilePercent >= 0)
+        {
+            string rank = map.WorldTileRank > 0
+                ? $"  (#{map.WorldTileRank:N0} of {map.WorldPollutedTiles:N0} polluted tiles, most first)"
+                : "";
+            Console.WriteLine($"  World tile        {map.WorldTilePercent:N1}%{rank}");
+        }
+
+        Console.WriteLine();
+        Console.WriteLine($"  Polux grove       {map.TreeCount:N0} trees  ({map.MatureTrees:N0} mature, {map.GrowingTrees:N0} growing)");
+        Console.WriteLine($"    pumping         {map.PumpedTrees:N0} trees have cleaned {map.CellsCleaned:N0} cells" +
+                          (map.MaxTreePumps > 0 ? $"  (busiest {map.MaxTreePumps:N0})" : ""));
+        double reachPct = map.PollutedCells > 0 ? 100.0 * map.ReachableCells / map.PollutedCells : 0;
+        string reachPctText = reachPct > 0 && reachPct < 0.1 ? "<0.1%" : reachPct.ToString("N1") + "%";
+        Console.WriteLine($"    reach           {map.ReachableCells:N0} of {map.PollutedCells:N0} polluted cells are inside a {options.Radius:0.#} reach ({reachPctText})");
+        Console.WriteLine($"    out of reach    {map.UnreachableCells:N0} cells beyond every tree's roots");
+        Console.WriteLine($"    rate            theoretical {map.TheoreticalCellsPerDay:N1} cells/day; grove actual {map.HistoricalCellsPerDay:N1} cells/day over {map.GroveAgeDays:N0} days");
+        if (map.EtaReachableDays >= 0)
+            Console.WriteLine($"    ETA (reachable) {(map.EtaReachableDays < 1 ? "<1" : map.EtaReachableDays.ToString("N0"))} days at the theoretical rate");
+
+        Console.WriteLine();
+        Console.WriteLine($"  Wastepacks        {map.WastepackStacks:N0} stacks / {map.Wastepacks:N0} packs (~{map.ParkedPackCells:N0} cells parked)");
+        Console.WriteLine($"  Atomizers         {map.Atomizers:N0}        pollution pumps {map.PollutionPumps:N0}");
+
+        if (options.ShowTrees && map.Trees.Count > 0)
+        {
+            Console.WriteLine();
+            Console.WriteLine("  trees (x, z, growth, age days, cells cleaned):");
+            foreach (PoluxTree tree in map.Trees
+                         .OrderByDescending(t => t.Pumps)
+                         .ThenByDescending(t => t.Growth))
+            {
+                double ageDays = map.NowAbsTick > tree.SpawnedTick && tree.SpawnedTick > 0
+                    ? (map.NowAbsTick - tree.SpawnedTick) / 60000.0 : 0;
+                Console.WriteLine($"    ({tree.X,3},{tree.Z,3})  {tree.Growth * 100,5:N0}%  {ageDays,6:N1}d  {tree.Pumps,5:N0}");
+            }
+        }
+    }
+
+    public static void WriteJson(List<SaveStats> saves, Options options)
+    {
+        var payload = saves.Select(save => new
+        {
+            path = save.Path,
+            gameVersion = save.GameVersion,
+            date = save.DateString,
+            tick = save.NowAbsTick,
+            world = new
+            {
+                tiles = save.WorldTileCount,
+                pollutedTiles = save.WorldPollutedTiles,
+                pollutionUnits = Math.Round(save.WorldPollutionUnits, 2),
+            },
+            maps = save.Maps
+                .Where(m => options.OnlyMap == null || m.MapIndex == options.OnlyMap)
+                .Where(m => m.GroundPercent >= options.MinPollution)
+                .Select(m => new
+                {
+                    map = m.MapIndex,
+                    uniqueId = m.UniqueId,
+                    size = new { x = m.SizeX, z = m.SizeZ },
+                    tile = m.Tile,
+                    biome = m.Biome,
+                    ageDays = Math.Round(m.MapAgeDays, 2),
+                    pollution = new
+                    {
+                        cells = m.PollutedCells,
+                        totalCells = m.TotalCells,
+                        groundPercent = Math.Round(m.GroundPercent, 2),
+                        atGenerationCells = m.PollutionAtGen >= 0 ? Math.Round(m.PollutionAtGen, 0) : (double?)null,
+                        atGenerationPercent = m.AtGenPercent >= 0 ? Math.Round(m.AtGenPercent, 2) : (double?)null,
+                        netRemoved = m.NetRemoved,
+                        worldTilePercent = m.WorldTilePercent >= 0 ? Math.Round(m.WorldTilePercent, 2) : (double?)null,
+                        worldTileRank = m.WorldTileRank > 0 ? m.WorldTileRank : (int?)null,
+                    },
+                    grove = new
+                    {
+                        trees = m.TreeCount,
+                        mature = m.MatureTrees,
+                        growing = m.GrowingTrees,
+                        pumping = m.PumpedTrees,
+                        cellsCleaned = m.CellsCleaned,
+                        busiest = m.MaxTreePumps,
+                        reachableCells = m.ReachableCells,
+                        unreachableCells = m.UnreachableCells,
+                        theoreticalCellsPerDay = Math.Round(m.TheoreticalCellsPerDay, 1),
+                        historicalCellsPerDay = Math.Round(m.HistoricalCellsPerDay, 1),
+                        etaReachableDays = m.EtaReachableDays >= 0 ? Math.Round(m.EtaReachableDays, 0) : (double?)null,
+                        trees_detail = options.ShowTrees
+                            ? m.Trees.OrderByDescending(t => t.Pumps).Select(t => new
+                            {
+                                x = t.X,
+                                z = t.Z,
+                                growth = Math.Round(t.Growth, 3),
+                                spawnedTick = t.SpawnedTick,
+                                cellsCleaned = t.Pumps,
+                            }).ToArray()
+                            : null,
+                    },
+                    wastepacks = m.Wastepacks,
+                    wastepackStacks = m.WastepackStacks,
+                    atomizers = m.Atomizers,
+                    pollutionPumps = m.PollutionPumps,
+                }).ToArray(),
+            warnings = save.Warnings,
+        }).ToArray();
+
+        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        });
+        Console.WriteLine(json);
+    }
+}

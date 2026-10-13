@@ -1,0 +1,69 @@
+# poluxgrove
+
+A small .NET CLI that reports **per-map pollution and polux grove stats** from a
+RimWorld `.rws` save. It reads the save directly (no game install required):
+it decodes the DEFLATE-compressed grids, the bit-packed pollution grid, and the
+world tile pollution grid, then joins them against the map's polux trees.
+
+Built by `./build.sh` at the repository root, or by `Tools/PoluxGroveStats/build.sh`.
+
+## Why
+
+`PoluxStats` (the in-game mod) shows growth and local pollution for one tree at a
+time. This tool answers the whole-map question: *how much is left, how much can
+the grove actually reach, and is the grove even the thing doing the work?*
+
+## Usage
+
+```sh
+./Tools/PoluxGroveStats/bin/publish/poluxgrove <save.rws> [more.rws ...] [options]
+```
+
+Options:
+
+| Option | Meaning |
+|---|---|
+| `--trees` | list every polux tree: `(x, z)`, growth %, age, cells cleaned |
+| `--map <n>` | only report map number `n` (1-based) |
+| `--radius <cells>` | polux pump reach radius (default `7.9`, from `CompProperties_PollutionPump`) |
+| `--min-pollution <pct>` | hide maps whose ground pollution is below `<pct>`% |
+| `--json` | emit JSON instead of the text report |
+| `--no-color` | disable ANSI colour |
+| `-h`, `--help` | usage |
+
+Multiple saves can be passed (e.g. `poluxgrove ~/Saves/*.rws`) so a home tile and
+an off-world colony can be totalled together. Waste that was *exported off a tile*
+is invisible to any single save — that is a data limitation, not a tool bug.
+
+## What the columns mean
+
+- **Ground pollution** — polluted cells / all cells, from `Map.pollutionGrid`.
+- **At generation** — `PollutionInfo.pollutionAtGen`, the cell count recorded when
+  the map was generated. `net removed` is the difference.
+- **World tile** — `Find.WorldGrid[tile].pollution`, which the game sets to
+  `pollutionGrid.TotalPollution / pollutableCells`. This is the percentage shown on
+  the world map, and it is usually a little higher than the all-cells figure.
+- **pumping** — the sum of every tree's `CompPollutionPump.currentIntervalPumps`.
+  A polux tree has `pumpsPerWastepack = 0`, so its counter never resets and is a
+  true lifetime count of cleaned cells.
+- **reach** — polluted cells within `radius` of at least one tree. The rest are
+  **out of reach** until more trees are planted.
+- **rate** — `theoretical` is `mature trees × 2.4 cells/day` (one cell per
+  25,000 ticks). `grove actual` is cells cleaned divided by the grove's age, i.e.
+  what the trees have really been averaging.
+
+## Grid orientation
+
+Pollution is a `BoolGrid`: one bit per cell, LSB-first within each byte, indexed
+`z * sizeX + x` (`Verse.CellIndicesUtility.CellToIndex`). Verified against the
+decompiled 1.6 assembly and cross-checked against the roof grid (no tree or
+building lands under a roof only if the orientation is right).
+
+## Building
+
+```sh
+./Tools/PoluxGroveStats/build.sh          # -> bin/publish/poluxgrove
+./Tools/PoluxGroveStats/build.sh /tmp/out # publish elsewhere
+```
+
+Requires only the .NET SDK (targets `net10.0`).

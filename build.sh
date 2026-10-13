@@ -87,4 +87,14 @@ if [[ -n "$extra_install" && "$extra_install" != "/rimworld/1.6" && "$extra_inst
     install_copy "$extra_install"
 fi
 
+# Build the poluxgrove developer CLI (Tools/PoluxGroveStats). It is a
+# save-analysis tool, not part of the mod, so it is not synced into the game.
+if [[ -x "Tools/PoluxGroveStats/build.sh" ]]; then
+    echo
+    echo "Building poluxgrove CLI"
+    ./Tools/PoluxGroveStats/build.sh
+
+    ln -s Tools/PoluxGroveStats/bin/Release/net10.0/poluxgrove poluxgrove-stats
+fi
+
 echo "Built ${dll}"
