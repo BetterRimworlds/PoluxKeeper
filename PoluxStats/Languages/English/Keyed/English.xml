@@ -7,4 +7,6 @@
   <PoluxStats_FindOtherTrees>Find other Polux trees</PoluxStats_FindOtherTrees>
   <PoluxStats_FindOtherTreesDesc>Select and center the next Polux tree on this map.</PoluxStats_FindOtherTreesDesc>
   <PoluxStats_ShowMarkers>Show Polux tree markers at far zoom</PoluxStats_ShowMarkers>
+  <PoluxStats_AutoHarvestSeeds>Send growers to harvest Polux seeds</PoluxStats_AutoHarvestSeeds>
+  <PoluxStats_SeedReady>Ready for seed harvest</PoluxStats_SeedReady>
 </LanguageData>

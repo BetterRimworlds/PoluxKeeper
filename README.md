@@ -21,6 +21,20 @@ The mod reads `Plant.Growth`; it does not store a separate growth value or chang
 growth speed, pollution absorption, spawning, or any other tree behavior. It uses
 vanilla components and an XML patch instead of Harmony patches.
 
+## Seed harvest
+
+Stock Polux trees are not a seed crop. Harvesting one cuts it down for wood, and
+growers never walk over to do that on their own: automatic harvest only scans
+growing zones, and Polux trees are planted outside those zones. A separate mod can
+change the tree so a mature harvest drops Polux seeds and leaves the tree standing.
+
+When that is the case, colonists with the Growing work enabled harvest mature trees
+the same way they harvest crops. One grower will gather a few nearby trees in a
+single trip. Trees marked for cutting or uprooting are left alone, and forbidding
+a tree skips it. The inspect pane says **Ready for seed harvest** while a tree is
+waiting. Turn the behavior off in the mod settings. With no seed-harvest mod
+installed, growers keep ignoring Polux trees.
+
 ## Build and install
 
 The C# project remains in `Source/` and targets .NET Framework 4.8. Building

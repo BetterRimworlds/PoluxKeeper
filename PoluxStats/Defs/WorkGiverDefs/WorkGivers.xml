@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Defs>
+
+  <!-- Runs under Growing, after crop harvest and before sowing. Polux trees are not
+       in growing zones, so WorkGiver_GrowerHarvest never visits them. -->
+  <WorkGiverDef>
+    <defName>PoluxStats_HarvestSeeds</defName>
+    <label>harvest polux seeds</label>
+    <giverClass>BetterRimworlds.PoluxStats.WorkGiver_HarvestPoluxSeeds</giverClass>
+    <workType>Growing</workType>
+    <priorityInType>90</priorityInType>
+    <verb>harvest</verb>
+    <gerund>harvesting</gerund>
+    <requiredCapacities>
+      <li>Manipulation</li>
+    </requiredCapacities>
+  </WorkGiverDef>
+
+</Defs>

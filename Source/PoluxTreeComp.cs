@@ -62,6 +62,8 @@ public sealed class CompPoluxTree : ThingComp
             result += "\n" + "PoluxStats_TimeToClean".Translate(cleanDays.ToString("0.0"));
         }
 #endif
+        if (PoluxSeedHarvest.ReadyToHarvest(Plant))
+            result += "\n" + "PoluxStats_SeedReady".Translate();
         return result;
     }
 
