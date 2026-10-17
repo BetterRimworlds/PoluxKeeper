@@ -6,6 +6,7 @@
 	<url>https://github.com/BetterRimworlds/BetterRimworlds.PoluxKeeper</url>
 	<supportedVersions>
 		<li>1.6</li>
+		<li>1.7</li>
 	</supportedVersions>
 	<description>Quality of life tools for inspecting and locating Polux trees. When a fully grown Polux tree can be harvested for seeds without cutting it down, growers collect those seeds on their own.</description>
 	<modDependencies>

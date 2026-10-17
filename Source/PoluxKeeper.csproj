@@ -16,17 +16,26 @@
 
     <!-- Assemblies go into the game install, not the repository pack. -->
     <ModOutputRoot>/rimworld/1.6/Mods/PoluxKeeper</ModOutputRoot>
-    <RimWorldInstall>/rimworld/1.6-steam</RimWorldInstall>
+    <RimWorldInstall>/rimworld/1.6</RimWorldInstall>
     <RimWorldVersion>1.6</RimWorldVersion>
     <DefineConstants>RIMWORLD16</DefineConstants>
     <OutputPath>$(ModOutputRoot)/1.6/Assemblies</OutputPath>
   </PropertyGroup>
 
-  <ItemGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release v1.7' ">
+    <TargetFramework>net10.0</TargetFramework>
+    <RimWorldVersion>1.7</RimWorldVersion>
+    <RimWorldInstall>/rimworld/1.7-steam</RimWorldInstall>
+    <DefineConstants>RIMWORLD17</DefineConstants>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <OutputPath>$(ModOutputRoot)/1.7/Assemblies</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup Condition=" '$(TargetFramework)' != 'net10.0' ">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all" />
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition=" '$(RimWorldVersion)' != '1.7' ">
     <Reference Include="Assembly-CSharp">
       <HintPath>$(RimWorldInstall)/RimWorldLinux_Data/Managed/Assembly-CSharp.dll</HintPath>
       <Private>False</Private>
@@ -52,6 +61,23 @@
       <Private>False</Private>
     </Reference>
 
+  </ItemGroup>
+
+  <ItemGroup Condition=" '$(RimWorldVersion)' == '1.7' ">
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(RimWorldInstall)/Assembly-CSharp.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+
+    <Reference Include="UnityStubs">
+      <HintPath>$(RimWorldInstall)/UnityStubs.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+
+    <Reference Include="Waylith">
+      <HintPath>$(RimWorldInstall)/Waylith.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
   </ItemGroup>
 
 </Project>

@@ -47,7 +47,7 @@ public sealed class CompPoluxTree : ThingComp
             float days = (1f - Plant.Growth) * Plant.def.plant.growDays / EstimatedGrowthRate();
             result = "PoluxKeeper_GrowthWithRemaining".Translate(percent, days.ToString("0.0"));
         }
-#if RIMWORLD14 || RIMWORLD15 || RIMWORLD16
+#if RIMWORLD14 || RIMWORLD15 || RIMWORLD16 || RIMWORLD17
         if (Plant.Spawned && Plant.Map != null)
         {
             int pollutedCells = 0;

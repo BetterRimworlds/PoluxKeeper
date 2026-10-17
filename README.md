@@ -1,6 +1,6 @@
 # PoluxKeeper
 
-A small RimWorld 1.6 quality-of-life mod for inspecting and locating Polux trees.
+A small RimWorld 1.6 and 1.7 quality-of-life mod for inspecting and locating Polux trees.
 Requires Biotech. Harmony is not required.
 
 Select a Polux tree to see its existing vanilla growth percentage.
@@ -37,10 +37,11 @@ installed, growers keep ignoring Polux trees.
 
 ## Build and install
 
-The C# project remains in `Source/` and targets .NET Framework 4.8. Building
-requires a .NET SDK and the managed assemblies from a RimWorld 1.6 installation.
-Run `./build.sh` from this repository's root. The default game installation is
-`/rimworld/1.6-steam`.
+The C# project remains in `Source/`. The 1.6 configuration targets .NET Framework
+4.8; the 1.7 configuration targets .NET 10. Building requires a .NET SDK, the
+managed assemblies from a RimWorld 1.6 installation, and the RimWorld 1.7
+installation at `/rimworld/1.7-steam`. Run `./build.sh` from this repository's
+root. The default game installation is `/rimworld/1.6`.
 
 ```sh
 ./build.sh
@@ -52,12 +53,16 @@ RimWorldInstall=/path/to/RimWorld ./build.sh
 ./release.sh /tmp/PoluxKeeper-1.0.0.zip
 ```
 
-These paths assume the Linux game layout (`RimWorldLinux_Data/Managed`).
+These paths assume the Linux game layout. RimWorld 1.6 uses
+`RimWorldLinux_Data/Managed`; RimWorld 1.7 keeps its assemblies in the install
+root.
 
-`./build.sh` writes `PoluxKeeper.dll` to `/rimworld/1.6/Mods/PoluxKeeper/1.6/Assemblies/`
-and copies that installed pack to `/rimworld/1.6-steam/Mods/PoluxKeeper`. The
-assembly is not stored in this repository. Enable the mod after Biotech, and
-restart RimWorld after building or updating the assembly.
+`./build.sh` writes `PoluxKeeper.dll` to
+`/rimworld/1.6/Mods/PoluxKeeper/1.6/Assemblies/` and
+`/rimworld/1.6/Mods/PoluxKeeper/1.7/Assemblies/`, then copies that installed pack
+to `/rimworld/1.7-steam/Mods/PoluxKeeper`. The assembly is not stored in this
+repository. Enable the mod after Biotech, and restart RimWorld after building or
+updating the assembly.
 
 ## In-game verification
 
