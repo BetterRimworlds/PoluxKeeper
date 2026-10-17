@@ -4,8 +4,9 @@ using Verse;
 namespace BetterRimworlds.PoluxStats;
 
 // Stock Polux trees yield wood and are destroyed when harvested, and growers never
-// visit them because harvest scanning only walks growing zones. A seed mod turns the
-// same tree into a repeating crop. This recognizes that crop and ignores the wood chop.
+// visit them because harvest scanning only walks growing zones. PoluxTree.xml turns
+// the same tree into a repeating seed crop; this recognizes that crop and ignores the
+// stock wood chop.
 public static class PoluxSeedHarvest
 {
     private const string TreeDefName = "Plant_TreePolux";
@@ -34,7 +35,7 @@ public static class PoluxSeedHarvest
     {
         ThingDef tree = DefDatabase<ThingDef>.GetNamedSilentFail(TreeDefName);
         // HarvestDestroys is def data. Stock trees die and drop wood, so there is
-        // nothing to scan until a mod makes the harvest leave the tree standing.
+        // nothing to scan until PoluxTree.xml makes the harvest leave the tree standing.
         if (tree?.plant == null || tree.plant.HarvestDestroys || map == null)
             return false;
         if (DefYieldsSeeds())
