@@ -4,7 +4,7 @@ using RimWorld;
 using UnityEngine;
 using Verse;
 
-namespace BetterRimworlds.PoluxStats;
+namespace BetterRimworlds.PoluxKeeper;
 
 public sealed class CompPropertiesPoluxTree : CompProperties
 {
@@ -41,11 +41,11 @@ public sealed class CompPoluxTree : ThingComp
         int percent = Mathf.RoundToInt(Plant.Growth * 100f);
         bool canGrow = Plant.Spawned && EstimatedGrowthRate() > 0f &&
             (Plant.def.plant.vacuumResistant || Plant.Position.GetVacuum(Plant.Map) < 0.5f);
-        string result = "PoluxStats_Growth".Translate(percent);
+        string result = "PoluxKeeper_Growth".Translate(percent);
         if (Plant.LifeStage == PlantLifeStage.Growing && canGrow)
         {
             float days = (1f - Plant.Growth) * Plant.def.plant.growDays / EstimatedGrowthRate();
-            result = "PoluxStats_GrowthWithRemaining".Translate(percent, days.ToString("0.0"));
+            result = "PoluxKeeper_GrowthWithRemaining".Translate(percent, days.ToString("0.0"));
         }
 #if RIMWORLD14 || RIMWORLD15 || RIMWORLD16
         if (Plant.Spawned && Plant.Map != null)
@@ -58,12 +58,12 @@ public sealed class CompPoluxTree : ThingComp
             // A wastepack pollutes roughly five cells; this is deliberately an estimate.
             int wastepacks = Mathf.CeilToInt(pollutedCells / 5f);
             float cleanDays = pollutedCells * 25000f / GenDate.TicksPerDay;
-            result += "\n" + "PoluxStats_LocalPollution".Translate(wastepacks);
-            result += "\n" + "PoluxStats_TimeToClean".Translate(cleanDays.ToString("0.0"));
+            result += "\n" + "PoluxKeeper_LocalPollution".Translate(wastepacks);
+            result += "\n" + "PoluxKeeper_TimeToClean".Translate(cleanDays.ToString("0.0"));
         }
 #endif
         if (PoluxSeedHarvest.ReadyToHarvest(Plant))
-            result += "\n" + "PoluxStats_SeedReady".Translate();
+            result += "\n" + "PoluxKeeper_SeedReady".Translate();
         return result;
     }
 
@@ -94,8 +94,8 @@ public sealed class CompPoluxTree : ThingComp
     {
         yield return new Command_Action
         {
-            defaultLabel = "PoluxStats_FindOtherTrees".Translate(),
-            defaultDesc = "PoluxStats_FindOtherTreesDesc".Translate(),
+            defaultLabel = "PoluxKeeper_FindOtherTrees".Translate(),
+            defaultDesc = "PoluxKeeper_FindOtherTreesDesc".Translate(),
             groupable = false,
             icon = TexButton.OpenInspector,
             action = FindNextTree
@@ -143,7 +143,7 @@ public sealed class PoluxTreeMapComponent : MapComponent
 
     public override void MapComponentOnGUI()
     {
-        if (!PoluxStats.Settings.showFarZoomMarkers || Find.CurrentMap != map ||
+        if (!PoluxKeeper.Settings.showFarZoomMarkers || Find.CurrentMap != map ||
             Find.CameraDriver.CurrentZoom < CameraZoomRange.Far)
             return;
 

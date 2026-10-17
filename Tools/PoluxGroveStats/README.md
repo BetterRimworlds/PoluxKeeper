@@ -9,7 +9,7 @@ Built by `./build.sh` at the repository root, or by `Tools/PoluxGroveStats/build
 
 ## Why
 
-`PoluxStats` (the in-game mod) shows growth and local pollution for one tree at a
+`PoluxKeeper` (the in-game mod) shows growth and local pollution for one tree at a
 time. This tool answers the whole-map question: *how much is left, how much can
 the grove actually reach, and is the grove even the thing doing the work?*
 

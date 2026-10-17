@@ -1,4 +1,4 @@
-# Project agent notes (BetterRimworlds.PoluxStats)
+# Project agent notes (BetterRimworlds.PoluxKeeper)
 
 Prefer these over generic RimWorld mod tutorials. CryoRegenesis is the reference
 implementation this skeleton came from.
@@ -33,9 +33,9 @@ Do **not** invent a different layout. Agents routinely break bootstrapping by:
 ## Layout (do not flatten)
 
 ```
-PoluxStats/
+PoluxKeeper/
   Source/                  C# project and .sln (not the repo root)
-  PoluxStats/             RimWorld mod pack (About, Defs, Languages, …)
+  PoluxKeeper/            RimWorld mod pack (About, Defs, Languages, …)
     About/About.xml
     Defs/
     Languages/English/Keyed/
@@ -54,11 +54,11 @@ textures live unversioned under the inner pack folder in git (shared across vers
 
 ## C# conventions
 
-- Namespace: `BetterRimworlds.PoluxStats`
-- Mod class: `PoluxStats : Mod` in `Source/PoluxStats.cs`
+- Namespace: `BetterRimworlds.PoluxKeeper`
+- Mod class: `PoluxKeeper : Mod` in `Source/PoluxKeeper.cs`
 - Settings: `Source/Settings.cs`, `GetSettings<Settings>()` in the Mod ctor
-- Harmony id: `BetterRimworlds.PoluxStats`
-- packageId: `HopeSeekr.BetterRimworlds.PoluxStats`
+- Harmony id: `BetterRimworlds.PoluxKeeper`
+- packageId: `HopeSeekr.BetterRimworlds.PoluxKeeper`
 - Version symbols: `RIMWORLD12` … `RIMWORLD16` (see the csproj)
 - Apply Harmony patches **per type** with `CreateClassProcessor(type).Patch()` in its
   own try/catch. Never one `PatchAll` for the assembly when any `TargetMethod` is

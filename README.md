@@ -1,4 +1,4 @@
-# PoluxStats
+# PoluxKeeper
 
 A small RimWorld 1.6 quality-of-life mod for inspecting and locating Polux trees.
 Requires Biotech. Harmony is not required.
@@ -49,13 +49,13 @@ RimWorldInstall=/path/to/RimWorld ./build.sh
 # Build and copy the mod into that installation's Mods directory:
 ./build.sh /path/to/RimWorld
 # Package the built mod:
-./release.sh /tmp/PoluxStats-1.0.0.zip
+./release.sh /tmp/PoluxKeeper-1.0.0.zip
 ```
 
 These paths assume the Linux game layout (`RimWorldLinux_Data/Managed`).
 
-`./build.sh` writes `PoluxStats.dll` to `/rimworld/1.6/Mods/PoluxStats/1.6/Assemblies/`
-and copies that installed pack to `/rimworld/1.6-steam/Mods/PoluxStats`. The
+`./build.sh` writes `PoluxKeeper.dll` to `/rimworld/1.6/Mods/PoluxKeeper/1.6/Assemblies/`
+and copies that installed pack to `/rimworld/1.6-steam/Mods/PoluxKeeper`. The
 assembly is not stored in this repository. Enable the mod after Biotech, and
 restart RimWorld after building or updating the assembly.
 

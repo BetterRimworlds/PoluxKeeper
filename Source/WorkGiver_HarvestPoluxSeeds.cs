@@ -2,7 +2,7 @@ using RimWorld;
 using Verse;
 using Verse.AI;
 
-namespace BetterRimworlds.PoluxStats;
+namespace BetterRimworlds.PoluxKeeper;
 
 public class WorkGiver_HarvestPoluxSeeds : WorkGiver_Scanner
 {
@@ -30,14 +30,14 @@ public class WorkGiver_HarvestPoluxSeeds : WorkGiver_Scanner
         // Right-click "Harvest" stays on the vanilla grower giver, which already
         // accepts a forced order on the clicked cell. This giver only creates the
         // unforced job that growing-zone scanning never creates.
-        if (forced || !PoluxStats.Settings.autoHarvestSeeds)
+        if (forced || !PoluxKeeper.Settings.autoHarvestSeeds)
             return true;
         return !PoluxSeedHarvest.MapHasSeedCrop(pawn.Map);
     }
 
     public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)
     {
-        if (forced || !PoluxStats.Settings.autoHarvestSeeds)
+        if (forced || !PoluxKeeper.Settings.autoHarvestSeeds)
             return false;
         if (t is not Plant plant || !PoluxSeedHarvest.ReadyToHarvest(plant))
             return false;

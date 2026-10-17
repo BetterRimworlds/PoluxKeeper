@@ -1,7 +1,7 @@
 using RimWorld;
 using Verse;
 
-namespace BetterRimworlds.PoluxStats;
+namespace BetterRimworlds.PoluxKeeper;
 
 // Stock Polux trees yield wood and are destroyed when harvested, and growers never
 // visit them because harvest scanning only walks growing zones. PoluxTree.xml turns

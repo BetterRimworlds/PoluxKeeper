@@ -1,10 +1,10 @@
 /*
- * This file is part of BetterRimworlds.PoluxStats, a Better Rimworlds Project.
+ * This file is part of BetterRimworlds.PoluxKeeper, a Better Rimworlds Project.
  *
  * Copyright © 2026 Theodore R. Smith
  * Author: Theodore R. Smith <hopeseekr@gmail.com>
  *   GPG Fingerprint: D8EA 6E4D 5952 159D 7759  2BB4 EEB6 CE72 F441 EC41
- *   https://github.com/BetterRimworlds/BetterRimworlds.PoluxStats
+ *   https://github.com/BetterRimworlds/BetterRimworlds.PoluxKeeper
  *
  * This file is licensed under the MIT License.
  */
@@ -12,7 +12,7 @@
 using UnityEngine;
 using Verse;
 
-namespace BetterRimworlds.PoluxStats;
+namespace BetterRimworlds.PoluxKeeper;
 
 public class Settings : ModSettings
 {
@@ -21,8 +21,8 @@ public class Settings : ModSettings
 
     public override void ExposeData()
     {
-        Scribe_Values.Look(ref showFarZoomMarkers, "brw.BetterRimworlds.PoluxStats.showFarZoomMarkers", true);
-        Scribe_Values.Look(ref autoHarvestSeeds, "brw.BetterRimworlds.PoluxStats.autoHarvestSeeds", true);
+        Scribe_Values.Look(ref showFarZoomMarkers, "brw.BetterRimworlds.PoluxKeeper.showFarZoomMarkers", true);
+        Scribe_Values.Look(ref autoHarvestSeeds, "brw.BetterRimworlds.PoluxKeeper.autoHarvestSeeds", true);
     }
 
     public void DoSettingsWindowContents(Rect inRect)
@@ -30,8 +30,8 @@ public class Settings : ModSettings
         Listing_Standard listing_Standard = new Listing_Standard();
         listing_Standard.Begin(inRect);
 
-        listing_Standard.CheckboxLabeled("PoluxStats_ShowMarkers".Translate(), ref showFarZoomMarkers);
-        listing_Standard.CheckboxLabeled("PoluxStats_AutoHarvestSeeds".Translate(), ref autoHarvestSeeds);
+        listing_Standard.CheckboxLabeled("PoluxKeeper_ShowMarkers".Translate(), ref showFarZoomMarkers);
+        listing_Standard.CheckboxLabeled("PoluxKeeper_AutoHarvestSeeds".Translate(), ref autoHarvestSeeds);
 
         listing_Standard.End();
 

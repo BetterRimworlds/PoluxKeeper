@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <PoluxKeeper_Growth>Growth: {0}%</PoluxKeeper_Growth>
+  <PoluxKeeper_GrowthWithRemaining>Growth: {0}% grown ({1} days remaining)</PoluxKeeper_GrowthWithRemaining>
+  <PoluxKeeper_LocalPollution>Area Pollution: {0} Toxic Wastepacks</PoluxKeeper_LocalPollution>
+  <PoluxKeeper_TimeToClean>Time to clean: {0} days</PoluxKeeper_TimeToClean>
+  <PoluxKeeper_FindOtherTrees>Find other Polux trees</PoluxKeeper_FindOtherTrees>
+  <PoluxKeeper_FindOtherTreesDesc>Select and center the next Polux tree on this map.</PoluxKeeper_FindOtherTreesDesc>
+  <PoluxKeeper_ShowMarkers>Show Polux tree markers at far zoom</PoluxKeeper_ShowMarkers>
+  <PoluxKeeper_AutoHarvestSeeds>Send growers to harvest Polux seeds</PoluxKeeper_AutoHarvestSeeds>
+  <PoluxKeeper_SeedReady>Ready for seed harvest</PoluxKeeper_SeedReady>
+</LanguageData>
