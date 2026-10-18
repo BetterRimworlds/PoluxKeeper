@@ -37,13 +37,6 @@ public static class ToxicRainTransfer
 {
     public const int WastepackHitPoints = 2;
 
-    public static int RollDurationTicks()
-    {
-        WeatherDef rain = DefDatabase<WeatherDef>.GetNamed("Rain");
-        int rainTicks = rain.durationRange.RandomInRange;
-        return rainTicks * Rand.RangeInclusive(1, 3);
-    }
-
     public static bool HasPollutionToDrop(Map map)
     {
         return CountAvailablePacks(map) > 0 && HasOpenGround(map);
@@ -246,6 +239,8 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
 {
     public int packsDropped;
 
+    public override string LetterText => "PoluxKeeper_ToxicRainLetter".Translate(packsDropped);
+
     public override void ExposeData()
     {
         base.ExposeData();
@@ -295,15 +290,18 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
     }
 }
 
-public class IncidentWorker_ToxicRain : IncidentWorker
+// Same storyteller path as a heat wave or cold snap: a normal misc condition,
+// including on Peaceful and Community Builder. The extra gate is polluted
+// neighbors, which is what this condition has to move.
+public class IncidentWorker_ToxicRain : IncidentWorker_MakeGameCondition
 {
     protected override bool CanFireNowSub(IncidentParms parms)
     {
+        if (!base.CanFireNowSub(parms))
+            return false;
         if (parms.target is not Map map)
             return false;
         if (!map.Tile.Valid || !map.Tile.Layer.IsRootSurface)
-            return false;
-        if (map.gameConditionManager.ConditionIsActive(PoluxKeeperDefOf.ToxicRain))
             return false;
 
         return ToxicRainTransfer.HasPollutionToDrop(map);
@@ -314,9 +312,8 @@ public class IncidentWorker_ToxicRain : IncidentWorker
         if (parms.target is not Map map)
             return false;
 
-        GameCondition condition = GameConditionMaker.MakeCondition(
-            PoluxKeeperDefOf.ToxicRain,
-            ToxicRainTransfer.RollDurationTicks());
+        int duration = Mathf.RoundToInt(def.durationDays.RandomInRange * 60000f);
+        GameCondition condition = GameConditionMaker.MakeCondition(def.gameCondition, duration);
         map.gameConditionManager.RegisterCondition(condition);
 
         if (condition is not GameCondition_ToxicRain toxic || toxic.packsDropped <= 0)
@@ -327,12 +324,7 @@ public class IncidentWorker_ToxicRain : IncidentWorker
         }
 
         parms.letterHyperlinkThingDefs = condition.def.letterHyperlinks;
-        SendStandardLetter(
-            def.letterLabel,
-            "PoluxKeeper_ToxicRainLetter".Translate(toxic.packsDropped),
-            def.letterDef,
-            parms,
-            LookTargets.Invalid);
+        SendStandardLetter(def.letterLabel, condition.LetterText, def.letterDef, parms, LookTargets.Invalid);
         return true;
     }
 }

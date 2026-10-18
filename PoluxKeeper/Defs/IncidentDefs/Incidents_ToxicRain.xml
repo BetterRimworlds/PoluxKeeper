@@ -12,12 +12,9 @@
     <gameCondition>ToxicRain</gameCondition>
     <letterLabel>Toxic rain</letterLabel>
     <letterDef>ThreatSmall</letterDef>
-    <baseChance>0.4</baseChance>
-    <earliestDay>15</earliestDay>
+    <baseChance>1.0</baseChance>
     <minRefireDays>30</minRefireDays>
-    <disabledWhen>
-      <extremeWeatherIncidentsDisabled>true</extremeWeatherIncidentsDisabled>
-    </disabledWhen>
+    <durationDays>1.5~3.5</durationDays>
   </IncidentDef>
 
 </Defs>

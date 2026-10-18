@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Defs>
 
-  <!-- Duration is held by the game condition (1x, 2x, or 3x a rolled normal rain).
-       This range only has to outlast that condition. Ending the condition starts
-       the next weather. Toxic buildup is applied by GameCondition_ToxicRain, on
+  <!-- The incident lasts 1.5 to 3.5 days, the same window as a heat wave.
+       This range only has to outlast that. Ending the condition starts the
+       next weather. Toxic buildup is applied by GameCondition_ToxicRain, on
        the same interval and with the same call Toxic Fallout uses, so this
        weather does not also set doToxicBuildup. -->
   <WeatherDef>
