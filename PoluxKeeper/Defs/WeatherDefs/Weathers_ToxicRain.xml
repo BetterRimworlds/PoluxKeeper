@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <!-- Duration is held by the game condition (1x, 2x, or 3x a rolled normal rain).
+       This range only has to outlast that condition. Ending the condition starts
+       the next weather. Toxic buildup is applied by GameCondition_ToxicRain, on
+       the same interval and with the same call Toxic Fallout uses, so this
+       weather does not also set doToxicBuildup. -->
+  <WeatherDef>
+    <defName>ToxicRain</defName>
+    <label>toxic rain</label>
+    <description>Poisoned rain reduces the accuracy of ranged weapons, slows people down, and sickens anyone caught outside.</description>
+    <isBad>true</isBad>
+    <canOccurAsRandomForcedEvent>false</canOccurAsRandomForcedEvent>
+    <temperatureRange>-999~999</temperatureRange>
+    <windSpeedFactor>1.5</windSpeedFactor>
+    <accuracyMultiplier>0.8</accuracyMultiplier>
+    <favorability>VeryBad</favorability>
+    <perceivePriority>2</perceivePriority>
+    <weatherThought>SoakingWet</weatherThought>
+    <rainRate>1</rainRate>
+    <moveSpeedMultiplier>0.9</moveSpeedMultiplier>
+    <durationRange>600000~600000</durationRange>
+    <ambientSounds>
+      <li>Ambient_Rain</li>
+    </ambientSounds>
+    <overlayClasses>
+      <li>WeatherOverlay_Rain</li>
+    </overlayClasses>
+    <skyColorsDay>
+      <sky>(0.55,0.70,0.40)</sky>
+      <shadow>(0.70,0.85,0.55)</shadow>
+      <overlay>(0.45,0.65,0.30)</overlay>
+      <saturation>0.85</saturation>
+    </skyColorsDay>
+    <skyColorsDusk>
+      <sky>(0.60,0.70,0.40)</sky>
+      <shadow>(0.70,0.85,0.55)</shadow>
+      <overlay>(0.40,0.55,0.28)</overlay>
+      <saturation>0.85</saturation>
+    </skyColorsDusk>
+    <skyColorsNightEdge>
+      <sky>(0.25,0.35,0.20)</sky>
+      <shadow>(0.70,0.85,0.55)</shadow>
+      <overlay>(0.30,0.45,0.22)</overlay>
+      <saturation>0.85</saturation>
+    </skyColorsNightEdge>
+    <skyColorsNightMid>
+      <sky>(0.20,0.30,0.16)</sky>
+      <shadow>(0.70,0.85,0.55)</shadow>
+      <overlay>(0.25,0.40,0.18)</overlay>
+      <saturation>0.85</saturation>
+    </skyColorsNightMid>
+  </WeatherDef>
+
+</Defs>

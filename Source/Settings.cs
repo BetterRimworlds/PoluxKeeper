@@ -19,10 +19,14 @@ public class Settings : ModSettings
     public bool showFarZoomMarkers = true;
     public bool autoHarvestSeeds = true;
 
+    // Fraction of each bordering world tile's pollution that toxic rain carries onto the map.
+    public float toxicRainPercent = 0.05f;
+
     public override void ExposeData()
     {
         Scribe_Values.Look(ref showFarZoomMarkers, "brw.BetterRimworlds.PoluxKeeper.showFarZoomMarkers", true);
         Scribe_Values.Look(ref autoHarvestSeeds, "brw.BetterRimworlds.PoluxKeeper.autoHarvestSeeds", true);
+        Scribe_Values.Look(ref toxicRainPercent, "brw.BetterRimworlds.PoluxKeeper.toxicRainPercent", 0.05f);
     }
 
     public void DoSettingsWindowContents(Rect inRect)
@@ -32,6 +36,10 @@ public class Settings : ModSettings
 
         listing_Standard.CheckboxLabeled("PoluxKeeper_ShowMarkers".Translate(), ref showFarZoomMarkers);
         listing_Standard.CheckboxLabeled("PoluxKeeper_AutoHarvestSeeds".Translate(), ref autoHarvestSeeds);
+
+        listing_Standard.Gap(12f);
+        listing_Standard.Label("PoluxKeeper_ToxicRainPercent".Translate(toxicRainPercent.ToStringPercent()));
+        toxicRainPercent = listing_Standard.Slider(toxicRainPercent, 0.01f, 0.25f);
 
         listing_Standard.End();
 

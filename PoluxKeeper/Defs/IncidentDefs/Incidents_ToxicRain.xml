@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <IncidentDef>
+    <defName>ToxicRain</defName>
+    <label>toxic rain</label>
+    <category>Misc</category>
+    <targetTags>
+      <li>Map_PlayerHome</li>
+    </targetTags>
+    <workerClass>BetterRimworlds.PoluxKeeper.IncidentWorker_ToxicRain</workerClass>
+    <gameCondition>ToxicRain</gameCondition>
+    <letterLabel>Toxic rain</letterLabel>
+    <letterDef>ThreatSmall</letterDef>
+    <baseChance>0.4</baseChance>
+    <earliestDay>15</earliestDay>
+    <minRefireDays>30</minRefireDays>
+    <disabledWhen>
+      <extremeWeatherIncidentsDisabled>true</extremeWeatherIncidentsDisabled>
+    </disabledWhen>
+  </IncidentDef>
+
+</Defs>

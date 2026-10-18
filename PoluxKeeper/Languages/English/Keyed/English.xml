@@ -9,4 +9,6 @@
   <PoluxKeeper_ShowMarkers>Show Polux tree markers at far zoom</PoluxKeeper_ShowMarkers>
   <PoluxKeeper_AutoHarvestSeeds>Send growers to harvest Polux seeds</PoluxKeeper_AutoHarvestSeeds>
   <PoluxKeeper_SeedReady>Ready for seed harvest</PoluxKeeper_SeedReady>
+  <PoluxKeeper_ToxicRainPercent>Toxic rain takes {0} of the pollution on each neighboring world tile</PoluxKeeper_ToxicRainPercent>
+  <PoluxKeeper_ToxicRainLetter>Toxic rain is washing pollution off the world tiles that border this one and dropping it here.\n\n{0} toxic wastepacks have landed in the open. They are already falling apart, and the rain will finish them. When they break down they pollute the ground they landed on.\n\nThe same amount of pollution was removed from those neighboring tiles.\n\nAnyone not under a roof takes toxic buildup, the same poisoning as toxic fallout. This rain lasts one to three times as long as an ordinary rain.</PoluxKeeper_ToxicRainLetter>
 </LanguageData>

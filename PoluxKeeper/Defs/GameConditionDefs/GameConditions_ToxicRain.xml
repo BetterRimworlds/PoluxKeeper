@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <GameConditionDef>
+    <defName>ToxicRain</defName>
+    <conditionClass>BetterRimworlds.PoluxKeeper.GameCondition_ToxicRain</conditionClass>
+    <label>toxic rain</label>
+    <description>Poisoned rain is falling. Anyone not under a roof is slowly sickened, and toxic waste from the surrounding world tiles is washing onto the ground.</description>
+    <endMessage>The toxic rain has stopped.</endMessage>
+    <letterText>Toxic rain is washing pollution off the neighboring world tiles and onto this map. Anyone not under a roof will be slowly sickened, the same way toxic fallout poisons them.</letterText>
+    <letterDef>NegativeEvent</letterDef>
+    <weatherDef>ToxicRain</weatherDef>
+    <allowUnderground>false</allowUnderground>
+    <pennedAnimalsSeekShelter>true</pennedAnimalsSeekShelter>
+    <letterHyperlinks>
+      <li>Wastepack</li>
+    </letterHyperlinks>
+  </GameConditionDef>
+
+</Defs>
