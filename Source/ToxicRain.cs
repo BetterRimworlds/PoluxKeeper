@@ -290,9 +290,9 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
     }
 }
 
-// Same storyteller path as a heat wave or cold snap: a normal misc condition,
-// including on Peaceful and Community Builder. The extra gate is polluted
-// neighbors, which is what this condition has to move.
+// A normal misc condition, including on Peaceful and Community Builder.
+// baseChance and minRefireDays are set so it lands about three times as
+// often as a heat wave. The extra gate is polluted neighbors.
 public class IncidentWorker_ToxicRain : IncidentWorker_MakeGameCondition
 {
     protected override bool CanFireNowSub(IncidentParms parms)

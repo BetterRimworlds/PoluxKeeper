@@ -12,8 +12,10 @@
     <gameCondition>ToxicRain</gameCondition>
     <letterLabel>Toxic rain</letterLabel>
     <letterDef>ThreatSmall</letterDef>
-    <baseChance>1.0</baseChance>
-    <minRefireDays>30</minRefireDays>
+    <!-- Three times a heat wave: weight 3, and the return gap is 10 days so the
+         30-day lock does not cancel the extra weight. -->
+    <baseChance>3.0</baseChance>
+    <minRefireDays>10</minRefireDays>
     <durationDays>1.5~3.5</durationDays>
   </IncidentDef>
 

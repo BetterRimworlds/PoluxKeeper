@@ -10,7 +10,7 @@
 	</supportedVersions>
 	<description>Quality of life tools for inspecting and locating Polux trees. When a fully grown Polux tree can be harvested for seeds without cutting it down, growers collect those seeds on their own.
 
-Toxic rain is scheduled like a heat wave or a cold snap, including on Peaceful and Community Builder. It lifts a fraction of the pollution off each world tile that borders the colony, drops that pollution on the map as nearly broken toxic wastepacks, and sickens anyone caught outside the way toxic fallout does. The neighboring tiles lose the same amount of pollution that lands here.</description>
+Toxic rain can occur on Peaceful and Community Builder, and it lands about three times as often as a heat wave. It lifts a fraction of the pollution off each world tile that borders the colony, drops that pollution on the map as nearly broken toxic wastepacks, and sickens anyone caught outside the way toxic fallout does. The neighboring tiles lose the same amount of pollution that lands here.</description>
 	<modDependencies>
 		<li>
 			<packageId>ludeon.rimworld.biotech</packageId>
