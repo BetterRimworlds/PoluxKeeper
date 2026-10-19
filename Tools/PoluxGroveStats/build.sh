@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build the poluxgrove CLI.
+# Build the poluxgrove-stats CLI.
 #
 #   ./build.sh                 build and publish into Tools/PoluxGroveStats/bin/publish
 #   ./build.sh /some/outdir    publish elsewhere
 #
-# Output binary: <outdir>/poluxgrove
+# Output binary: <outdir>/poluxgrove-stats
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,4 +17,4 @@ dotnet publish PoluxGroveStats.csproj \
     --nologo \
     --output "$out"
 
-echo "Built $(cd "$out" && pwd)/poluxgrove"
+echo "Built $(cd "$out" && pwd)/poluxgrove-stats"

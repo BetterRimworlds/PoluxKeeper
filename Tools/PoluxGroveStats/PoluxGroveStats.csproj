@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
-    <AssemblyName>poluxgrove</AssemblyName>
+    <AssemblyName>poluxgrove-stats</AssemblyName>
     <RootNamespace>BetterRimworlds.PoluxGroveStats</RootNamespace>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>

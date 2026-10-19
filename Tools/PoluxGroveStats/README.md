@@ -1,4 +1,4 @@
-# poluxgrove
+# poluxgrove-stats
 
 A small .NET CLI that reports **per-map pollution and polux grove stats** from a
 RimWorld `.rws` save. It reads the save directly (no game install required):
@@ -16,7 +16,7 @@ the grove actually reach, and is the grove even the thing doing the work?*
 ## Usage
 
 ```sh
-./Tools/PoluxGroveStats/bin/publish/poluxgrove <save.rws> [more.rws ...] [options]
+./Tools/PoluxGroveStats/bin/publish/poluxgrove-stats <save.rws> [more.rws ...] [options]
 ```
 
 Options:
@@ -31,7 +31,7 @@ Options:
 | `--no-color` | disable ANSI colour |
 | `-h`, `--help` | usage |
 
-Multiple saves can be passed (e.g. `poluxgrove ~/Saves/*.rws`) so a home tile and
+Multiple saves can be passed (e.g. `poluxgrove-stats ~/Saves/*.rws`) so a home tile and
 an off-world colony can be totalled together. Waste that was *exported off a tile*
 is invisible to any single save — that is a data limitation, not a tool bug.
 
@@ -62,7 +62,7 @@ building lands under a roof only if the orientation is right).
 ## Building
 
 ```sh
-./Tools/PoluxGroveStats/build.sh          # -> bin/publish/poluxgrove
+./Tools/PoluxGroveStats/build.sh          # -> bin/publish/poluxgrove-stats
 ./Tools/PoluxGroveStats/build.sh /tmp/out # publish elsewhere
 ```
 

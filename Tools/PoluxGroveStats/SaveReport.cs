@@ -1,5 +1,5 @@
 /*
- * This file is part of poluxgrove, a Better Rimworlds Project.
+ * This file is part of poluxgrove-stats, a Better Rimworlds Project.
  *
  * Copyright © 2026 Theodore R. Smith
  * Author: Theodore R. Smith <hopeseekr@gmail.com>

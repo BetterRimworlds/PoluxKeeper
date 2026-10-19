@@ -1,5 +1,5 @@
 /*
- * This file is part of poluxgrove, a Better Rimworlds Project.
+ * This file is part of poluxgrove-stats, a Better Rimworlds Project.
  *
  * Copyright © 2026 Theodore R. Smith
  * Author: Theodore R. Smith <hopeseekr@gmail.com>
@@ -63,9 +63,9 @@ public sealed class Options
 
     public static void PrintUsage()
     {
-        Console.WriteLine("poluxgrove - per-map polux grove and pollution stats from a RimWorld save");
+        Console.WriteLine("poluxgrove-stats - per-map polux grove and pollution stats from a RimWorld save");
         Console.WriteLine();
-        Console.WriteLine("Usage: poluxgrove <save.rws> [more.rws ...] [options]");
+        Console.WriteLine("Usage: poluxgrove-stats <save.rws> [more.rws ...] [options]");
         Console.WriteLine();
         Console.WriteLine("Options:");
         Console.WriteLine("  --trees                 list every polux tree (position, growth, cells cleaned)");

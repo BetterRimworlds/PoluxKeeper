@@ -1,5 +1,5 @@
 /*
- * This file is part of poluxgrove, a Better Rimworlds Project.
+ * This file is part of poluxgrove-stats, a Better Rimworlds Project.
  *
  * Copyright © 2026 Theodore R. Smith
  * Author: Theodore R. Smith <hopeseekr@gmail.com>
@@ -23,7 +23,7 @@ public static class Program
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine("poluxgrove: " + ex.Message);
+            Console.Error.WriteLine("poluxgrove-stats: " + ex.Message);
             Options.PrintUsage();
             return 2;
         }
@@ -44,7 +44,7 @@ public static class Program
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"poluxgrove: {file}: {ex.Message}");
+                Console.Error.WriteLine($"poluxgrove-stats: {file}: {ex.Message}");
                 failed = true;
             }
         }
