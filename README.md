@@ -35,6 +35,9 @@ a tree skips it. The inspect pane says **Ready for seed harvest** while a tree i
 waiting. Turn the behavior off in the mod settings. With no seed-harvest mod
 installed, growers keep ignoring Polux trees.
 
+Polux seeds stay on trader stock lists, including the orbital exotic trader, but
+the colony cannot sell or gift them.
+
 ## Build and install
 
 The C# project remains in `Source/`. The 1.6 configuration targets .NET Framework

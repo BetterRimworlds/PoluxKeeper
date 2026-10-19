@@ -13,6 +13,25 @@
     </value>
   </Operation>
 
+  <!-- Buyable: traders may still stock the seed (orbital exotic traders do),
+       but the colony cannot sell or gift it. ResourceBase leaves this unset,
+       which defaults to All. -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="PoluxSeed"]/tradeability</xpath>
+    <match Class="PatchOperationReplace">
+      <xpath>/Defs/ThingDef[defName="PoluxSeed"]/tradeability</xpath>
+      <value>
+        <tradeability>Buyable</tradeability>
+      </value>
+    </match>
+    <nomatch Class="PatchOperationAdd">
+      <xpath>/Defs/ThingDef[defName="PoluxSeed"]</xpath>
+      <value>
+        <tradeability>Buyable</tradeability>
+      </value>
+    </nomatch>
+  </Operation>
+
   <!-- Turn the polux tree into a repeating seed crop, replacing the standalone
        "Harvestable Polux Seeds" workshop mod. A positive <harvestAfterGrowth> is
        what makes the harvest leave the tree standing (HarvestDestroys is
