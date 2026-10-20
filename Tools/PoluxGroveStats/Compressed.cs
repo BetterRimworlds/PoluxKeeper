@@ -101,4 +101,11 @@ public sealed class UShortGrid
     public int Length => values.Length;
 
     public ushort this[int index] => values[index];
+
+    public ushort[] Copy()
+    {
+        var copy = new ushort[values.Length];
+        Array.Copy(values, copy, values.Length);
+        return copy;
+    }
 }

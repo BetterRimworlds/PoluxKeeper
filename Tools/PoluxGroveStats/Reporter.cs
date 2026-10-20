@@ -36,6 +36,8 @@ public static class Reporter
             Console.WriteLine($"  RimWorld {save.GameVersion}    date {save.DateString}    tick {save.NowAbsTick:N0}");
             Console.WriteLine($"  world pollution {save.WorldPollutionUnits:N1} tile-units across " +
                               $"{save.WorldPollutedTiles:N0} polluted tiles ({(save.WorldTileCount > 0 ? 100.0 * save.WorldPollutedTiles / save.WorldTileCount : 0):N1}% of {save.WorldTileCount:N0})");
+            if (save.WorldgenKnown)
+                Console.WriteLine($"  worldgen pollution reconstructed from the world seed at a {save.WorldPollutionSetting * 100:0.#}% setting");
 
             var maps = save.Maps
                 .Where(m => options.OnlyMap == null || m.MapIndex == options.OnlyMap)
@@ -76,7 +78,34 @@ public static class Reporter
             string rank = map.WorldTileRank > 0
                 ? $"  (#{map.WorldTileRank:N0} of {map.WorldPollutedTiles:N0} polluted tiles, most first)"
                 : "";
-            Console.WriteLine($"  World tile        {map.WorldTilePercent:N1}%{rank}");
+            string worldgen = "";
+            if (map.WorldgenPercent >= 0)
+            {
+                double delta = map.WorldTilePercent - map.WorldgenPercent;
+                worldgen = Math.Abs(delta) < 0.05
+                    ? "    at worldgen " + Percent(map.WorldgenPercent)
+                    : $"    at worldgen {Percent(map.WorldgenPercent)} ({delta:+0.0;-0.0}%)";
+            }
+            Console.WriteLine($"  World tile        {map.WorldTilePercent:N1}%{worldgen}{rank}");
+        }
+
+        if (map.AdjacentTiles > 0)
+        {
+            Console.WriteLine($"  Adjacent tiles    {map.Adjacent.Count:N0} polluted of {map.AdjacentTiles:N0}");
+            foreach (AdjacentPollution neighbor in map.Adjacent)
+            {
+                string place = $"{FormatLat(neighbor.Latitude)} {FormatLon(neighbor.Longitude)}";
+                string level = Percent(neighbor.CurrentPercent);
+                string origin = "";
+                if (neighbor.WorldgenPercent >= 0)
+                {
+                    double delta = neighbor.CurrentPercent - neighbor.WorldgenPercent;
+                    origin = Math.Abs(delta) < 0.05
+                        ? "    at worldgen " + Percent(neighbor.WorldgenPercent)
+                        : $"    at worldgen {Percent(neighbor.WorldgenPercent)} ({delta:+0.0;-0.0}%)";
+                }
+                Console.WriteLine($"    {neighbor.Direction,-2}  tile {neighbor.Tile,6}  {place,-20}{level,8}{origin}");
+            }
         }
 
         Console.WriteLine();
@@ -109,6 +138,18 @@ public static class Reporter
             }
         }
     }
+
+    private static string Percent(double value)
+    {
+        if (value > 0 && value < 0.05) return "<0.1%";
+        return value.ToString("N1", Inv) + "%";
+    }
+
+    private static string FormatLat(double degrees)
+        => $"{Math.Abs(degrees).ToString("0.00", Inv)}°{(degrees >= 0 ? "N" : "S")}";
+
+    private static string FormatLon(double degrees)
+        => $"{Math.Abs(degrees).ToString("0.00", Inv)}°{(degrees >= 0 ? "E" : "W")}";
 
     public static void WriteJson(List<SaveStats> saves, Options options)
     {
@@ -144,7 +185,20 @@ public static class Reporter
                         atGenerationPercent = m.AtGenPercent >= 0 ? Math.Round(m.AtGenPercent, 2) : (double?)null,
                         netRemoved = m.NetRemoved,
                         worldTilePercent = m.WorldTilePercent >= 0 ? Math.Round(m.WorldTilePercent, 2) : (double?)null,
+                        worldgenPercent = m.WorldgenPercent >= 0 ? Math.Round(m.WorldgenPercent, 2) : (double?)null,
                         worldTileRank = m.WorldTileRank > 0 ? m.WorldTileRank : (int?)null,
+                        adjacentCount = m.AdjacentTiles > 0 ? m.AdjacentTiles : (int?)null,
+                        adjacentPolluted = m.AdjacentTiles > 0
+                            ? m.Adjacent.Select(a => new
+                            {
+                                tile = a.Tile,
+                                direction = a.Direction,
+                                latitude = Math.Round(a.Latitude, 2),
+                                longitude = Math.Round(a.Longitude, 2),
+                                pollutionPercent = Math.Round(a.CurrentPercent, 2),
+                                worldgenPercent = a.WorldgenPercent >= 0 ? Math.Round(a.WorldgenPercent, 2) : (double?)null,
+                            }).ToArray()
+                            : null,
                     },
                     grove = new
                     {

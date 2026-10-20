@@ -14,6 +14,17 @@ namespace BetterRimworlds.PoluxGroveStats;
 
 public sealed record PoluxTree(int X, int Z, double Growth, int SpawnedTick, int Pumps);
 
+public sealed class AdjacentPollution
+{
+    public int Tile;
+    public string Direction = "";
+    public double Heading;
+    public double Latitude;
+    public double Longitude;
+    public double CurrentPercent;
+    public double WorldgenPercent = -1;
+}
+
 public sealed class MapStats
 {
     public int MapIndex;
@@ -29,8 +40,12 @@ public sealed class MapStats
     public double PollutionAtGen = -1;
 
     public double WorldTilePercent = -1;
+    public double WorldgenPercent = -1;
     public int WorldTileRank = -1;
     public int WorldPollutedTiles = -1;
+
+    public int AdjacentTiles;
+    public readonly List<AdjacentPollution> Adjacent = new();
 
     public readonly List<PoluxTree> Trees = new();
 
@@ -90,6 +105,8 @@ public sealed class SaveStats
     public int WorldTileCount;
     public int WorldPollutedTiles;
     public double WorldPollutionUnits;
+    public float WorldPollutionSetting = float.NaN;
+    public bool WorldgenKnown;
 
     public readonly List<MapStats> Maps = new();
     public readonly List<string> Warnings = new();
@@ -113,9 +130,17 @@ public static class SaveParser
         XElement meta = root.Element("meta") ?? root.Descendants("meta").FirstOrDefault();
         stats.GameVersion = meta?.Element("gameVersion")?.Value?.Trim() ?? "";
 
+        XElement world = root.Descendants("world").FirstOrDefault();
+        XElement worldInfo = world?.Element("info");
+        XElement surface = root.Descendants("li").FirstOrDefault(li =>
+            (string)li.Attribute("Class") == "SurfaceLayer" &&
+            string.Equals(li.Element("isRootSurface")?.Value?.Trim(), "True", StringComparison.OrdinalIgnoreCase));
+        surface ??= root.Descendants("li").FirstOrDefault(li => (string)li.Attribute("Class") == "SurfaceLayer");
+
         // ---- world tile pollution ------------------------------------------
         UShortGrid worldPollution = null;
-        var tilePollution = root.Descendants("tilePollutionDeflate").FirstOrDefault();
+        var tilePollution = surface?.Element("tilePollutionDeflate")
+            ?? root.Descendants("tilePollutionDeflate").FirstOrDefault();
         if (tilePollution != null)
         {
             byte[] raw = Compressed.Inflate(tilePollution.Value);
@@ -223,6 +248,8 @@ public static class SaveParser
                     map.WorldTileRank = rank;
         }
 
+        AttachAdjacent(stats, worldPollution, surface, worldInfo);
+
         // optional light checks
         foreach (var map in stats.Maps)
         {
@@ -233,6 +260,133 @@ public static class SaveParser
         }
 
         return stats;
+    }
+
+    private static void AttachAdjacent(SaveStats stats, UShortGrid worldPollution, XElement surface, XElement worldInfo)
+    {
+        if (worldPollution == null || surface == null)
+            return;
+
+        int subdivisions = ReadInt(surface, "subdivisions", 10);
+        float radius = ReadFloat(surface, "radius", 100f);
+        float viewAngle = ReadFloat(surface, "viewAngle", 180f);
+        Vec3 viewCenter = ParseVec3(surface.Element("viewCenter")?.Value, new Vec3(0f, 0f, -1f));
+
+        PlanetTiles planet;
+        try
+        {
+            planet = PlanetTiles.Build(subdivisions, radius, viewCenter, viewAngle);
+        }
+        catch (Exception ex)
+        {
+            stats.Warnings.Add("could not rebuild the planet mesh (" + ex.Message + ").");
+            return;
+        }
+
+        if (planet.Count != worldPollution.Length)
+        {
+            stats.Warnings.Add(
+                $"could not list neighboring tiles: the rebuilt planet has {planet.Count:N0} tiles and the save has {worldPollution.Length:N0}.");
+            return;
+        }
+
+        string seed = worldInfo?.Element("seedString")?.Value?.Trim() ?? "";
+        float setting = float.NaN;
+        if (float.TryParse(worldInfo?.Element("pollution")?.Value,
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float parsed))
+            setting = parsed;
+        stats.WorldPollutionSetting = setting;
+
+        ushort[] current = worldPollution.Copy();
+        ushort[] worldgen = null;
+        if (!float.IsNaN(setting))
+        {
+            worldgen = WorldgenPollution.TryQuantized(planet, setting, seed, current, out string failure);
+            if (worldgen == null)
+                stats.Warnings.Add("neighbor pollution is the current value; world-generation levels could not be reconstructed (" + failure + ").");
+            else
+                stats.WorldgenKnown = true;
+        }
+
+        var neighbors = new List<int>();
+        foreach (MapStats map in stats.Maps)
+        {
+            if (map.Tile < 0 || map.Tile >= planet.Count)
+                continue;
+
+            if (worldgen != null)
+                map.WorldgenPercent = 100.0 * worldgen[map.Tile] / 65535.0;
+
+            planet.CopyNeighbors(map.Tile, neighbors);
+            var unique = new List<int>();
+            foreach (int tile in neighbors)
+                if (tile != map.Tile && !unique.Contains(tile))
+                    unique.Add(tile);
+            map.AdjacentTiles = unique.Count;
+
+            foreach (int tile in unique)
+            {
+                if (worldPollution[tile] == 0)
+                    continue;
+
+                (double longitude, double latitude) = LonLat(planet, tile);
+                double heading = Heading(planet, map.Tile, tile);
+                map.Adjacent.Add(new AdjacentPollution
+                {
+                    Tile = tile,
+                    Direction = Compass(heading),
+                    Heading = heading,
+                    Latitude = latitude,
+                    Longitude = longitude,
+                    CurrentPercent = 100.0 * worldPollution[tile] / 65535.0,
+                    WorldgenPercent = worldgen == null ? -1 : 100.0 * worldgen[tile] / 65535.0,
+                });
+            }
+
+            map.Adjacent.Sort((a, b) =>
+            {
+                int cmp = a.Heading.CompareTo(b.Heading);
+                return cmp != 0 ? cmp : a.Tile.CompareTo(b.Tile);
+            });
+        }
+    }
+
+    private static (double longitude, double latitude) LonLat(PlanetTiles planet, int tile)
+    {
+        Vec3 center = planet.Centers[tile];
+        double longitude = MathF.Atan2(center.X, -center.Z) * 57.29578f;
+        float y = center.Y / planet.Radius;
+        if (y < -1f) y = -1f;
+        if (y > 1f) y = 1f;
+        double latitude = MathF.Asin(y) * 57.29578f;
+        return (longitude, latitude);
+    }
+
+    private static double Heading(PlanetTiles planet, int from, int to)
+    {
+        (double lon1, double lat1) = LonLat(planet, from);
+        (double lon2, double lat2) = LonLat(planet, to);
+        double lat1r = lat1 * Math.PI / 180.0;
+        double lat2r = lat2 * Math.PI / 180.0;
+        double dLon = (lon2 - lon1) * Math.PI / 180.0;
+        double y = Math.Sin(dLon) * Math.Cos(lat2r);
+        double x = Math.Cos(lat1r) * Math.Sin(lat2r) - Math.Sin(lat1r) * Math.Cos(lat2r) * Math.Cos(dLon);
+        double degrees = Math.Atan2(y, x) * 180.0 / Math.PI;
+        if (degrees < 0) degrees += 360.0;
+        return degrees;
+    }
+
+    private static string Compass(double heading)
+    {
+        if (heading >= 337.5 || heading < 22.5) return "N";
+        if (heading < 67.5) return "NE";
+        if (heading < 112.5) return "E";
+        if (heading < 157.5) return "SE";
+        if (heading < 202.5) return "S";
+        if (heading < 247.5) return "SW";
+        if (heading < 292.5) return "W";
+        return "NW";
     }
 
     private static void AnalyzeTrees(XElement mapElement, MapStats map, BitGrid bits, double radius)
@@ -368,6 +522,27 @@ public static class SaveParser
 
     private static int ReadInt(XElement element, string name, int fallback = 0)
         => element == null ? fallback : ParseInt(element.Element(name)?.Value, fallback);
+
+    private static float ReadFloat(XElement element, string name, float fallback)
+    {
+        if (element == null) return fallback;
+        return float.TryParse(element.Element(name)?.Value,
+            System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out float value) ? value : fallback;
+    }
+
+    private static Vec3 ParseVec3(string raw, Vec3 fallback)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return fallback;
+        string inner = raw.Trim().Trim('(', ')');
+        string[] parts = inner.Split(',');
+        if (parts.Length >= 3
+            && float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
+            && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y)
+            && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
+            return new Vec3(x, y, z);
+        return fallback;
+    }
 
     private static int ParseInt(string raw, int fallback = 0)
         => int.TryParse(raw, out int value) ? value : fallback;

@@ -43,6 +43,14 @@ is invisible to any single save — that is a data limitation, not a tool bug.
 - **World tile** — `Find.WorldGrid[tile].pollution`, which the game sets to
   `pollutionGrid.TotalPollution / pollutableCells`. This is the percentage shown on
   the world map, and it is usually a little higher than the all-cells figure.
+  **worldgen** is that same tile as `WorldGenStep_Pollution` first painted it,
+  rebuilt from the world seed. Toxic rain, settlement, and the daily world
+  decay all move the stored value off that paint.
+- **Adjacent tiles** — world tiles that share an edge with the colony tile.
+  Only polluted neighbors are listed, with compass direction, latitude and
+  longitude, the current pollution percent, and the world-generation percent
+  when the rebuild matches the save. A negative delta is pollution that has
+  left that tile since the planet was created.
 - **pumping** — the sum of every tree's `CompPollutionPump.currentIntervalPumps`.
   A polux tree has `pumpsPerWastepack = 0`, so its counter never resets and is a
   true lifetime count of cleaned cells.
