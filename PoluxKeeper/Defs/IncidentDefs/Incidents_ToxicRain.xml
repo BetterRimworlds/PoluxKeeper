@@ -16,7 +16,7 @@
          30-day lock does not cancel the extra weight. -->
     <baseChance>3.0</baseChance>
     <minRefireDays>10</minRefireDays>
-    <durationDays>1.5~3.5</durationDays>
+    <!-- Length comes from the rolled rain percentage, not a fixed range. -->
   </IncidentDef>
 
 </Defs>

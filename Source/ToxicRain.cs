@@ -22,10 +22,72 @@ namespace BetterRimworlds.PoluxKeeper;
 public static class PoluxKeeperDefOf
 {
     public static GameConditionDef ToxicRain;
+    public static GameConditionDef ToxicRainWeather;
 
     static PoluxKeeperDefOf()
     {
         DefOfHelper.EnsureInitializedInCtor(typeof(PoluxKeeperDefOf));
+    }
+}
+
+// One percentage is rolled per toxic-rain entry. Most entries land in the
+// 5-10% band, but the whole 1-20% range remains possible.
+public static class ToxicRainEvent
+{
+    public const int MinPercent = 1;
+    public const int MaxPercent = 20;
+
+    // Index 0 is unused. Entries 1-20 sum to 100.
+    private static readonly int[] PercentWeights =
+    {
+        0,
+        2, 3, 3, 4,
+        9, 10, 11, 11, 10, 9,
+        6, 5, 4, 3, 3,
+        2, 2, 1, 1, 1
+    };
+
+    // The duration curve is straight in log(percent) between these anchors.
+    private static readonly float[] AnchorPercents = { 1f, 5f, 8f, 20f };
+    private static readonly float[] AnchorDays = { 1f, 3f, 6f, 15f };
+
+    public static int RollPercent()
+    {
+        int roll = Rand.RangeInclusive(0, 99);
+        for (int percent = MinPercent; percent <= MaxPercent; percent++)
+        {
+            roll -= PercentWeights[percent];
+            if (roll < 0)
+                return percent;
+        }
+
+        return MaxPercent;
+    }
+
+    public static float FractionFor(int percent)
+    {
+        return Mathf.Clamp(percent, MinPercent, MaxPercent) / 100f;
+    }
+
+    public static float DaysForPercent(int percent)
+    {
+        float clamped = Mathf.Clamp(percent, MinPercent, MaxPercent);
+        for (int i = 0; i < AnchorPercents.Length - 1; i++)
+        {
+            if (clamped > AnchorPercents[i + 1])
+                continue;
+
+            float position = Mathf.Log(clamped / AnchorPercents[i]);
+            float span = Mathf.Log(AnchorPercents[i + 1] / AnchorPercents[i]);
+            return Mathf.Lerp(AnchorDays[i], AnchorDays[i + 1], position / span);
+        }
+
+        return AnchorDays[AnchorDays.Length - 1];
+    }
+
+    public static int TicksForPercent(int percent)
+    {
+        return Mathf.RoundToInt(DaysForPercent(percent) * 60000f);
     }
 }
 
@@ -39,17 +101,17 @@ public static class ToxicRainTransfer
 
     public static bool HasPollutionToDrop(Map map)
     {
-        return CountAvailablePacks(map) > 0 && HasOpenGround(map);
+        return CountAvailablePacks(map, ToxicRainEvent.MinPercent) > 0 && HasOpenGround(map);
     }
 
-    public static int Drop(Map map)
+    public static int Drop(Map map, int percent)
     {
         CompProperties_DissolutionEffectPollution props =
             ThingDefOf.Wastepack.GetCompProperties<CompProperties_DissolutionEffectPollution>();
         if (props == null || props.tilePollutionPerDissolution <= 0f || map?.Tile.Valid != true)
             return 0;
 
-        float fraction = Mathf.Clamp(PoluxKeeper.Settings.toxicRainPercent, 0.01f, 0.25f);
+        float fraction = ToxicRainEvent.FractionFor(percent);
         List<PlanetTile> neighbors = new List<PlanetTile>();
         Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
 
@@ -125,14 +187,14 @@ public static class ToxicRainTransfer
         return placed;
     }
 
-    private static int CountAvailablePacks(Map map)
+    private static int CountAvailablePacks(Map map, int percent)
     {
         CompProperties_DissolutionEffectPollution props =
             ThingDefOf.Wastepack.GetCompProperties<CompProperties_DissolutionEffectPollution>();
         if (props == null || props.tilePollutionPerDissolution <= 0f || map?.Tile.Valid != true || !map.Tile.Layer.IsRootSurface)
             return 0;
 
-        float fraction = Mathf.Clamp(PoluxKeeper.Settings.toxicRainPercent, 0.01f, 0.25f);
+        float fraction = ToxicRainEvent.FractionFor(percent);
         List<PlanetTile> neighbors = new List<PlanetTile>();
         Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
         int packs = 0;
@@ -241,30 +303,40 @@ public static class ToxicRainTransfer
 // clears it when the rain ends, so switching away and back is a new visit.
 public sealed class ToxicRainMapComponent : MapComponent
 {
-    private bool dumpedThisVisit;
+    private bool visitStarted;
+    private int percentThisVisit;
     private int packsDroppedThisVisit;
 
     public ToxicRainMapComponent(Map map) : base(map) { }
 
-    public bool DumpedThisVisit => dumpedThisVisit;
+    public bool VisitStarted => visitStarted;
+    public int PercentThisVisit => percentThisVisit;
     public int PacksDroppedThisVisit => packsDroppedThisVisit;
 
     public override void ExposeData()
     {
         base.ExposeData();
-        Scribe_Values.Look(ref dumpedThisVisit, "dumpedThisVisit", false);
+        Scribe_Values.Look(ref visitStarted, "visitStarted", false);
+        Scribe_Values.Look(ref percentThisVisit, "percentThisVisit", 0);
         Scribe_Values.Look(ref packsDroppedThisVisit, "packsDroppedThisVisit", 0);
+    }
+
+    public void BeginVisit(int percent)
+    {
+        visitStarted = true;
+        percentThisVisit = percent;
+        packsDroppedThisVisit = 0;
     }
 
     public void RecordDump(int packs)
     {
-        dumpedThisVisit = packs > 0;
         packsDroppedThisVisit = packs;
     }
 
     public void EndVisit()
     {
-        dumpedThisVisit = false;
+        visitStarted = false;
+        percentThisVisit = 0;
         packsDroppedThisVisit = 0;
     }
 }
@@ -283,10 +355,45 @@ public class WeatherWorker_ToxicRain : WeatherWorker
         base.OnWeatherStart(map);
 
         ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
-        if (record != null && record.DumpedThisVisit)
+        if (record == null)
+        {
+            ToxicRainTransfer.Drop(map, ToxicRainEvent.RollPercent());
             return;
+        }
 
-        record?.RecordDump(ToxicRainTransfer.Drop(map));
+        bool newVisit = !record.VisitStarted;
+        if (newVisit)
+        {
+            int percent = ToxicRainEvent.RollPercent();
+            record.BeginVisit(percent);
+            record.RecordDump(ToxicRainTransfer.Drop(map, percent));
+        }
+
+        GameCondition_ToxicRain weatherCondition =
+            map.gameConditionManager.GetActiveCondition(PoluxKeeperDefOf.ToxicRainWeather)
+                as GameCondition_ToxicRain;
+        GameCondition_ToxicRain incidentCondition =
+            map.gameConditionManager.GetActiveCondition(PoluxKeeperDefOf.ToxicRain)
+                as GameCondition_ToxicRain;
+
+        if (weatherCondition != null)
+        {
+            if (newVisit)
+                weatherCondition.RefreshVisit(record.PercentThisVisit, record.PacksDroppedThisVisit);
+        }
+        else if (incidentCondition != null)
+        {
+            if (newVisit)
+                incidentCondition.RefreshVisit(record.PercentThisVisit, record.PacksDroppedThisVisit);
+        }
+        else
+        {
+            weatherCondition = (GameCondition_ToxicRain)GameConditionMaker.MakeCondition(
+                PoluxKeeperDefOf.ToxicRainWeather);
+            weatherCondition.rainPercent = record.PercentThisVisit;
+            weatherCondition.suppressEndMessage = true;
+            map.gameConditionManager.RegisterCondition(weatherCondition);
+        }
     }
 
     public override void OnWeatherEnd(Map map)
@@ -303,6 +410,7 @@ public class WeatherWorker_ToxicRain : WeatherWorker
 public class GameCondition_ToxicRain : GameCondition_ForceWeather
 {
     public int packsDropped;
+    public int rainPercent;
 
     public override string LetterText => "PoluxKeeper_ToxicRainLetter".Translate(packsDropped);
 
@@ -310,6 +418,7 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
     {
         base.ExposeData();
         Scribe_Values.Look(ref packsDropped, "packsDropped", 0);
+        Scribe_Values.Look(ref rainPercent, "rainPercent", 0);
     }
 
     public override void Init()
@@ -321,17 +430,35 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
 
         ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
         WeatherDef toxicRainWeather = def?.weatherDef;
-        if (record != null && record.DumpedThisVisit && toxicRainWeather != null
+        if (record != null && record.VisitStarted && toxicRainWeather != null
             && map.weatherManager.curWeather == toxicRainWeather)
         {
-            // An incident can land during an already dumped rain visit. Reuse
-            // that count so its letter reports the one dump without repeating it.
+            // A weather entry, or an incident during one, already ran the one
+            // transfer for this visit. Reuse its percentage and pack count.
             packsDropped = record.PacksDroppedThisVisit;
-            return;
+            rainPercent = record.PercentThisVisit;
+        }
+        else
+        {
+            int percent = rainPercent >= ToxicRainEvent.MinPercent
+                && rainPercent <= ToxicRainEvent.MaxPercent
+                ? rainPercent
+                : ToxicRainEvent.RollPercent();
+
+            record?.BeginVisit(percent);
+            packsDropped = ToxicRainTransfer.Drop(map, percent);
+            record?.RecordDump(packsDropped);
+            rainPercent = percent;
         }
 
-        packsDropped = ToxicRainTransfer.Drop(map);
-        record?.RecordDump(packsDropped);
+        Duration = ToxicRainEvent.TicksForPercent(rainPercent);
+    }
+
+    public void RefreshVisit(int percent, int packs)
+    {
+        rainPercent = percent;
+        packsDropped = packs;
+        Duration = TicksPassed + ToxicRainEvent.TicksForPercent(percent);
     }
 
     public override void GameConditionTick()
@@ -348,11 +475,23 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
     public override void End()
     {
         Map map = SingleMap;
+        bool wasCurrentWeather = map != null && def?.weatherDef != null
+            && map.weatherManager.curWeather == def.weatherDef;
+
         base.End();
-        if (packsDropped <= 0 || map == null)
+        if (map == null)
             return;
 
-        map.weatherDecider.StartNextWeather();
+        if (wasCurrentWeather)
+        {
+            map.weatherDecider.StartNextWeather();
+        }
+        else
+        {
+            // An incident that dropped nothing never forced the weather, so its
+            // visit record has to be cleared here instead of in OnWeatherEnd.
+            map.GetComponent<ToxicRainMapComponent>()?.EndVisit();
+        }
     }
 
     // Same airborne toxic-buildup tick Toxic Fallout uses.
@@ -389,8 +528,7 @@ public class IncidentWorker_ToxicRain : IncidentWorker_MakeGameCondition
         if (parms.target is not Map map)
             return false;
 
-        int duration = Mathf.RoundToInt(def.durationDays.RandomInRange * 60000f);
-        GameCondition condition = GameConditionMaker.MakeCondition(def.gameCondition, duration);
+        GameCondition condition = GameConditionMaker.MakeCondition(def.gameCondition);
         map.gameConditionManager.RegisterCondition(condition);
 
         if (condition is not GameCondition_ToxicRain toxic || toxic.packsDropped <= 0)

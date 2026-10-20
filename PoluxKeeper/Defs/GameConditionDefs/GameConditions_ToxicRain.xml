@@ -17,4 +17,17 @@
     </letterHyperlinks>
   </GameConditionDef>
 
+  <!-- Weather-driven entries use a separate condition def so a manual toxic
+       rain does not block the ToxicRain incident. Both force the same weather. -->
+  <GameConditionDef>
+    <defName>ToxicRainWeather</defName>
+    <conditionClass>BetterRimworlds.PoluxKeeper.GameCondition_ToxicRain</conditionClass>
+    <label>toxic rain</label>
+    <description>Poisoned rain is falling. Anyone not under a roof is slowly sickened, and toxic waste from the surrounding world tiles is washing onto the ground.</description>
+    <endMessage>The toxic rain has stopped.</endMessage>
+    <weatherDef>ToxicRain</weatherDef>
+    <allowUnderground>false</allowUnderground>
+    <pennedAnimalsSeekShelter>true</pennedAnimalsSeekShelter>
+  </GameConditionDef>
+
 </Defs>
