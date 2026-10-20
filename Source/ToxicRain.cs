@@ -64,7 +64,7 @@ public static class ToxicRainEvent
         return MaxPercent;
     }
 
-    public static float FractionFor(int percent)
+    public static float RemovalFor(int percent)
     {
         return Mathf.Clamp(percent, MinPercent, MaxPercent) / 100f;
     }
@@ -99,9 +99,33 @@ public static class ToxicRainTransfer
 {
     public const int WastepackHitPoints = 2;
 
+    // The rolled percent is the amount of pollution removed, not a fraction of
+    // whatever remains. A 5% roll takes five points off the tile; a tile with
+    // less than five points left is cleansed to zero.
     public static bool HasPollutionToDrop(Map map)
     {
-        return CountAvailablePacks(map, ToxicRainEvent.MinPercent) > 0 && HasOpenGround(map);
+        CompProperties_DissolutionEffectPollution props =
+            ThingDefOf.Wastepack.GetCompProperties<CompProperties_DissolutionEffectPollution>();
+        if (props == null || props.tilePollutionPerDissolution <= 0f || map?.Tile.Valid != true
+            || !map.Tile.Layer.IsRootSurface || !HasOpenGround(map))
+            return false;
+
+        List<PlanetTile> neighbors = new List<PlanetTile>();
+        Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
+        for (int i = 0; i < neighbors.Count; i++)
+        {
+            Tile worldTile = Find.WorldGrid[neighbors[i]];
+            if (worldTile == null || worldTile.pollution <= 0f)
+                continue;
+
+            float perPack = props.tilePollutionPerDissolution;
+            if (worldTile.WaterCovered)
+                perPack *= props.waterTilePollutionFactor;
+            if (perPack > 0f)
+                return true;
+        }
+
+        return false;
     }
 
     public static int Drop(Map map, int percent)
@@ -111,7 +135,7 @@ public static class ToxicRainTransfer
         if (props == null || props.tilePollutionPerDissolution <= 0f || map?.Tile.Valid != true)
             return 0;
 
-        float fraction = ToxicRainEvent.FractionFor(percent);
+        float removal = ToxicRainEvent.RemovalFor(percent);
         List<PlanetTile> neighbors = new List<PlanetTile>();
         Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
 
@@ -128,9 +152,10 @@ public static class ToxicRainTransfer
             if (perPack <= 0f)
                 continue;
 
-            int packs = Mathf.FloorToInt(worldTile.pollution * fraction / perPack);
+            float removedHere = Mathf.Min(worldTile.pollution, removal);
+            int packs = Mathf.CeilToInt(removedHere / perPack - 0.0001f);
             if (packs <= 0)
-                continue;
+                packs = 1;
 
             sources.Add(new Source(neighbors[i], packs, perPack));
         }
@@ -185,35 +210,6 @@ public static class ToxicRainTransfer
         }
 
         return placed;
-    }
-
-    private static int CountAvailablePacks(Map map, int percent)
-    {
-        CompProperties_DissolutionEffectPollution props =
-            ThingDefOf.Wastepack.GetCompProperties<CompProperties_DissolutionEffectPollution>();
-        if (props == null || props.tilePollutionPerDissolution <= 0f || map?.Tile.Valid != true || !map.Tile.Layer.IsRootSurface)
-            return 0;
-
-        float fraction = ToxicRainEvent.FractionFor(percent);
-        List<PlanetTile> neighbors = new List<PlanetTile>();
-        Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
-        int packs = 0;
-        for (int i = 0; i < neighbors.Count; i++)
-        {
-            Tile worldTile = Find.WorldGrid[neighbors[i]];
-            if (worldTile == null || worldTile.pollution <= 0f)
-                continue;
-
-            float perPack = props.tilePollutionPerDissolution;
-            if (worldTile.WaterCovered)
-                perPack *= props.waterTilePollutionFactor;
-            if (perPack <= 0f)
-                continue;
-
-            packs += Mathf.FloorToInt(worldTile.pollution * fraction / perPack);
-        }
-
-        return packs;
     }
 
     private static bool HasOpenGround(Map map)
