@@ -8,6 +8,7 @@
        weather does not also set doToxicBuildup. -->
   <WeatherDef>
     <defName>ToxicRain</defName>
+    <workerClass>BetterRimworlds.PoluxKeeper.WeatherWorker_ToxicRain</workerClass>
     <label>toxic rain</label>
     <description>Poisoned rain reduces the accuracy of ranged weapons, slows people down, and sickens anyone caught outside.</description>
     <isBad>true</isBad>

@@ -235,6 +235,71 @@ public static class ToxicRainTransfer
     }
 }
 
+// One record per map for a single toxic-rain visit, shared by the weather
+// worker and GameCondition_ToxicRain.Init. It is saved with the map, so a save
+// or load in the middle of the rain cannot dump a second time. The worker
+// clears it when the rain ends, so switching away and back is a new visit.
+public sealed class ToxicRainMapComponent : MapComponent
+{
+    private bool dumpedThisVisit;
+    private int packsDroppedThisVisit;
+
+    public ToxicRainMapComponent(Map map) : base(map) { }
+
+    public bool DumpedThisVisit => dumpedThisVisit;
+    public int PacksDroppedThisVisit => packsDroppedThisVisit;
+
+    public override void ExposeData()
+    {
+        base.ExposeData();
+        Scribe_Values.Look(ref dumpedThisVisit, "dumpedThisVisit", false);
+        Scribe_Values.Look(ref packsDroppedThisVisit, "packsDroppedThisVisit", 0);
+    }
+
+    public void RecordDump(int packs)
+    {
+        dumpedThisVisit = packs > 0;
+        packsDroppedThisVisit = packs;
+    }
+
+    public void EndVisit()
+    {
+        dumpedThisVisit = false;
+        packsDroppedThisVisit = 0;
+    }
+}
+
+public class WeatherWorker_ToxicRain : WeatherWorker
+{
+    private readonly WeatherDef weatherDef;
+
+    public WeatherWorker_ToxicRain(WeatherDef def) : base(def)
+    {
+        weatherDef = def;
+    }
+
+    public override void OnWeatherStart(Map map)
+    {
+        base.OnWeatherStart(map);
+
+        ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
+        if (record != null && record.DumpedThisVisit)
+            return;
+
+        record?.RecordDump(ToxicRainTransfer.Drop(map));
+    }
+
+    public override void OnWeatherEnd(Map map)
+    {
+        base.OnWeatherEnd(map);
+
+        // TransitionTo has already installed the next weather. A transition to
+        // the same def does not call OnWeatherStart, so keep this visit's record.
+        if (map.weatherManager.curWeather != weatherDef)
+            map.GetComponent<ToxicRainMapComponent>()?.EndVisit();
+    }
+}
+
 public class GameCondition_ToxicRain : GameCondition_ForceWeather
 {
     public int packsDropped;
@@ -254,7 +319,19 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
         if (map == null)
             return;
 
+        ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
+        WeatherDef toxicRainWeather = def?.weatherDef;
+        if (record != null && record.DumpedThisVisit && toxicRainWeather != null
+            && map.weatherManager.curWeather == toxicRainWeather)
+        {
+            // An incident can land during an already dumped rain visit. Reuse
+            // that count so its letter reports the one dump without repeating it.
+            packsDropped = record.PacksDroppedThisVisit;
+            return;
+        }
+
         packsDropped = ToxicRainTransfer.Drop(map);
+        record?.RecordDump(packsDropped);
     }
 
     public override void GameConditionTick()
