@@ -34,10 +34,7 @@ public static class Reporter
 
             Console.WriteLine(Paint($"Save: {save.Path}", "1;36", color));
             Console.WriteLine($"  RimWorld {save.GameVersion}    date {save.DateString}    tick {save.NowAbsTick:N0}");
-            Console.WriteLine($"  world pollution {save.WorldPollutionUnits:N1} tile-units across " +
-                              $"{save.WorldPollutedTiles:N0} polluted tiles ({(save.WorldTileCount > 0 ? 100.0 * save.WorldPollutedTiles / save.WorldTileCount : 0):N1}% of {save.WorldTileCount:N0})");
-            if (save.WorldgenKnown)
-                Console.WriteLine($"  worldgen pollution reconstructed from the world seed at a {save.WorldPollutionSetting * 100:0.#}% setting");
+            WriteWorld(save);
 
             var maps = save.Maps
                 .Where(m => options.OnlyMap == null || m.MapIndex == options.OnlyMap)
@@ -55,6 +52,42 @@ public static class Reporter
             foreach (string warning in save.Warnings)
                 Console.WriteLine(Paint("  ! " + warning, "33", color));
         }
+    }
+
+    private static void WriteWorld(SaveStats save)
+    {
+        if (save.WorldTileCount <= 0)
+            return;
+
+        Console.WriteLine("  " + WorldLine("world pollution", save.WorldPollutionUnits, save.WorldPollutedTiles, save.WorldTileCount));
+        if (!save.WorldgenKnown)
+            return;
+
+        string setting = float.IsNaN(save.WorldPollutionSetting)
+            ? ""
+            : $"  ({save.WorldPollutionSetting * 100:0.#}% setting)";
+        Console.WriteLine("  " + WorldLine("at worldgen", save.WorldgenPollutionUnits, save.WorldgenPollutedTiles, save.WorldTileCount) + setting);
+
+        double delta = save.WorldPollutionUnits - save.WorldgenPollutionUnits;
+        string ofPaint = save.WorldgenPollutionUnits > 0
+            ? $" ({(100.0 * delta / save.WorldgenPollutionUnits).ToString("+0.0;-0.0", Inv)}% of the paint)"
+            : "";
+        Console.WriteLine($"  {"since worldgen",-16}{delta.ToString("+#,##0.0;-#,##0.0", Inv)} tile-units{ofPaint}");
+        Console.WriteLine($"  {"",-16}{save.WorldTilesCleared:N0} painted tiles now clean, {save.WorldTilesAppeared:N0} newly polluted");
+        Console.WriteLine($"  {"",-16}{save.WorldTilesDecreased:N0} tiles lost {save.WorldPollutionLost:N1} tile-units, {save.WorldTilesIncreased:N0} gained {save.WorldPollutionGained:N1}");
+    }
+
+    // One tile-unit is one tile at 100%. The first percent is that sum over every
+    // tile; the second is how many tiles store any pollution at all.
+    private static string WorldLine(string label, double units, int pollutedTiles, int tileCount)
+    {
+        double capacity = 100.0 * units / tileCount;
+        double tilePct = 100.0 * pollutedTiles / tileCount;
+        string average = pollutedTiles > 0
+            ? $", averaging {100.0 * units / pollutedTiles:N1}%"
+            : "";
+        return $"{label,-16}{units:N1} tile-units ({capacity:0.00}% of a full planet)   " +
+               $"{pollutedTiles:N0} tiles ({tilePct:N1}% of {tileCount:N0}){average}";
     }
 
     private static void WriteMap(MapStats map, Options options, bool color)
@@ -139,6 +172,57 @@ public static class Reporter
         }
     }
 
+    private static object WorldJson(SaveStats save)
+    {
+        double? capacity = save.WorldTileCount > 0
+            ? Math.Round(100.0 * save.WorldPollutionUnits / save.WorldTileCount, 2)
+            : null;
+        double? average = save.WorldPollutedTiles > 0
+            ? Math.Round(100.0 * save.WorldPollutionUnits / save.WorldPollutedTiles, 2)
+            : null;
+        return new
+        {
+            tiles = save.WorldTileCount,
+            pollutedTiles = save.WorldPollutedTiles,
+            pollutionUnits = Math.Round(save.WorldPollutionUnits, 2),
+            capacityPercent = capacity,
+            averagePercent = average,
+            settingPercent = float.IsNaN(save.WorldPollutionSetting)
+                ? (double?)null
+                : Math.Round(save.WorldPollutionSetting * 100.0, 2),
+            worldgen = save.WorldgenKnown ? WorldgenJson(save) : null,
+        };
+    }
+
+    private static object WorldgenJson(SaveStats save)
+    {
+        double delta = save.WorldPollutionUnits - save.WorldgenPollutionUnits;
+        double? capacity = save.WorldTileCount > 0
+            ? Math.Round(100.0 * save.WorldgenPollutionUnits / save.WorldTileCount, 2)
+            : null;
+        double? average = save.WorldgenPollutedTiles > 0
+            ? Math.Round(100.0 * save.WorldgenPollutionUnits / save.WorldgenPollutedTiles, 2)
+            : null;
+        double? ofPaint = save.WorldgenPollutionUnits > 0
+            ? Math.Round(100.0 * delta / save.WorldgenPollutionUnits, 2)
+            : null;
+        return new
+        {
+            pollutedTiles = save.WorldgenPollutedTiles,
+            pollutionUnits = Math.Round(save.WorldgenPollutionUnits, 2),
+            capacityPercent = capacity,
+            averagePercent = average,
+            deltaUnits = Math.Round(delta, 2),
+            deltaPercentOfPaint = ofPaint,
+            tilesCleared = save.WorldTilesCleared,
+            tilesAppeared = save.WorldTilesAppeared,
+            tilesIncreased = save.WorldTilesIncreased,
+            tilesDecreased = save.WorldTilesDecreased,
+            unitsGained = Math.Round(save.WorldPollutionGained, 2),
+            unitsLost = Math.Round(save.WorldPollutionLost, 2),
+        };
+    }
+
     private static string Percent(double value)
     {
         if (value > 0 && value < 0.05) return "<0.1%";
@@ -159,12 +243,7 @@ public static class Reporter
             gameVersion = save.GameVersion,
             date = save.DateString,
             tick = save.NowAbsTick,
-            world = new
-            {
-                tiles = save.WorldTileCount,
-                pollutedTiles = save.WorldPollutedTiles,
-                pollutionUnits = Math.Round(save.WorldPollutionUnits, 2),
-            },
+            world = WorldJson(save),
             maps = save.Maps
                 .Where(m => options.OnlyMap == null || m.MapIndex == options.OnlyMap)
                 .Where(m => m.GroundPercent >= options.MinPollution)

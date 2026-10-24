@@ -37,6 +37,14 @@ is invisible to any single save — that is a data limitation, not a tool bug.
 
 ## What the columns mean
 
+- **World pollution** — one tile-unit is one world tile at 100%. `world pollution`
+  is the save. `at worldgen` is the same sum of the paint `WorldGenStep_Pollution`
+  applied (kept only when that paint still matches the save). The first percent is
+  that sum divided by the tile count, the share of a fully polluted planet. The
+  second percent is how many tiles are above zero. `since worldgen` is the
+  difference: tile-units removed as a share of the original paint, painted tiles
+  that are now clean, and how many tiles gained or lost pollution. Cleared tiles
+  are included in the loss count.
 - **Ground pollution** — polluted cells / all cells, from `Map.pollutionGrid`.
 - **At generation** — `PollutionInfo.pollutionAtGen`, the cell count recorded when
   the map was generated. `net removed` is the difference.

@@ -107,6 +107,14 @@ public sealed class SaveStats
     public double WorldPollutionUnits;
     public float WorldPollutionSetting = float.NaN;
     public bool WorldgenKnown;
+    public double WorldgenPollutionUnits;
+    public int WorldgenPollutedTiles;
+    public int WorldTilesCleared;
+    public int WorldTilesAppeared;
+    public int WorldTilesIncreased;
+    public int WorldTilesDecreased;
+    public double WorldPollutionGained;
+    public double WorldPollutionLost;
 
     public readonly List<MapStats> Maps = new();
     public readonly List<string> Warnings = new();
@@ -306,7 +314,7 @@ public static class SaveParser
             if (worldgen == null)
                 stats.Warnings.Add("neighbor pollution is the current value; world-generation levels could not be reconstructed (" + failure + ").");
             else
-                stats.WorldgenKnown = true;
+                RecordWorldgen(stats, current, worldgen);
         }
 
         var neighbors = new List<int>();
@@ -350,6 +358,44 @@ public static class SaveParser
                 return cmp != 0 ? cmp : a.Tile.CompareTo(b.Tile);
             });
         }
+    }
+
+    // One tile-unit is one tile at 100%. Cleared tiles are also counted in the decrease.
+    private static void RecordWorldgen(SaveStats stats, ushort[] current, ushort[] worldgen)
+    {
+        double genSum = 0;
+        int genTiles = 0;
+        int cleared = 0, appeared = 0, increased = 0, decreased = 0;
+        double gained = 0, lost = 0;
+        for (int i = 0; i < current.Length; i++)
+        {
+            ushort generated = worldgen[i];
+            ushort now = current[i];
+            genSum += generated / 65535.0;
+            if (generated > 0) genTiles++;
+            if (generated > 0 && now == 0) cleared++;
+            if (generated == 0 && now > 0) appeared++;
+            if (now > generated)
+            {
+                increased++;
+                gained += (now - generated) / 65535.0;
+            }
+            else if (now < generated)
+            {
+                decreased++;
+                lost += (generated - now) / 65535.0;
+            }
+        }
+
+        stats.WorldgenKnown = true;
+        stats.WorldgenPollutionUnits = genSum;
+        stats.WorldgenPollutedTiles = genTiles;
+        stats.WorldTilesCleared = cleared;
+        stats.WorldTilesAppeared = appeared;
+        stats.WorldTilesIncreased = increased;
+        stats.WorldTilesDecreased = decreased;
+        stats.WorldPollutionGained = gained;
+        stats.WorldPollutionLost = lost;
     }
 
     private static (double longitude, double latitude) LonLat(PlanetTiles planet, int tile)
