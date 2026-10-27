@@ -1,0 +1,892 @@
+/*
+ * This file is part of poluxgrove-stats, a Better Rimworlds Project.
+ *
+ * Copyright © 2026 Theodore R. Smith
+ * Author: Theodore R. Smith <hopeseekr@gmail.com>
+ *   GPG Fingerprint: D8EA 6E4D 5952 159D 7759  2BB4 EEB6 CE72 F441 EC41
+ *
+ * This file is licensed under the MIT License.
+ */
+
+use std::collections::{HashMap, HashSet};
+
+use roxmltree::Node;
+
+use crate::compressed::{inflate, BitGrid, UShortGrid};
+use crate::world::{self, PlanetTiles, Vec3};
+
+#[derive(Clone)]
+pub struct PoluxTree {
+    pub x: i32,
+    pub z: i32,
+    pub growth: f64,
+    pub spawned_tick: i32,
+    pub pumps: i32,
+}
+
+pub struct AdjacentPollution {
+    pub tile: i32,
+    pub direction: String,
+    pub heading: f64,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub current_percent: f64,
+    pub worldgen_percent: f64,
+}
+
+pub struct MapStats {
+    pub map_index: i32,
+    pub unique_id: i32,
+    pub size_x: i32,
+    pub size_z: i32,
+    pub generation_tick: i32,
+    pub parent: String,
+    pub tile: i32,
+    pub biome: String,
+
+    pub polluted_cells: i32,
+    pub pollution_at_gen: f64,
+
+    pub world_tile_percent: f64,
+    pub worldgen_percent: f64,
+    pub world_tile_rank: i32,
+    pub world_polluted_tiles: i32,
+
+    pub adjacent_tiles: i32,
+    pub adjacent: Vec<AdjacentPollution>,
+
+    pub trees: Vec<PoluxTree>,
+
+    pub reachable_cells: i32,
+    pub unreachable_cells: i32,
+
+    pub wastepacks: i32,
+    pub wastepack_stacks: i32,
+    pub atomizers: i32,
+    pub pollution_pumps: i32,
+
+    pub now_abs_tick: i64,
+}
+
+impl MapStats {
+    pub fn total_cells(&self) -> i32 {
+        self.size_x * self.size_z
+    }
+
+    pub fn ground_percent(&self) -> f64 {
+        if self.total_cells() > 0 {
+            100.0 * self.polluted_cells as f64 / self.total_cells() as f64
+        } else {
+            0.0
+        }
+    }
+
+    pub fn at_gen_percent(&self) -> f64 {
+        if self.total_cells() > 0 && self.pollution_at_gen >= 0.0 {
+            100.0 * self.pollution_at_gen / self.total_cells() as f64
+        } else {
+            -1.0
+        }
+    }
+
+    pub fn net_removed(&self) -> i32 {
+        if self.pollution_at_gen >= 0.0 {
+            self.pollution_at_gen.round_ties_even() as i32 - self.polluted_cells
+        } else {
+            0
+        }
+    }
+
+    pub fn tree_count(&self) -> i32 {
+        self.trees.len() as i32
+    }
+
+    pub fn mature_trees(&self) -> i32 {
+        self.trees.iter().filter(|t| t.growth >= 0.99).count() as i32
+    }
+
+    pub fn growing_trees(&self) -> i32 {
+        self.tree_count() - self.mature_trees()
+    }
+
+    pub fn pumped_trees(&self) -> i32 {
+        self.trees.iter().filter(|t| t.pumps > 0).count() as i32
+    }
+
+    pub fn cells_cleaned(&self) -> i64 {
+        self.trees.iter().map(|t| t.pumps as i64).sum()
+    }
+
+    pub fn max_tree_pumps(&self) -> i32 {
+        self.trees.iter().map(|t| t.pumps).max().unwrap_or(0)
+    }
+
+    pub fn parked_pack_cells(&self) -> i32 {
+        self.wastepacks * 6
+    }
+
+    pub fn theoretical_cells_per_day(&self) -> f64 {
+        self.mature_trees() as f64 * ticks_per_pump_rate()
+    }
+
+    pub fn historical_cells_per_day(&self) -> f64 {
+        if self.grove_age_days() > 0.0 {
+            self.cells_cleaned() as f64 / self.grove_age_days()
+        } else {
+            0.0
+        }
+    }
+
+    pub fn grove_age_days(&self) -> f64 {
+        let oldest = self
+            .trees
+            .iter()
+            .filter(|t| t.spawned_tick > 0)
+            .map(|t| t.spawned_tick)
+            .min()
+            .unwrap_or(0);
+        if oldest > 0 {
+            (self.now_abs_tick - oldest as i64) as f64 / 60000.0
+        } else {
+            self.map_age_days()
+        }
+    }
+
+    pub fn map_age_days(&self) -> f64 {
+        (self.now_abs_tick - self.generation_tick as i64) as f64 / 60000.0
+    }
+
+    pub fn eta_reachable_days(&self) -> f64 {
+        if self.theoretical_cells_per_day() > 0.0 {
+            self.reachable_cells as f64 / self.theoretical_cells_per_day()
+        } else {
+            -1.0
+        }
+    }
+}
+
+fn ticks_per_pump_rate() -> f64 {
+    60000.0 / 25000.0 * 1.0 // 1 cell / 25,000 ticks => 2.4/day
+}
+
+pub struct SaveStats {
+    pub path: String,
+    pub game_version: String,
+    pub starting_year: i32,
+    pub now_abs_tick: i64,
+    pub date_string: String,
+
+    pub world_tile_count: i32,
+    pub world_polluted_tiles: i32,
+    pub world_pollution_units: f64,
+    pub world_pollution_setting: f32,
+    pub worldgen_known: bool,
+    pub worldgen_pollution_units: f64,
+    pub worldgen_polluted_tiles: i32,
+    pub world_tiles_cleared: i32,
+    pub world_tiles_appeared: i32,
+    pub world_tiles_increased: i32,
+    pub world_tiles_decreased: i32,
+    pub world_pollution_gained: f64,
+    pub world_pollution_lost: f64,
+
+    pub maps: Vec<MapStats>,
+    pub warnings: Vec<String>,
+}
+
+impl SaveStats {
+    fn new(path: String) -> Self {
+        Self {
+            path,
+            game_version: String::new(),
+            starting_year: 5500,
+            now_abs_tick: 0,
+            date_string: String::new(),
+            world_tile_count: 0,
+            world_polluted_tiles: 0,
+            world_pollution_units: 0.0,
+            world_pollution_setting: f32::NAN,
+            worldgen_known: false,
+            worldgen_pollution_units: 0.0,
+            worldgen_polluted_tiles: 0,
+            world_tiles_cleared: 0,
+            world_tiles_appeared: 0,
+            world_tiles_increased: 0,
+            world_tiles_decreased: 0,
+            world_pollution_gained: 0.0,
+            world_pollution_lost: 0.0,
+            maps: Vec::new(),
+            warnings: Vec::new(),
+        }
+    }
+}
+
+pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let doc = roxmltree::Document::parse(&text).map_err(|e| e.to_string())?;
+    let root = doc.root_element();
+    let mut stats = SaveStats::new(path.to_string());
+
+    let tick_manager = descendants(root, "tickManager").next();
+    let ticks_game = read_int(tick_manager, "ticksGame", 0);
+    let start_abs = read_int(tick_manager, "gameStartAbsTick", 0);
+    stats.starting_year = read_int(tick_manager, "startingYear", 5500);
+    stats.now_abs_tick = ticks_game as i64 + start_abs as i64;
+    stats.date_string = format_date(stats.now_abs_tick, stats.starting_year);
+
+    let meta = child(root, "meta").or_else(|| descendants(root, "meta").next());
+    stats.game_version = meta
+        .and_then(|node| child(node, "gameVersion"))
+        .map(value)
+        .unwrap_or_default();
+
+    let world = descendants(root, "world").next();
+    let world_info = world.and_then(|node| child(node, "info"));
+    let surface = descendants(root, "li")
+        .find(|li| {
+            attr(*li, "Class") == Some("SurfaceLayer")
+                && child(*li, "isRootSurface")
+                    .map(value)
+                    .map(|value| value.eq_ignore_ascii_case("True"))
+                    .unwrap_or(false)
+        })
+        .or_else(|| descendants(root, "li").find(|li| attr(*li, "Class") == Some("SurfaceLayer")));
+
+    // ---- world tile pollution ------------------------------------------
+    let mut world_pollution: Option<UShortGrid> = None;
+    let tile_pollution = surface
+        .and_then(|node| child(node, "tilePollutionDeflate"))
+        .or_else(|| descendants(root, "tilePollutionDeflate").next());
+    if let Some(tile_pollution) = tile_pollution {
+        let raw = inflate(&value(tile_pollution))?;
+        let grid = UShortGrid::new(&raw);
+        stats.world_tile_count = grid.len() as i32;
+
+        let mut sum = 0.0;
+        let mut polluted = 0;
+        for i in 0..grid.len() {
+            let value = grid.get(i);
+            if value > 0 {
+                polluted += 1;
+            }
+            sum += value as f64 / 65535.0;
+        }
+
+        stats.world_pollution_units = sum;
+        stats.world_polluted_tiles = polluted;
+        world_pollution = Some(grid);
+    }
+
+    // world object id -> tile
+    let mut world_object_tiles: HashMap<String, i32> = HashMap::new();
+    for li in descendants(root, "li") {
+        if let (Some(id), Some(tile)) = (child(li, "ID"), child(li, "tile")) {
+            world_object_tiles.insert(value(id), parse_tile(&value(tile)));
+        }
+    }
+
+    // biome lookup from recorded surroundings
+    let tile_biomes = collect_tile_biomes(root);
+
+    // ---- maps ----------------------------------------------------------
+    let maps = descendants(root, "maps").next();
+    let mut index = 0;
+    if let Some(maps) = maps {
+        for map_element in maps.children().filter(|node| node.has_tag_name("li")) {
+            index += 1;
+            let mut map = MapStats {
+                map_index: index,
+                unique_id: parse_int(&child_value(map_element, "uniqueID"), 0),
+                size_x: 0,
+                size_z: 0,
+                generation_tick: parse_int(&child_value(map_element, "generationTick"), 0),
+                parent: String::new(),
+                tile: -1,
+                biome: String::new(),
+                polluted_cells: 0,
+                pollution_at_gen: -1.0,
+                world_tile_percent: -1.0,
+                worldgen_percent: -1.0,
+                world_tile_rank: -1,
+                world_polluted_tiles: -1,
+                adjacent_tiles: 0,
+                adjacent: Vec::new(),
+                trees: Vec::new(),
+                reachable_cells: 0,
+                unreachable_cells: 0,
+                wastepacks: 0,
+                wastepack_stacks: 0,
+                atomizers: 0,
+                pollution_pumps: 0,
+                now_abs_tick: stats.now_abs_tick,
+            };
+
+            let map_info = child(map_element, "mapInfo");
+            let size = map_info.and_then(|node| child(node, "size"));
+            let (size_x, size_z) = parse_size(&size.map(value).unwrap_or_default());
+            map.size_x = size_x;
+            map.size_z = size_z;
+            if map.size_x == 0 {
+                map.size_x = 250;
+                map.size_z = 250;
+            }
+
+            if let Some(parent) = map_info.and_then(|node| child(node, "parent")) {
+                map.parent = value(parent);
+                if let Some(id) = trailing_number(&map.parent) {
+                    if let Some(&tile) = world_object_tiles.get(&id) {
+                        map.tile = tile;
+                    }
+                }
+            }
+
+            if map.tile >= 0 {
+                if let Some(biome) = tile_biomes.get(&map.tile) {
+                    map.biome = biome.clone();
+                }
+            }
+
+            // pollution grid
+            let grid = child(map_element, "pollutionGrid").and_then(|node| child(node, "grid"));
+            let grid_x = read_int(grid, "mapSizeX", map.size_x);
+            let grid_z = read_int(grid, "mapSizeZ", map.size_z);
+            let arr = grid.and_then(|node| child(node, "arrDeflate"));
+            if let Some(arr) = arr {
+                let bits = BitGrid::new(inflate(&value(arr))?, grid_x, grid_z);
+                map.polluted_cells = read_int(grid, "trueCount", bits.count_set());
+                analyze_trees(map_element, &mut map, &bits, radius);
+            } else {
+                map.polluted_cells = 0;
+            }
+
+            // pollution at generation
+            let pollution_info = descendants(map_element, "li")
+                .find(|li| attr(*li, "Class") == Some("PollutionInfo"));
+            if let Some(pollution_info) = pollution_info {
+                map.pollution_at_gen = parse_double(&child_value(pollution_info, "pollutionAtGen"));
+            }
+
+            if map.tile >= 0 {
+                if let Some(ref pollution) = world_pollution {
+                    if (map.tile as usize) < pollution.len() {
+                        map.world_tile_percent =
+                            100.0 * pollution.get(map.tile as usize) as f64 / 65535.0;
+                    }
+                }
+            }
+            map.world_polluted_tiles = stats.world_polluted_tiles;
+
+            stats.maps.push(map);
+        }
+    }
+
+    // world-tile rank (among polluted tiles)
+    if let Some(ref pollution) = world_pollution {
+        let mut order: Vec<usize> = (0..pollution.len())
+            .filter(|&i| pollution.get(i) > 0)
+            .collect();
+        order.sort_by_key(|&a| std::cmp::Reverse(pollution.get(a)));
+        let mut rank_of: HashMap<usize, i32> = HashMap::new();
+        for (i, &tile) in order.iter().enumerate() {
+            rank_of.insert(tile, i as i32 + 1);
+        }
+        for map in &mut stats.maps {
+            if map.tile >= 0 {
+                if let Some(&rank) = rank_of.get(&(map.tile as usize)) {
+                    map.world_tile_rank = rank;
+                }
+            }
+        }
+    }
+
+    attach_adjacent(&mut stats, world_pollution.as_ref(), surface, world_info);
+
+    // optional light checks
+    for map in &stats.maps {
+        if map.polluted_cells > 0 && !map.trees.is_empty() && map.reachable_cells == 0 {
+            stats.warnings.push(format!(
+                "map {}: no tree can reach any of the {} polluted cells.",
+                map.map_index,
+                group_int(map.polluted_cells as i64)
+            ));
+        }
+        if map.wastepacks > 0 {
+            stats.warnings.push(format!(
+                "map {}: {} wastepacks still parked (~{} cells of pollution in transit).",
+                map.map_index,
+                group_int(map.wastepacks as i64),
+                group_int(map.parked_pack_cells() as i64)
+            ));
+        }
+    }
+
+    Ok(stats)
+}
+
+fn attach_adjacent(
+    stats: &mut SaveStats,
+    world_pollution: Option<&UShortGrid>,
+    surface: Option<Node>,
+    world_info: Option<Node>,
+) {
+    let (world_pollution, surface) = match (world_pollution, surface) {
+        (Some(pollution), Some(surface)) => (pollution, surface),
+        _ => return,
+    };
+
+    let subdivisions = read_int(Some(surface), "subdivisions", 10);
+    let radius = read_float(Some(surface), "radius", 100.0);
+    let view_angle = read_float(Some(surface), "viewAngle", 180.0);
+    let view_center = parse_vec3(
+        &surface
+            .children()
+            .find(|node| node.has_tag_name("viewCenter"))
+            .map(value)
+            .unwrap_or_default(),
+        Vec3::new(0.0, 0.0, -1.0),
+    );
+
+    let planet = match PlanetTiles::build(subdivisions, radius, view_center, view_angle) {
+        Ok(planet) => planet,
+        Err(error) => {
+            stats
+                .warnings
+                .push("could not rebuild the planet mesh (".to_string() + &error + ").");
+            return;
+        }
+    };
+
+    if planet.count() != world_pollution.len() {
+        stats.warnings.push(format!(
+            "could not list neighboring tiles: the rebuilt planet has {} tiles and the save has {}.",
+            group_int(planet.count() as i64),
+            group_int(world_pollution.len() as i64)
+        ));
+        return;
+    }
+
+    let seed = world_info
+        .and_then(|node| child(node, "seedString"))
+        .map(value)
+        .unwrap_or_default();
+    let setting = world_info
+        .and_then(|node| child(node, "pollution"))
+        .map(value)
+        .and_then(|value| value.parse::<f32>().ok());
+    stats.world_pollution_setting = setting.unwrap_or(f32::NAN);
+
+    let current = world_pollution.copy();
+    let mut worldgen: Option<Vec<u16>> = None;
+    if let Some(setting) = setting {
+        match world::worldgen_pollution(&planet, setting, &seed, &current) {
+            Ok(levels) => {
+                record_worldgen(stats, &current, &levels);
+                worldgen = Some(levels);
+            }
+            Err(failure) => {
+                stats.warnings.push(
+                    "neighbor pollution is the current value; world-generation levels could not be reconstructed ("
+                        .to_string()
+                        + &failure
+                        + ").",
+                );
+            }
+        }
+    }
+
+    let mut neighbors = Vec::new();
+    for map in &mut stats.maps {
+        if map.tile < 0 || map.tile as usize >= planet.count() {
+            continue;
+        }
+        let map_tile = map.tile as usize;
+
+        if let Some(ref levels) = worldgen {
+            map.worldgen_percent = 100.0 * levels[map_tile] as f64 / 65535.0;
+        }
+
+        planet.copy_neighbors(map_tile, &mut neighbors);
+        let mut seen = HashSet::new();
+        let mut unique = Vec::new();
+        for &tile in &neighbors {
+            if tile != map_tile && seen.insert(tile) {
+                unique.push(tile);
+            }
+        }
+        map.adjacent_tiles = unique.len() as i32;
+
+        for &tile in &unique {
+            if world_pollution.get(tile) == 0 {
+                continue;
+            }
+
+            let (longitude, latitude) = lon_lat(&planet, tile);
+            let heading = heading(&planet, map_tile, tile);
+            map.adjacent.push(AdjacentPollution {
+                tile: tile as i32,
+                direction: compass(heading).to_string(),
+                heading,
+                latitude,
+                longitude,
+                current_percent: 100.0 * world_pollution.get(tile) as f64 / 65535.0,
+                worldgen_percent: worldgen
+                    .as_ref()
+                    .map(|levels| 100.0 * levels[tile] as f64 / 65535.0)
+                    .unwrap_or(-1.0),
+            });
+        }
+
+        map.adjacent.sort_by(|a, b| {
+            a.heading
+                .partial_cmp(&b.heading)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.tile.cmp(&b.tile))
+        });
+    }
+}
+
+// One tile-unit is one tile at 100%. Cleared tiles are also counted in the decrease.
+fn record_worldgen(stats: &mut SaveStats, current: &[u16], worldgen: &[u16]) {
+    let mut gen_sum = 0.0;
+    let mut gen_tiles = 0;
+    let mut cleared = 0;
+    let mut appeared = 0;
+    let mut increased = 0;
+    let mut decreased = 0;
+    let mut gained = 0.0;
+    let mut lost = 0.0;
+    for i in 0..current.len() {
+        let generated = worldgen[i];
+        let now = current[i];
+        gen_sum += generated as f64 / 65535.0;
+        if generated > 0 {
+            gen_tiles += 1;
+        }
+        if generated > 0 && now == 0 {
+            cleared += 1;
+        }
+        if generated == 0 && now > 0 {
+            appeared += 1;
+        }
+        if now > generated {
+            increased += 1;
+            gained += (now - generated) as f64 / 65535.0;
+        } else if now < generated {
+            decreased += 1;
+            lost += (generated - now) as f64 / 65535.0;
+        }
+    }
+
+    stats.worldgen_known = true;
+    stats.worldgen_pollution_units = gen_sum;
+    stats.worldgen_polluted_tiles = gen_tiles;
+    stats.world_tiles_cleared = cleared;
+    stats.world_tiles_appeared = appeared;
+    stats.world_tiles_increased = increased;
+    stats.world_tiles_decreased = decreased;
+    stats.world_pollution_gained = gained;
+    stats.world_pollution_lost = lost;
+}
+
+fn lon_lat(planet: &PlanetTiles, tile: usize) -> (f64, f64) {
+    let center = planet.centers[tile];
+    let longitude = center.x.atan2(-center.z) * 57.29578;
+    let mut y = center.y / planet.radius;
+    y = y.clamp(-1.0, 1.0);
+    let latitude = y.asin() * 57.29578;
+    (longitude as f64, latitude as f64)
+}
+
+fn heading(planet: &PlanetTiles, from: usize, to: usize) -> f64 {
+    let (lon1, lat1) = lon_lat(planet, from);
+    let (lon2, lat2) = lon_lat(planet, to);
+    let lat1r = lat1 * std::f64::consts::PI / 180.0;
+    let lat2r = lat2 * std::f64::consts::PI / 180.0;
+    let d_lon = (lon2 - lon1) * std::f64::consts::PI / 180.0;
+    let y = d_lon.sin() * lat2r.cos();
+    let x = lat1r.cos() * lat2r.sin() - lat1r.sin() * lat2r.cos() * d_lon.cos();
+    let mut degrees = y.atan2(x) * 180.0 / std::f64::consts::PI;
+    if degrees < 0.0 {
+        degrees += 360.0;
+    }
+    degrees
+}
+
+fn compass(heading: f64) -> &'static str {
+    if !(22.5..337.5).contains(&heading) {
+        "N"
+    } else if heading < 67.5 {
+        "NE"
+    } else if heading < 112.5 {
+        "E"
+    } else if heading < 157.5 {
+        "SE"
+    } else if heading < 202.5 {
+        "S"
+    } else if heading < 247.5 {
+        "SW"
+    } else if heading < 292.5 {
+        "W"
+    } else {
+        "NW"
+    }
+}
+
+fn analyze_trees(map_element: Node, map: &mut MapStats, bits: &BitGrid, radius: f64) {
+    let things = match child(map_element, "things") {
+        Some(things) => things,
+        None => return,
+    };
+
+    for thing in things.children().filter(|node| node.has_tag_name("thing")) {
+        let def = child(thing, "def").map(value).unwrap_or_default();
+        let (x, z) = parse_pos(&child_value(thing, "pos"));
+
+        match def.as_str() {
+            "Plant_TreePolux" => {
+                if x < 0 {
+                    continue;
+                }
+                map.trees.push(PoluxTree {
+                    x,
+                    z,
+                    growth: parse_double(&child_value(thing, "growth")),
+                    spawned_tick: parse_int(&child_value(thing, "spawnedTick"), 0),
+                    pumps: parse_int(&child_value(thing, "currentIntervalPumps"), 0),
+                });
+            }
+            "Wastepack" => {
+                map.wastepacks += std::cmp::max(1, parse_int(&child_value(thing, "stackCount"), 0));
+                map.wastepack_stacks += 1;
+            }
+            "WastepackAtomizer" => map.atomizers += 1,
+            "PollutionPump" => map.pollution_pumps += 1,
+            _ => {}
+        }
+    }
+
+    // which polluted cells sit inside some tree's reach?
+    let mut covered = vec![false; bits.cell_count()];
+    let r = radius.ceil() as i32;
+    let r2 = radius * radius;
+    for tree in &map.trees {
+        for dz in -r..=r {
+            for dx in -r..=r {
+                if (dx * dx + dz * dz) as f64 > r2 {
+                    continue;
+                }
+                let x = tree.x + dx;
+                let z = tree.z + dz;
+                if x < 0 || z < 0 || x >= bits.size_x || z >= bits.size_z {
+                    continue;
+                }
+                covered[(z as usize) * (bits.size_x as usize) + (x as usize)] = true;
+            }
+        }
+    }
+
+    for z in 0..bits.size_z {
+        for x in 0..bits.size_x {
+            if !bits.is_set(x, z) {
+                continue;
+            }
+            if covered[(z as usize) * (bits.size_x as usize) + (x as usize)] {
+                map.reachable_cells += 1;
+            } else {
+                map.unreachable_cells += 1;
+            }
+        }
+    }
+}
+
+fn collect_tile_biomes(root: Node) -> HashMap<i32, String> {
+    let mut result = HashMap::new();
+    for surroundings in descendants(root, "surroundings") {
+        if let (Some(tile), Some(biome)) =
+            (child(surroundings, "tile"), child(surroundings, "biome"))
+        {
+            result.insert(parse_tile(&value(tile)), value(biome));
+        }
+    }
+    result
+}
+
+pub fn format_date(abs_tick: i64, starting_year: i32) -> String {
+    let year = starting_year as i64 + abs_tick / 3_600_000;
+    let day_of_year = (abs_tick % 3_600_000) / 60_000;
+    let quadrum = (day_of_year / 15) as usize;
+    let day = day_of_year % 15 + 1;
+    let quadrum_names = ["Aprimay", "Jugust", "Septober", "Decembary"];
+    format!(
+        "{} of {}, {}",
+        ordinal(day as i32),
+        quadrum_names[quadrum],
+        year
+    )
+}
+
+fn ordinal(n: i32) -> String {
+    let mod100 = n % 100;
+    if (11..=13).contains(&mod100) {
+        return format!("{n}th");
+    }
+    match n % 10 {
+        1 => format!("{n}st"),
+        2 => format!("{n}nd"),
+        3 => format!("{n}rd"),
+        _ => format!("{n}th"),
+    }
+}
+
+fn parse_size(raw: &str) -> (i32, i32) {
+    if raw.trim().is_empty() {
+        return (0, 0);
+    }
+    let inner = raw.trim().trim_matches(|c| c == '(' || c == ')');
+    let parts: Vec<&str> = inner.split(',').collect();
+    if parts.len() >= 3 {
+        if let (Ok(x), Ok(z)) = (
+            parts[0].trim().parse::<i32>(),
+            parts[2].trim().parse::<i32>(),
+        ) {
+            return (x, z);
+        }
+    }
+    (0, 0)
+}
+
+fn parse_pos(raw: &str) -> (i32, i32) {
+    if raw.trim().is_empty() {
+        return (-1, -1);
+    }
+    let inner = raw.trim().trim_matches(|c| c == '(' || c == ')');
+    let parts: Vec<&str> = inner.split(',').collect();
+    if parts.len() >= 3 {
+        if let (Ok(x), Ok(z)) = (
+            parts[0].trim().parse::<i32>(),
+            parts[2].trim().parse::<i32>(),
+        ) {
+            return (x, z);
+        }
+    }
+    (-1, -1)
+}
+
+fn parse_tile(raw: &str) -> i32 {
+    if raw.trim().is_empty() {
+        return -1;
+    }
+    let head = raw.split(',').next().unwrap_or_default();
+    head.trim().parse::<i32>().unwrap_or(-1)
+}
+
+fn trailing_number(value: &str) -> Option<String> {
+    if value.is_empty() {
+        return None;
+    }
+    let bytes = value.as_bytes();
+    let mut i = bytes.len();
+    while i > 0 && bytes[i - 1].is_ascii_digit() {
+        i -= 1;
+    }
+    if i < bytes.len() {
+        Some(value[i..].to_string())
+    } else {
+        None
+    }
+}
+
+fn read_int(element: Option<Node>, name: &str, fallback: i32) -> i32 {
+    match element {
+        Some(element) => parse_int(&child_value(element, name), fallback),
+        None => fallback,
+    }
+}
+
+fn read_float(element: Option<Node>, name: &str, fallback: f32) -> f32 {
+    match element {
+        Some(element) => element
+            .children()
+            .find(|node| node.has_tag_name(name))
+            .map(value)
+            .and_then(|value| value.parse::<f32>().ok())
+            .unwrap_or(fallback),
+        None => fallback,
+    }
+}
+
+fn parse_vec3(raw: &str, fallback: Vec3) -> Vec3 {
+    if raw.trim().is_empty() {
+        return fallback;
+    }
+    let inner = raw.trim().trim_matches(|c| c == '(' || c == ')');
+    let parts: Vec<&str> = inner.split(',').collect();
+    if parts.len() >= 3 {
+        if let (Ok(x), Ok(y), Ok(z)) = (
+            parts[0].trim().parse::<f32>(),
+            parts[1].trim().parse::<f32>(),
+            parts[2].trim().parse::<f32>(),
+        ) {
+            return Vec3::new(x, y, z);
+        }
+    }
+    fallback
+}
+
+fn child_value(node: Node, name: &str) -> String {
+    child(node, name).map(value).unwrap_or_default()
+}
+
+fn parse_int(raw: &str, fallback: i32) -> i32 {
+    raw.trim().parse::<i32>().unwrap_or(fallback)
+}
+
+fn parse_double(raw: &str) -> f64 {
+    raw.trim().parse::<f64>().unwrap_or(0.0)
+}
+
+fn child<'a, 'input>(node: Node<'a, 'input>, name: &str) -> Option<Node<'a, 'input>> {
+    node.children()
+        .find(|child| child.is_element() && child.has_tag_name(name))
+}
+
+fn descendants<'a, 'input>(
+    node: Node<'a, 'input>,
+    name: &'a str,
+) -> impl Iterator<Item = Node<'a, 'input>> + 'a {
+    node.descendants()
+        .filter(move |child| child.is_element() && child.has_tag_name(name))
+}
+
+fn value(node: Node) -> String {
+    let mut text = String::new();
+    for descendant in node.descendants() {
+        if descendant.is_text() {
+            if let Some(part) = descendant.text() {
+                text.push_str(part);
+            }
+        }
+    }
+    text.trim().to_string()
+}
+
+fn attr<'a>(node: Node<'a, '_>, name: &str) -> Option<&'a str> {
+    node.attribute(name)
+}
+
+fn group_int(value: i64) -> String {
+    let negative = value < 0;
+    let digits = value.unsigned_abs().to_string();
+    let mut grouped = String::new();
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(ch);
+    }
+    if negative {
+        format!("-{grouped}")
+    } else {
+        grouped
+    }
+}

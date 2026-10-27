@@ -1,0 +1,21 @@
+[package]
+name = "poluxgrove"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.77"
+description = "Per-map polux grove and pollution stats from a RimWorld save"
+license = "MIT"
+
+[[bin]]
+name = "poluxgrove-stats"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+flate2 = "1"
+roxmltree = "0.20"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+lto = true
+codegen-units = 1

@@ -1,11 +1,11 @@
-# poluxgrove-stats
+# poluxgrove
 
-A small .NET CLI that reports **per-map pollution and polux grove stats** from a
+A small Rust CLI that reports **per-map pollution and polux grove stats** from a
 RimWorld `.rws` save. It reads the save directly (no game install required):
 it decodes the DEFLATE-compressed grids, the bit-packed pollution grid, and the
 world tile pollution grid, then joins them against the map's polux trees.
 
-Built by `./build.sh` at the repository root, or by `Tools/PoluxGroveStats/build.sh`.
+Built by `./build.sh` at the repository root, or by `poluxgrove/build.sh`.
 
 ## Why
 
@@ -16,7 +16,7 @@ the grove actually reach, and is the grove even the thing doing the work?*
 ## Usage
 
 ```sh
-./Tools/PoluxGroveStats/bin/publish/poluxgrove-stats <save.rws> [more.rws ...] [options]
+./poluxgrove/target/release/poluxgrove-stats <save.rws> [more.rws ...] [options]
 ```
 
 Options:
@@ -78,8 +78,8 @@ building lands under a roof only if the orientation is right).
 ## Building
 
 ```sh
-./Tools/PoluxGroveStats/build.sh          # -> bin/publish/poluxgrove-stats
-./Tools/PoluxGroveStats/build.sh /tmp/out # publish elsewhere
+./poluxgrove/build.sh          # -> target/release/poluxgrove-stats
+./poluxgrove/build.sh /tmp/out # build and copy elsewhere
 ```
 
-Requires only the .NET SDK (targets `net10.0`).
+Requires only a Rust toolchain (edition 2021).
