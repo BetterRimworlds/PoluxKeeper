@@ -13,6 +13,7 @@ mod options;
 mod random_table;
 mod reporter;
 mod save;
+mod terrain;
 mod world;
 
 use options::Options;

@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 
 use crate::options::Options;
 use crate::save::{AdjacentPollution, MapStats, PoluxTree, SaveStats};
+use crate::terrain::TerrainMix;
 
 fn color(options: &Options) -> bool {
     !options.no_color && !options.json && std::io::stdout().is_terminal()
@@ -176,6 +177,45 @@ fn world_line(label: &str, units: f64, polluted_tiles: i32, tile_count: i32) -> 
     )
 }
 
+fn write_greening(greening: &crate::terrain::Greening, total: i32) {
+    let gen = &greening.at_gen;
+    let now = &greening.now;
+    println!("  Terrain at gen    {}", mix_line(gen, total));
+    println!("  Terrain now       {}", mix_line(now, total));
+    println!(
+        "  Greened           {} cells ({}) are soil, rich soil, or lichen the seed did not paint",
+        format_n(greening.growable_gained as f64, 0),
+        percent(gen.percent(greening.growable_gained, total))
+    );
+    println!(
+        "                    rich soil now {} (seed paints {}); {} ordinary soil replaced sand, gravel, or rock",
+        format_n(now.rich_soil as f64, 0),
+        format_n(gen.rich_soil as f64, 0),
+        format_n(greening.soil_gained as f64, 0)
+    );
+    if greening.natural_cells > 0 {
+        println!(
+            "  Seed agreement    {} of {} sand, gravel, and rock cells still match ({}, {})",
+            format_n(greening.natural_matched as f64, 0),
+            format_n(greening.natural_cells as f64, 0),
+            percent(greening.natural_agreement()),
+            greening.hilliness
+        );
+    }
+}
+
+fn mix_line(mix: &TerrainMix, total: i32) -> String {
+    format!(
+        "sand {}  soft {}  gravel {}  rock {}  soil {}  rich {}",
+        percent(mix.percent(mix.sand, total)),
+        percent(mix.percent(mix.soft_sand, total)),
+        percent(mix.percent(mix.gravel, total)),
+        percent(mix.percent(mix.rock, total)),
+        percent(mix.percent(mix.soil, total)),
+        percent(mix.percent(mix.rich_soil, total))
+    )
+}
+
 fn write_map(map: &MapStats, options: &Options, use_color: bool) {
     let mut title = format!(
         "Map {} · uniqueID {} · {}×{}",
@@ -261,6 +301,10 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
             worldgen,
             rank
         );
+    }
+
+    if let Some(greening) = &map.greening {
+        write_greening(greening, map.total_cells());
     }
 
     if map.adjacent_tiles > 0 {
@@ -556,6 +600,58 @@ pub fn write_json(saves: &[SaveStats], options: &Options) {
     println!("{text}");
 }
 
+fn mix_json(mix: &TerrainMix, total: i32) -> Value {
+    let mut item = Map::new();
+    let put = |item: &mut Map<String, Value>, name: &str, count: i32| {
+        item.insert(name.into(), Value::from(count));
+        item.insert(
+            (name.to_string() + "Percent").into(),
+            rounded(mix.percent(count, total), 2),
+        );
+    };
+    put(&mut item, "sand", mix.sand);
+    put(&mut item, "softSand", mix.soft_sand);
+    put(&mut item, "gravel", mix.gravel);
+    put(&mut item, "rock", mix.rock);
+    put(&mut item, "soil", mix.soil);
+    put(&mut item, "richSoil", mix.rich_soil);
+    put(&mut item, "mossy", mix.mossy);
+    put(&mut item, "other", mix.other);
+    Value::Object(item)
+}
+
+fn greening_json(greening: &crate::terrain::Greening, total: i32) -> Value {
+    let mut item = Map::new();
+    item.insert(
+        "hilliness".into(),
+        Value::String(greening.hilliness.to_string()),
+    );
+    item.insert("atGeneration".into(), mix_json(&greening.at_gen, total));
+    item.insert("now".into(), mix_json(&greening.now, total));
+    item.insert(
+        "growableGained".into(),
+        Value::from(greening.growable_gained),
+    );
+    item.insert(
+        "growableGainedPercent".into(),
+        rounded(greening.at_gen.percent(greening.growable_gained, total), 2),
+    );
+    item.insert("richGained".into(), Value::from(greening.rich_gained));
+    item.insert("soilGained".into(), Value::from(greening.soil_gained));
+    item.insert("naturalCells".into(), Value::from(greening.natural_cells));
+    item.insert(
+        "naturalMatched".into(),
+        Value::from(greening.natural_matched),
+    );
+    if greening.natural_agreement() >= 0.0 {
+        item.insert(
+            "naturalAgreementPercent".into(),
+            rounded(greening.natural_agreement(), 2),
+        );
+    }
+    Value::Object(item)
+}
+
 fn map_json(m: &MapStats, options: &Options) -> Value {
     let mut map = Map::new();
     map.insert("map".into(), Value::from(m.map_index));
@@ -594,6 +690,10 @@ fn map_json(m: &MapStats, options: &Options) -> Value {
         pollution.insert("adjacentPolluted".into(), Value::Array(adjacent));
     }
     map.insert("pollution".into(), Value::Object(pollution));
+
+    if let Some(greening) = &m.greening {
+        map.insert("greening".into(), greening_json(greening, m.total_cells()));
+    }
 
     let mut grove = Map::new();
     grove.insert("trees".into(), Value::from(m.tree_count()));

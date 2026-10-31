@@ -52,6 +52,14 @@ is invisible to any single save — that is a data limitation, not a tool bug.
   tile back out. `brought to zero` counts tiles one of those writes left empty.
   Saves made before the ledger existed report zeros. This is not the worldgen
   delta: daily decay is not included.
+- **Terrain at gen / Terrain now / Greened** — the map's original sand, soil,
+  gravel, and rock, rebuilt from the world seed the way
+  `GenStep_ElevationFertility` and `GenStep_Terrain` paint a desert, compared
+  with the save's terrain grid. Greened cells are soil, rich soil, or lichen
+  that the seed did not generate. Seed agreement is how many sand, gravel, and
+  rock cells still on the map match that rebuild. A low agreement means the
+  rebuild should not be trusted (a tile mutator, or a biome this tool does not
+  paint). Desert, extreme desert, and arid shrubland are the biomes it paints.
 - **Ground pollution** — polluted cells / all cells, from `Map.pollutionGrid`.
 - **At generation** — `PollutionInfo.pollutionAtGen`, the cell count recorded when
   the map was generated. `net removed` is the difference.

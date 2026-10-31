@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use roxmltree::Node;
 
 use crate::compressed::{inflate, BitGrid, UShortGrid};
+use crate::terrain::{self, Greening};
 use crate::world::{self, PlanetTiles, Vec3};
 
 #[derive(Clone)]
@@ -56,6 +57,8 @@ pub struct MapStats {
     pub adjacent: Vec<AdjacentPollution>,
 
     pub trees: Vec<PoluxTree>,
+
+    pub greening: Option<Greening>,
 
     pub reachable_cells: i32,
     pub unreachable_cells: i32,
@@ -255,6 +258,10 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
 
     let world = descendants(root, "world").next();
     let world_info = world.and_then(|node| child(node, "info"));
+    let world_seed = world_info
+        .and_then(|node| child(node, "seedString"))
+        .map(value)
+        .unwrap_or_default();
     let surface = descendants(root, "li")
         .find(|li| {
             attr(*li, "Class") == Some("SurfaceLayer")
@@ -298,8 +305,28 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
         }
     }
 
-    // biome lookup from recorded surroundings
-    let tile_biomes = collect_tile_biomes(root);
+    // biome lookup from recorded surroundings, filled in from the world
+    // biome grid when a tile never wrote a tale.
+    let mut tile_biomes = collect_tile_biomes(root);
+    let hilliness = surface.and_then(|node| child(node, "tileHillinessDeflate"));
+    let hilliness = match hilliness {
+        Some(node) => inflate(&value(node)).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    if let Some(biomes) = surface.and_then(|node| child(node, "tileBiomeDeflate")) {
+        if let Ok(raw) = inflate(&value(biomes)) {
+            let grid = UShortGrid::new(&raw);
+            for index in 0..grid.len() {
+                let tile = index as i32;
+                if tile_biomes.contains_key(&tile) {
+                    continue;
+                }
+                if let Some(name) = terrain::biome_from_hash(grid.get(index)) {
+                    tile_biomes.insert(tile, name.to_string());
+                }
+            }
+        }
+    }
 
     // ---- maps ----------------------------------------------------------
     let maps = descendants(root, "maps").next();
@@ -325,6 +352,7 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
                 adjacent_tiles: 0,
                 adjacent: Vec::new(),
                 trees: Vec::new(),
+                greening: None,
                 reachable_cells: 0,
                 unreachable_cells: 0,
                 wastepacks: 0,
@@ -356,6 +384,60 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
             if map.tile >= 0 {
                 if let Some(biome) = tile_biomes.get(&map.tile) {
                     map.biome = biome.clone();
+                }
+            }
+
+            if let Some(grid) =
+                child(map_element, "terrainGrid").and_then(|node| child(node, "topGridDeflate"))
+            {
+                match inflate(&value(grid)) {
+                    Ok(raw) => {
+                        let cells = UShortGrid::new(&raw);
+                        let hill = if map.tile >= 0 {
+                            hilliness.get(map.tile as usize).copied()
+                        } else {
+                            None
+                        };
+                        match hill {
+                            Some(hill) if !world_seed.is_empty() && !map.biome.is_empty() => {
+                                match terrain::analyze(
+                                    &world_seed,
+                                    map.tile,
+                                    map.size_x,
+                                    map.size_z,
+                                    hill,
+                                    &map.biome,
+                                    &cells.copy(),
+                                ) {
+                                    Ok(greening) => {
+                                        if greening.natural_agreement() >= 0.0
+                                            && greening.natural_agreement() < 90.0
+                                        {
+                                            stats.warnings.push(format!(
+                                                "map {}: rebuilt terrain matches {:.1}% of the sand, gravel, and rock still on the map.",
+                                                map.map_index,
+                                                greening.natural_agreement()
+                                            ));
+                                        }
+                                        map.greening = Some(greening);
+                                    }
+                                    Err(error) => {
+                                        stats.warnings.push(format!(
+                                            "map {}: terrain was not rebuilt ({error}).",
+                                            map.map_index
+                                        ));
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    Err(error) => {
+                        stats.warnings.push(format!(
+                            "map {}: could not read the terrain grid ({error}).",
+                            map.map_index
+                        ));
+                    }
                 }
             }
 
@@ -850,9 +932,8 @@ fn parse_vec3(raw: &str, fallback: Vec3) -> Vec3 {
 // world tile. `removed` is cumulative pollution fraction (1.0 = one full tile).
 // `cleared` stays true once a write of ours left the tile at zero.
 fn read_restoration(root: Node) -> (i32, i32, f64) {
-    let component = descendants(root, "li").find(|li| {
-        attr(*li, "Class").is_some_and(|class| class.ends_with("PlanetRestoration"))
-    });
+    let component = descendants(root, "li")
+        .find(|li| attr(*li, "Class").is_some_and(|class| class.ends_with("PlanetRestoration")));
     let Some(component) = component else {
         return (0, 0, 0.0);
     };
