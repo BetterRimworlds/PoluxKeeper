@@ -17,26 +17,31 @@ percentage. Markers scale with zoom and disappear at normal close zoom.
 You can turn them off in the mod settings. Markers and cycling include all Polux
 trees on the map, including trees under fog.
 
-The mod reads `Plant.Growth`; it does not store a separate growth value or change
-growth speed, pollution absorption, spawning, or any other tree behavior. It uses
-vanilla components and an XML patch instead of Harmony patches.
+The mod reads `Plant.Growth` and patches the tree's growth time and harvest
+behavior. Pollution absorption, spawning, and the rest of the tree's vanilla
+behavior are unchanged. It uses vanilla components and an XML patch instead of
+Harmony patches.
 
-## Seed harvest
+## Harvesting
 
-Stock Polux trees are not a seed crop. Harvesting one cuts it down for wood, and
-growers never walk over to do that on their own: automatic harvest only scans
-growing zones, and Polux trees are planted outside those zones. A separate mod can
-change the tree so a mature harvest drops Polux seeds and leaves the tree standing.
+A Polux tree takes 70 growing days to mature. Until it reaches 100% growth the
+vanilla **Harvest** order is refused, and the inspect pane says so. Once it is
+fully grown, harvest it normally anywhere on the map - no growing zone is needed.
+Growers with Growing enabled will also collect mature trees on their own, using the
+same vanilla Harvest job. Turn that off in the mod settings. Harvesting destroys
+the tree and leaves the usual stump.
 
-When that is the case, colonists with the Growing work enabled harvest mature trees
-the same way they harvest crops. One grower will gather a few nearby trees in a
-single trip. Trees marked for cutting or uprooting are left alone, and forbidding
-a tree skips it. The inspect pane says **Ready for seed harvest** while a tree is
-waiting. Turn the behavior off in the mod settings. With no seed-harvest mod
-installed, growers keep ignoring Polux trees.
+Each tree drops 0 to 3 seeds:
 
-Polux seeds stay on trader stock lists, including the orbital exotic trader, but
-the colony cannot sell or gift them.
+| Seeds | Chance |
+|---|---:|
+| 0 | 10% |
+| 1 | 25% |
+| 2 | 50% |
+| 3 | 15% |
+
+The colony cannot sell or gift Polux seeds, but traders, including the orbital
+exotic trader, still stock them.
 
 ## Build and install
 
@@ -78,5 +83,8 @@ updating the assembly.
    percentages, and disappear at close zoom.
 5. Save and reload, switch maps, and remove or plant a tree. Confirm the markers
    and cycling reflect the current map's trees.
+6. Try the Harvest order on an immature tree and confirm it is refused. On a fully
+   grown tree, confirm Harvest is available outside any growing zone, destroys the
+   tree, leaves a stump, and drops 0 to 3 seeds.
 
 Part of the [Better Rimworlds](https://github.com/BetterRimworlds) collection.

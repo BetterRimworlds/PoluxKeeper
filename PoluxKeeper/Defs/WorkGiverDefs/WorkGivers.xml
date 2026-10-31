@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <Defs>
 
-  <!-- Runs under Growing, after crop harvest and before sowing. Polux trees are not
-       in growing zones, so WorkGiver_GrowerHarvest never visits them. -->
+  <!-- Growers harvest mature Polux trees anywhere on the map, not just inside
+       growing zones. The job itself is the vanilla Harvest job. -->
   <WorkGiverDef>
-    <defName>PoluxKeeper_HarvestSeeds</defName>
-    <label>harvest polux seeds</label>
-    <giverClass>BetterRimworlds.PoluxKeeper.WorkGiver_HarvestPoluxSeeds</giverClass>
+    <defName>PoluxKeeper_HarvestTrees</defName>
+    <label>harvest polux trees</label>
+    <giverClass>BetterRimworlds.PoluxKeeper.WorkGiver_HarvestPoluxTrees</giverClass>
     <workType>Growing</workType>
     <priorityInType>90</priorityInType>
     <verb>harvest</verb>

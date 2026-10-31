@@ -18,10 +18,52 @@ public sealed class CompPoluxTree : ThingComp
 {
     private Plant Plant => (Plant)parent;
 
+    // Once a tree has reached maturity the vanilla "prevent cutting" flag is
+    // opened. It stays open so the player can still use the vanilla toggle to
+    // protect the tree again after that point.
+    private bool harvestUnlocked;
+
     public override void PostSpawnSetup(bool respawningAfterLoad)
     {
         base.PostSpawnSetup(respawningAfterLoad);
         parent.Map.GetComponent<PoluxTreeMapComponent>()?.Register(Plant);
+        SyncHarvestGate();
+    }
+
+    public override void PostExposeData()
+    {
+        base.PostExposeData();
+        Scribe_Values.Look(ref harvestUnlocked, "poluxHarvestUnlocked", false);
+    }
+
+    public override void CompTick()
+    {
+        base.CompTick();
+        if (parent.IsHashIntervalTick(60))
+            SyncHarvestGate();
+    }
+
+    private void SyncHarvestGate()
+    {
+        if (!parent.Spawned || parent.Map == null)
+            return;
+        CompPlantPreventCutting preventCutting = parent.GetComp<CompPlantPreventCutting>();
+        if (preventCutting == null)
+            return;
+
+        if (Plant.LifeStage != PlantLifeStage.Mature)
+        {
+            harvestUnlocked = false;
+            if (!preventCutting.PreventCutting)
+                preventCutting.PreventCutting = true;
+            return;
+        }
+
+        if (!harvestUnlocked)
+        {
+            harvestUnlocked = true;
+            preventCutting.PreventCutting = false;
+        }
     }
 
     public override void PostDeSpawn(Map map, DestroyMode mode = DestroyMode.Vanish)
@@ -62,8 +104,10 @@ public sealed class CompPoluxTree : ThingComp
             result += "\n" + "PoluxKeeper_TimeToClean".Translate(cleanDays.ToString("0.0"));
         }
 #endif
-        if (PoluxSeedHarvest.ReadyToHarvest(Plant))
-            result += "\n" + "PoluxKeeper_SeedReady".Translate();
+        if (Plant.LifeStage == PlantLifeStage.Mature)
+            result += "\n" + "PoluxKeeper_ReadyToHarvest".Translate();
+        else
+            result += "\n" + "PoluxKeeper_NotReadyToHarvest".Translate();
         return result;
     }
 

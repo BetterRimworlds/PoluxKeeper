@@ -6,6 +6,24 @@
     </value>
   </Operation>
 
+  <!-- Use a plant subclass so the harvest can roll a seed count instead of
+       using the def's fixed harvestYield. -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/thingClass</xpath>
+    <match Class="PatchOperationReplace">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/thingClass</xpath>
+      <value>
+        <thingClass>BetterRimworlds.PoluxKeeper.Plant_Polux</thingClass>
+      </value>
+    </match>
+    <nomatch Class="PatchOperationAdd">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]</xpath>
+      <value>
+        <thingClass>BetterRimworlds.PoluxKeeper.Plant_Polux</thingClass>
+      </value>
+    </nomatch>
+  </Operation>
+
   <Operation Class="PatchOperationReplace">
     <xpath>/Defs/ThingDef[defName="PoluxSeed"]/stackLimit</xpath>
     <value>
@@ -32,19 +50,14 @@
     </nomatch>
   </Operation>
 
-  <!-- Turn the polux tree into a repeating seed crop, replacing the standalone
-       "Harvestable Polux Seeds" workshop mod. A positive <harvestAfterGrowth> is
-       what makes the harvest leave the tree standing (HarvestDestroys is
-       harvestAfterGrowth <= 0): the grower takes one seed and the tree resets to
-       15% growth instead of being destroyed. Keeping the tree also preserves the
-       pollution pump's progress and avoids counting each harvest as a tree cut. -->
+  <!-- A fully grown tree is harvested for seeds and destroyed. The default
+       harvestAfterGrowth of 0 is what makes the tree disappear; the harvest tag
+       stays "Wood" (inherited) so the game still treats it as a tree. -->
   <Operation Class="PatchOperationAdd">
     <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant</xpath>
     <value>
-      <harvestTag>Standard</harvestTag>
       <harvestedThingDef>PoluxSeed</harvestedThingDef>
-      <harvestMinGrowth>0.99</harvestMinGrowth>
-      <harvestAfterGrowth>0.15</harvestAfterGrowth>
+      <harvestMinGrowth>0.999</harvestMinGrowth>
     </value>
   </Operation>
 
@@ -58,7 +71,7 @@
   <Operation Class="PatchOperationReplace">
     <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/growDays</xpath>
     <value>
-      <growDays>30</growDays>
+      <growDays>70</growDays>
     </value>
   </Operation>
 </Patch>
