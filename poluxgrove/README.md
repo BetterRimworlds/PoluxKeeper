@@ -45,6 +45,13 @@ is invisible to any single save — that is a data limitation, not a tool bug.
   difference: tile-units removed as a share of the original paint, painted tiles
   that are now clean, and how many tiles gained or lost pollution. Cleared tiles
   are included in the loss count.
+- **Cleaned by us** — the save's `PlanetRestoration` ledger. One entry per world
+  tile this play has taken pollution off: bordering tiles drawn down by toxic
+  rain, visit after visit, and the colony tile when its ground pollution falls.
+  The total only grows, so abandoning a map or a later dump does not drop a
+  tile back out. `brought to zero` counts tiles one of those writes left empty.
+  Saves made before the ledger existed report zeros. This is not the worldgen
+  delta: daily decay is not included.
 - **Ground pollution** — polluted cells / all cells, from `Map.pollutionGrid`.
 - **At generation** — `PollutionInfo.pollutionAtGen`, the cell count recorded when
   the map was generated. `net removed` is the difference.

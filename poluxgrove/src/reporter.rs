@@ -87,6 +87,7 @@ fn write_world(save: &SaveStats) {
         )
     );
     if !save.worldgen_known {
+        write_restoration(save);
         return;
     }
 
@@ -137,6 +138,17 @@ fn write_world(save: &SaveStats) {
         format_n(save.world_pollution_lost, 1),
         format_n(save.world_tiles_increased as f64, 0),
         format_n(save.world_pollution_gained, 1)
+    );
+    write_restoration(save);
+}
+
+fn write_restoration(save: &SaveStats) {
+    println!(
+        "  {:<16}{} tiles, {} brought to zero, {} tile-units",
+        "cleaned by us",
+        format_n(save.restored_tiles as f64, 0),
+        format_n(save.restored_cleared as f64, 0),
+        format_n(save.restored_units, 1)
     );
 }
 
@@ -419,6 +431,11 @@ fn world_json(save: &SaveStats) -> Value {
     if save.worldgen_known {
         world.insert("worldgen".into(), worldgen_json(save));
     }
+    let mut restoration = Map::new();
+    restoration.insert("tiles".into(), Value::from(save.restored_tiles));
+    restoration.insert("clearedTiles".into(), Value::from(save.restored_cleared));
+    restoration.insert("tileUnitsRemoved".into(), rounded(save.restored_units, 2));
+    world.insert("restoration".into(), Value::Object(restoration));
     Value::Object(world)
 }
 

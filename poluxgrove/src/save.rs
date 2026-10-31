@@ -190,6 +190,12 @@ pub struct SaveStats {
     pub world_pollution_gained: f64,
     pub world_pollution_lost: f64,
 
+    // Player ledger. One entry per world tile this colony has taken pollution
+    // off, summed across years. Missing on saves made before the ledger.
+    pub restored_tiles: i32,
+    pub restored_cleared: i32,
+    pub restored_units: f64,
+
     pub maps: Vec<MapStats>,
     pub warnings: Vec<String>,
 }
@@ -215,6 +221,9 @@ impl SaveStats {
             world_tiles_decreased: 0,
             world_pollution_gained: 0.0,
             world_pollution_lost: 0.0,
+            restored_tiles: 0,
+            restored_cleared: 0,
+            restored_units: 0.0,
             maps: Vec::new(),
             warnings: Vec::new(),
         }
@@ -233,6 +242,10 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
     stats.starting_year = read_int(tick_manager, "startingYear", 5500);
     stats.now_abs_tick = ticks_game as i64 + start_abs as i64;
     stats.date_string = format_date(stats.now_abs_tick, stats.starting_year);
+    let (restored_tiles, restored_cleared, restored_units) = read_restoration(root);
+    stats.restored_tiles = restored_tiles;
+    stats.restored_cleared = restored_cleared;
+    stats.restored_units = restored_units;
 
     let meta = child(root, "meta").or_else(|| descendants(root, "meta").next());
     stats.game_version = meta
@@ -833,6 +846,37 @@ fn parse_vec3(raw: &str, fallback: Vec3) -> Vec3 {
     fallback
 }
 
+// PlanetRestoration is a world component. Each `<li>` under `<tiles>` is one
+// world tile. `removed` is cumulative pollution fraction (1.0 = one full tile).
+// `cleared` stays true once a write of ours left the tile at zero.
+fn read_restoration(root: Node) -> (i32, i32, f64) {
+    let component = descendants(root, "li").find(|li| {
+        attr(*li, "Class").is_some_and(|class| class.ends_with("PlanetRestoration"))
+    });
+    let Some(component) = component else {
+        return (0, 0, 0.0);
+    };
+    let Some(tiles) = child(component, "tiles") else {
+        return (0, 0, 0.0);
+    };
+
+    let mut count = 0;
+    let mut cleared = 0;
+    let mut removed = 0.0;
+    for tile in tiles.children().filter(|node| node.has_tag_name("li")) {
+        let amount = parse_double(&child_value(tile, "removed"));
+        if amount <= 0.0 {
+            continue;
+        }
+        count += 1;
+        removed += amount;
+        if child_value(tile, "cleared").eq_ignore_ascii_case("true") {
+            cleared += 1;
+        }
+    }
+    (count, cleared, removed)
+}
+
 fn child_value(node: Node, name: &str) -> String {
     child(node, name).map(value).unwrap_or_default()
 }
@@ -888,5 +932,55 @@ fn group_int(value: i64) -> String {
         format!("-{grouped}")
     } else {
         grouped
+    }
+}
+
+#[cfg(test)]
+mod restoration_tests {
+    use super::read_restoration;
+
+    #[test]
+    fn sums_tiles_toxic_rain_has_drawn_down() {
+        let xml = r#"
+            <save>
+              <world>
+                <components>
+                  <li Class="BetterRimworlds.PoluxKeeper.PlanetRestoration">
+                    <tiles>
+                      <li>
+                        <tileId>10</tileId>
+                        <layerId>0</layerId>
+                        <removed>0.15</removed>
+                        <cleared>True</cleared>
+                      </li>
+                      <li>
+                        <tileId>11</tileId>
+                        <layerId>0</layerId>
+                        <removed>0.05</removed>
+                        <cleared>False</cleared>
+                      </li>
+                      <li>
+                        <tileId>12</tileId>
+                        <removed>0</removed>
+                        <cleared>False</cleared>
+                      </li>
+                    </tiles>
+                  </li>
+                </components>
+              </world>
+            </save>
+        "#;
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        let (tiles, cleared, units) = read_restoration(doc.root_element());
+        assert_eq!(tiles, 2);
+        assert_eq!(cleared, 1);
+        assert!((units - 0.20).abs() < 1e-9);
+    }
+
+    #[test]
+    fn old_save_without_ledger_is_empty() {
+        let xml = "<save><world><components></components></world></save>";
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        assert_eq!(read_restoration(doc.root_element()), (0, 0, 0.0));
     }
 }
