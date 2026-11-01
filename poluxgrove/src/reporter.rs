@@ -187,28 +187,14 @@ fn world_line(label: &str, units: f64, polluted_tiles: i32, tile_count: i32) -> 
 
 fn write_greening(greening: &crate::terrain::Greening, total: i32) {
     write_greening_parts(
-        greening.hilliness,
         &greening.at_gen,
         &greening.now,
         greening.growable_gained,
-        greening.soil_gained,
-        greening.natural_cells,
-        greening.natural_matched,
         total,
     );
 }
 
-#[allow(clippy::too_many_arguments)]
-fn write_greening_parts(
-    hilliness: &str,
-    gen: &TerrainMix,
-    now: &TerrainMix,
-    growable_gained: i32,
-    soil_gained: i32,
-    natural_cells: i32,
-    natural_matched: i32,
-    total: i32,
-) {
+fn write_greening_parts(gen: &TerrainMix, now: &TerrainMix, growable_gained: i32, total: i32) {
     println!("  Terrain at gen    {}", mix_line(gen, total));
     println!("  Terrain now       {}", mix_line(now, total));
     println!(
@@ -216,22 +202,6 @@ fn write_greening_parts(
         format_n(growable_gained as f64, 0),
         percent(gen.percent(growable_gained, total))
     );
-    println!(
-        "                    rich soil now {} (seed paints {}); {} ordinary soil replaced sand, gravel, or rock",
-        format_n(now.rich_soil as f64, 0),
-        format_n(gen.rich_soil as f64, 0),
-        format_n(soil_gained as f64, 0)
-    );
-    if natural_cells > 0 {
-        let agreement = 100.0 * natural_matched as f64 / natural_cells as f64;
-        println!(
-            "  Seed agreement    {} of {} sand, gravel, and rock cells still match ({}, {})",
-            format_n(natural_matched as f64, 0),
-            format_n(natural_cells as f64, 0),
-            percent(agreement),
-            hilliness
-        );
-    }
 }
 
 fn write_abandoned(map: &AbandonedMap, use_color: bool) {
@@ -274,13 +244,9 @@ fn write_abandoned(map: &AbandonedMap, use_color: bool) {
 
     if let Some(greening) = &map.greening {
         write_greening_parts(
-            &map.hilliness,
             &greening.at_gen,
             &greening.now,
             greening.growable_gained,
-            greening.soil_gained,
-            greening.natural_cells,
-            greening.natural_matched,
             total,
         );
     } else {
