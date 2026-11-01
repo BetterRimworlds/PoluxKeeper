@@ -154,6 +154,7 @@ public sealed class RestorationMapComponent : MapComponent
     private int baselineCells = -1;
     private bool haveBaseline;
     private int atGenCells = -1;
+    private List<RestoredTile> adjacentTiles = new List<RestoredTile>();
 
     public RestorationMapComponent(Map map) : base(map) { }
 
@@ -163,6 +164,43 @@ public sealed class RestorationMapComponent : MapComponent
         Scribe_Values.Look(ref baselineCells, "baselineCells", -1);
         Scribe_Values.Look(ref haveBaseline, "haveBaseline", false);
         Scribe_Values.Look(ref atGenCells, "atGenCells", -1);
+        Scribe_Collections.Look(ref adjacentTiles, "adjacentTiles", LookMode.Deep);
+        if (Scribe.mode == LoadSaveMode.PostLoadInit && adjacentTiles == null)
+            adjacentTiles = new List<RestoredTile>();
+    }
+
+    // Keep toxic-rain cleanup with the map that caused it, as well as in the
+    // world ledger. This lets the saved map retain its contribution by neighbor.
+    public void NoteAdjacentRemoved(PlanetTile tile, float amount, bool leftClear)
+    {
+        if (!tile.Valid || amount <= 0f)
+            return;
+
+        int layerId = tile.Layer.LayerID;
+        RestoredTile record = null;
+        for (int i = 0; i < adjacentTiles.Count; i++)
+        {
+            RestoredTile candidate = adjacentTiles[i];
+            if (candidate.tileId == tile.tileId && candidate.layerId == layerId)
+            {
+                record = candidate;
+                break;
+            }
+        }
+
+        if (record == null)
+        {
+            record = new RestoredTile
+            {
+                tileId = tile.tileId,
+                layerId = layerId
+            };
+            adjacentTiles.Add(record);
+        }
+
+        record.removed += amount;
+        if (leftClear)
+            record.cleared = true;
     }
 
     public override void MapGenerated()

@@ -208,10 +208,15 @@ public static class ToxicRainTransfer
             float before = worldTile.pollution;
             worldTile.pollution = Mathf.Max(0f, before - sources[i].Placed * sources[i].PerPack);
             Find.World.renderer.Notify_TilePollutionChanged(sources[i].Tile);
+            float removed = before - worldTile.pollution;
+            bool leftClear = worldTile.pollution <= 0f;
             // Record the pollution that actually left this bordering tile.
-            // Years of visits add onto the same record, and abandon keeps it.
+            // Years of visits add onto the same records, and abandon keeps the
+            // world-level total even after this map's own record is gone.
             Find.World?.GetComponent<PlanetRestoration>()
-                ?.NoteRemoved(sources[i].Tile, before - worldTile.pollution, worldTile.pollution <= 0f);
+                ?.NoteRemoved(sources[i].Tile, removed, leftClear);
+            map.GetComponent<RestorationMapComponent>()
+                ?.NoteAdjacentRemoved(sources[i].Tile, removed, leftClear);
         }
 
         return placed;
