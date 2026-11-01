@@ -60,6 +60,16 @@ is invisible to any single save — that is a data limitation, not a tool bug.
   rock cells still on the map match that rebuild. A low agreement means the
   rebuild should not be trusted (a tile mutator, or a biome this tool does not
   paint). Desert, extreme desert, and arid shrubland are the biomes it paints.
+- **Abandoned map** — the same pollution and terrain figures for a colony the
+  player abandoned. Abandoning destroys the map, so the tool cannot read its
+  grids; the mod takes a snapshot in `MapRemoved`, while the terrain and
+  pollution grids still exist, and stores it in the `PlanetRestoration` world
+  component. The snapshot survives in the save even though the map does not.
+  `pollutionAtGen` and `terrainAtGen` come from the map generation (or, for a
+  colony that predates this feature, from `PollutionInfo` when it can still be
+  read), and `pollutionNow` / `terrainNow` are the last values before removal.
+  Terrain is recorded only for the desert biomes above. Saves made before the
+  snapshot existed simply have no abandoned-map entries.
 - **Ground pollution** — polluted cells / all cells, from `Map.pollutionGrid`.
 - **At generation** — `PollutionInfo.pollutionAtGen`, the cell count recorded when
   the map was generated. `net removed` is the difference.

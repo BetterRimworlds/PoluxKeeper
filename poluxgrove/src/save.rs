@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use roxmltree::Node;
 
 use crate::compressed::{inflate, BitGrid, UShortGrid};
-use crate::terrain::{self, Greening};
+use crate::terrain::{self, Greening, TerrainMix};
 use crate::world::{self, PlanetTiles, Vec3};
 
 #[derive(Clone)]
@@ -172,6 +172,61 @@ fn ticks_per_pump_rate() -> f64 {
     60000.0 / 25000.0 * 1.0 // 1 cell / 25,000 ticks => 2.4/day
 }
 
+// The mod records these in MapRemoved, while the map's grids still exist. The
+// map itself is not saved after abandonment, so this is the only terrain and
+// pollution record left in the save.
+pub struct AbandonedMap {
+    pub unique_id: i32,
+    pub tile: i32,
+    pub size_x: i32,
+    pub size_z: i32,
+    pub biome: String,
+    pub hilliness: String,
+    pub pollution_at_gen: f64,
+    pub pollution_now: i32,
+    pub greening: Option<AbandonedGreening>,
+}
+
+pub struct AbandonedGreening {
+    pub at_gen: TerrainMix,
+    pub now: TerrainMix,
+    pub growable_gained: i32,
+    pub rich_gained: i32,
+    pub soil_gained: i32,
+    pub natural_cells: i32,
+    pub natural_matched: i32,
+}
+
+impl AbandonedMap {
+    pub fn total_cells(&self) -> i32 {
+        self.size_x * self.size_z
+    }
+
+    pub fn ground_percent(&self) -> f64 {
+        if self.total_cells() > 0 {
+            100.0 * self.pollution_now as f64 / self.total_cells() as f64
+        } else {
+            0.0
+        }
+    }
+
+    pub fn at_gen_percent(&self) -> f64 {
+        if self.total_cells() > 0 && self.pollution_at_gen >= 0.0 {
+            100.0 * self.pollution_at_gen / self.total_cells() as f64
+        } else {
+            -1.0
+        }
+    }
+
+    pub fn net_removed(&self) -> i32 {
+        if self.pollution_at_gen >= 0.0 {
+            self.pollution_at_gen.round_ties_even() as i32 - self.pollution_now
+        } else {
+            0
+        }
+    }
+}
+
 pub struct SaveStats {
     pub path: String,
     pub game_version: String,
@@ -200,6 +255,7 @@ pub struct SaveStats {
     pub restored_units: f64,
 
     pub maps: Vec<MapStats>,
+    pub abandoned_maps: Vec<AbandonedMap>,
     pub warnings: Vec<String>,
 }
 
@@ -228,6 +284,7 @@ impl SaveStats {
             restored_cleared: 0,
             restored_units: 0.0,
             maps: Vec::new(),
+            abandoned_maps: Vec::new(),
             warnings: Vec::new(),
         }
     }
@@ -249,6 +306,7 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
     stats.restored_tiles = restored_tiles;
     stats.restored_cleared = restored_cleared;
     stats.restored_units = restored_units;
+    stats.abandoned_maps = read_abandoned_maps(root);
 
     let meta = child(root, "meta").or_else(|| descendants(root, "meta").next());
     stats.game_version = meta
@@ -958,6 +1016,73 @@ fn read_restoration(root: Node) -> (i32, i32, f64) {
     (count, cleared, removed)
 }
 
+// Abandoned colonies live in the same world component as the cleaned-tile
+// ledger. Each entry is one map that was removed while the mod could still read
+// its terrain and pollution grids.
+fn read_abandoned_maps(root: Node) -> Vec<AbandonedMap> {
+    let component = descendants(root, "li")
+        .find(|li| attr(*li, "Class").is_some_and(|class| class.ends_with("PlanetRestoration")));
+    let Some(component) = component else {
+        return Vec::new();
+    };
+    let Some(maps) = child(component, "abandonedMaps") else {
+        return Vec::new();
+    };
+
+    let mut result = Vec::new();
+    for entry in maps.children().filter(|node| node.has_tag_name("li")) {
+        let terrain_known = child_value(entry, "terrainKnown").eq_ignore_ascii_case("true");
+        let greening = if terrain_known {
+            match (child(entry, "terrainAtGen"), child(entry, "terrainNow")) {
+                (Some(at_gen), Some(now)) => Some(AbandonedGreening {
+                    at_gen: read_terrain_mix(at_gen),
+                    now: read_terrain_mix(now),
+                    growable_gained: read_i32(entry, "growableGained"),
+                    rich_gained: read_i32(entry, "richGained"),
+                    soil_gained: read_i32(entry, "soilGained"),
+                    natural_cells: read_i32(entry, "naturalCells"),
+                    natural_matched: read_i32(entry, "naturalMatched"),
+                }),
+                _ => None,
+            }
+        } else {
+            None
+        };
+
+        result.push(AbandonedMap {
+            unique_id: read_i32(entry, "uniqueId"),
+            tile: read_i32(entry, "tileId"),
+            size_x: read_i32(entry, "sizeX"),
+            size_z: read_i32(entry, "sizeZ"),
+            biome: child_value(entry, "biome"),
+            hilliness: child_value(entry, "hilliness"),
+            pollution_at_gen: child(entry, "pollutionAtGen")
+                .map(|node| parse_double(&value(node)))
+                .unwrap_or(-1.0),
+            pollution_now: read_i32(entry, "pollutionNow"),
+            greening,
+        });
+    }
+    result
+}
+
+fn read_terrain_mix(node: Node) -> TerrainMix {
+    TerrainMix {
+        sand: read_i32(node, "sand"),
+        soft_sand: read_i32(node, "softSand"),
+        gravel: read_i32(node, "gravel"),
+        rock: read_i32(node, "rock"),
+        soil: read_i32(node, "soil"),
+        rich_soil: read_i32(node, "richSoil"),
+        mossy: read_i32(node, "mossy"),
+        other: read_i32(node, "other"),
+    }
+}
+
+fn read_i32(node: Node, name: &str) -> i32 {
+    parse_int(&child_value(node, name), 0)
+}
+
 fn child_value(node: Node, name: &str) -> String {
     child(node, name).map(value).unwrap_or_default()
 }
@@ -1018,7 +1143,7 @@ fn group_int(value: i64) -> String {
 
 #[cfg(test)]
 mod restoration_tests {
-    use super::read_restoration;
+    use super::{read_abandoned_maps, read_restoration};
 
     #[test]
     fn sums_tiles_toxic_rain_has_drawn_down() {
@@ -1063,5 +1188,88 @@ mod restoration_tests {
         let xml = "<save><world><components></components></world></save>";
         let doc = roxmltree::Document::parse(xml).unwrap();
         assert_eq!(read_restoration(doc.root_element()), (0, 0, 0.0));
+        assert!(read_abandoned_maps(doc.root_element()).is_empty());
+    }
+
+    #[test]
+    fn reads_abandoned_map_snapshots() {
+        let xml = r#"
+            <save>
+              <world>
+                <components>
+                  <li Class="BetterRimworlds.PoluxKeeper.PlanetRestoration">
+                    <abandonedMaps>
+                      <li>
+                        <uniqueId>7</uniqueId>
+                        <tileId>26607</tileId>
+                        <layerId>0</layerId>
+                        <sizeX>250</sizeX>
+                        <sizeZ>250</sizeZ>
+                        <biome>Desert</biome>
+                        <hilliness>Flat</hilliness>
+                        <pollutionAtGen>49212</pollutionAtGen>
+                        <pollutionNow>224</pollutionNow>
+                        <terrainKnown>True</terrainKnown>
+                        <terrainAtGen>
+                          <sand>41134</sand>
+                          <softSand>3069</softSand>
+                          <gravel>4787</gravel>
+                          <rock>8955</rock>
+                          <soil>4555</soil>
+                          <richSoil>0</richSoil>
+                          <mossy>0</mossy>
+                          <other>0</other>
+                        </terrainAtGen>
+                        <terrainNow>
+                          <sand>34744</sand>
+                          <softSand>2040</softSand>
+                          <gravel>3841</gravel>
+                          <rock>7404</rock>
+                          <soil>6793</soil>
+                          <richSoil>6162</richSoil>
+                          <mossy>149</mossy>
+                          <other>1367</other>
+                        </terrainNow>
+                        <growableGained>8563</growableGained>
+                        <richGained>6162</richGained>
+                        <soilGained>3147</soilGained>
+                        <naturalCells>48029</naturalCells>
+                        <naturalMatched>47804</naturalMatched>
+                      </li>
+                      <li>
+                        <uniqueId>9</uniqueId>
+                        <tileId>70347</tileId>
+                        <sizeX>250</sizeX>
+                        <sizeZ>250</sizeZ>
+                        <biome>TemperateForest</biome>
+                        <pollutionAtGen>-1</pollutionAtGen>
+                        <pollutionNow>0</pollutionNow>
+                        <terrainKnown>False</terrainKnown>
+                      </li>
+                    </abandonedMaps>
+                  </li>
+                </components>
+              </world>
+            </save>
+        "#;
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        let maps = read_abandoned_maps(doc.root_element());
+        assert_eq!(maps.len(), 2);
+
+        let first = &maps[0];
+        assert_eq!(first.unique_id, 7);
+        assert_eq!(first.tile, 26607);
+        assert_eq!(first.total_cells(), 62_500);
+        assert_eq!(first.net_removed(), 48_988);
+        let greening = first.greening.as_ref().unwrap();
+        assert_eq!(greening.at_gen.sand, 41134);
+        assert_eq!(greening.now.rich_soil, 6162);
+        assert_eq!(greening.growable_gained, 8563);
+        assert_eq!(greening.natural_matched, 47804);
+
+        let second = &maps[1];
+        assert_eq!(second.unique_id, 9);
+        assert!(second.greening.is_none());
+        assert_eq!(second.at_gen_percent(), -1.0);
     }
 }

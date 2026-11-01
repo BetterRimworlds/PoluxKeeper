@@ -11,6 +11,7 @@
  */
 
 using System.Collections.Generic;
+using System.Reflection;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -40,6 +41,7 @@ public sealed class RestoredTile : IExposable
 public sealed class PlanetRestoration : WorldComponent
 {
     private List<RestoredTile> tiles = new List<RestoredTile>();
+    private List<AbandonedMapStats> abandonedMaps = new List<AbandonedMapStats>();
 
     public PlanetRestoration(World world) : base(world) { }
 
@@ -47,8 +49,33 @@ public sealed class PlanetRestoration : WorldComponent
     {
         base.ExposeData();
         Scribe_Collections.Look(ref tiles, "tiles", LookMode.Deep);
-        if (Scribe.mode == LoadSaveMode.PostLoadInit && tiles == null)
-            tiles = new List<RestoredTile>();
+        Scribe_Collections.Look(ref abandonedMaps, "abandonedMaps", LookMode.Deep);
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            if (tiles == null)
+                tiles = new List<RestoredTile>();
+            if (abandonedMaps == null)
+                abandonedMaps = new List<AbandonedMapStats>();
+        }
+    }
+
+    // Collected in MapRemoved, while the map's terrain and pollution grids
+    // still exist. The map itself is not saved after abandonment.
+    public void RecordAbandonedMap(AbandonedMapStats stats)
+    {
+        if (stats == null)
+            return;
+
+        for (int i = 0; i < abandonedMaps.Count; i++)
+        {
+            if (abandonedMaps[i].uniqueId == stats.uniqueId)
+            {
+                abandonedMaps[i] = stats;
+                return;
+            }
+        }
+
+        abandonedMaps.Add(stats);
     }
 
     // `leftClear` stays set once this write left the tile with nothing on it.
@@ -94,6 +121,7 @@ public sealed class RestorationMapComponent : MapComponent
 {
     private int baselineCells = -1;
     private bool haveBaseline;
+    private int atGenCells = -1;
 
     public RestorationMapComponent(Map map) : base(map) { }
 
@@ -102,12 +130,15 @@ public sealed class RestorationMapComponent : MapComponent
         base.ExposeData();
         Scribe_Values.Look(ref baselineCells, "baselineCells", -1);
         Scribe_Values.Look(ref haveBaseline, "haveBaseline", false);
+        Scribe_Values.Look(ref atGenCells, "atGenCells", -1);
     }
 
     public override void MapGenerated()
     {
         base.MapGenerated();
         CaptureBaseline();
+        if (map.pollutionGrid != null)
+            atGenCells = map.pollutionGrid.TotalPollution;
     }
 
     public override void FinalizeInit()
@@ -115,6 +146,8 @@ public sealed class RestorationMapComponent : MapComponent
         base.FinalizeInit();
         if (!haveBaseline)
             CaptureBaseline();
+        if (atGenCells < 0)
+            atGenCells = ReadPollutionAtGen(map);
     }
 
     public override void MapComponentTick()
@@ -126,8 +159,34 @@ public sealed class RestorationMapComponent : MapComponent
 
     public override void MapRemoved()
     {
+        RecordAbandonedMap();
         Sample();
         base.MapRemoved();
+    }
+
+    private void RecordAbandonedMap()
+    {
+        if (!map.IsPlayerHome)
+            return;
+
+        float atGen = atGenCells >= 0 ? atGenCells : ReadPollutionAtGen(map);
+        AbandonedMapStats stats = AbandonedMapStats.Capture(map, atGen);
+        Find.World?.GetComponent<PlanetRestoration>()?.RecordAbandonedMap(stats);
+    }
+
+    // PollutionInfo keeps this private, and only an old colony needs the
+    // fallback: new colonies capture the value in MapGenerated.
+    private static int ReadPollutionAtGen(Map map)
+    {
+        PollutionInfo info = map.GetComponent<PollutionInfo>();
+        if (info == null)
+            return -1;
+
+        FieldInfo field = typeof(PollutionInfo).GetField(
+            "pollutionAtGen",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        object value = field?.GetValue(info);
+        return value is float cells ? (int)cells : -1;
     }
 
     private void CaptureBaseline()
