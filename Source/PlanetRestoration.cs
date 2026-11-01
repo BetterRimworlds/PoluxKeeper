@@ -10,6 +10,7 @@
  *
  */
 
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using RimWorld;
@@ -43,6 +44,12 @@ public sealed class PlanetRestoration : WorldComponent
     private List<RestoredTile> tiles = new List<RestoredTile>();
     private List<AbandonedMapStats> abandonedMaps = new List<AbandonedMapStats>();
 
+    // Rolling snapshots of colonies that still exist. A final snapshot is
+    // normally taken in MapRemoved, but keeping the latest one here means the
+    // numbers survive a map that is removed without that callback ever running
+    // (a force-quit during abandonment, another mod removing the map, …).
+    private List<AbandonedMapStats> mapSnapshots = new List<AbandonedMapStats>();
+
     public PlanetRestoration(World world) : base(world) { }
 
     public override void ExposeData()
@@ -50,12 +57,15 @@ public sealed class PlanetRestoration : WorldComponent
         base.ExposeData();
         Scribe_Collections.Look(ref tiles, "tiles", LookMode.Deep);
         Scribe_Collections.Look(ref abandonedMaps, "abandonedMaps", LookMode.Deep);
+        Scribe_Collections.Look(ref mapSnapshots, "mapSnapshots", LookMode.Deep);
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
             if (tiles == null)
                 tiles = new List<RestoredTile>();
             if (abandonedMaps == null)
                 abandonedMaps = new List<AbandonedMapStats>();
+            if (mapSnapshots == null)
+                mapSnapshots = new List<AbandonedMapStats>();
         }
     }
 
@@ -66,16 +76,34 @@ public sealed class PlanetRestoration : WorldComponent
         if (stats == null)
             return;
 
-        for (int i = 0; i < abandonedMaps.Count; i++)
+        Upsert(abandonedMaps, stats);
+
+        // The map is gone now, so the rolling copy is no longer needed.
+        mapSnapshots.RemoveAll(snapshot => snapshot != null && snapshot.uniqueId == stats.uniqueId);
+    }
+
+    // Refreshed while a colony still exists. poluxgrove treats a snapshot as
+    // abandoned only when no live map carries the same uniqueId.
+    public void RecordSnapshot(AbandonedMapStats stats)
+    {
+        Upsert(mapSnapshots, stats);
+    }
+
+    private static void Upsert(List<AbandonedMapStats> list, AbandonedMapStats stats)
+    {
+        if (stats == null)
+            return;
+
+        for (int i = 0; i < list.Count; i++)
         {
-            if (abandonedMaps[i].uniqueId == stats.uniqueId)
+            if (list[i].uniqueId == stats.uniqueId)
             {
-                abandonedMaps[i] = stats;
+                list[i] = stats;
                 return;
             }
         }
 
-        abandonedMaps.Add(stats);
+        list.Add(stats);
     }
 
     // `leftClear` stays set once this write left the tile with nothing on it.
@@ -119,6 +147,10 @@ public sealed class PlanetRestoration : WorldComponent
 // not invent cleaning that happened before the ledger existed.
 public sealed class RestorationMapComponent : MapComponent
 {
+    // Five in-game days. The final snapshot is still taken in MapRemoved; this
+    // only keeps a recent copy in case that callback never runs.
+    private const int SnapshotInterval = 300000;
+
     private int baselineCells = -1;
     private bool haveBaseline;
     private int atGenCells = -1;
@@ -148,6 +180,7 @@ public sealed class RestorationMapComponent : MapComponent
             CaptureBaseline();
         if (atGenCells < 0)
             atGenCells = ReadPollutionAtGen(map);
+        RecordSnapshot();
     }
 
     public override void MapComponentTick()
@@ -155,6 +188,8 @@ public sealed class RestorationMapComponent : MapComponent
         base.MapComponentTick();
         if (map.IsHashIntervalTick(250))
             Sample();
+        if (map.IsHashIntervalTick(SnapshotInterval))
+            RecordSnapshot();
     }
 
     public override void MapRemoved()
@@ -164,14 +199,36 @@ public sealed class RestorationMapComponent : MapComponent
         base.MapRemoved();
     }
 
+    private void RecordSnapshot()
+    {
+        if (!map.IsPlayerHome)
+            return;
+
+        try
+        {
+            Find.World?.GetComponent<PlanetRestoration>()
+                ?.RecordSnapshot(CaptureStats());
+        }
+        catch (Exception ex)
+        {
+            // A terrain rebuild must never break ticking for the map.
+            Log.Warning("PoluxKeeper could not snapshot map " + map.uniqueID + ": " + ex);
+        }
+    }
+
     private void RecordAbandonedMap()
     {
         if (!map.IsPlayerHome)
             return;
 
+        Find.World?.GetComponent<PlanetRestoration>()
+            ?.RecordAbandonedMap(CaptureStats());
+    }
+
+    private AbandonedMapStats CaptureStats()
+    {
         float atGen = atGenCells >= 0 ? atGenCells : ReadPollutionAtGen(map);
-        AbandonedMapStats stats = AbandonedMapStats.Capture(map, atGen);
-        Find.World?.GetComponent<PlanetRestoration>()?.RecordAbandonedMap(stats);
+        return AbandonedMapStats.Capture(map, atGen);
     }
 
     // PollutionInfo keeps this private, and only an old colony needs the

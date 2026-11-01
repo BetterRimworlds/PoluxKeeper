@@ -1019,51 +1019,88 @@ fn read_restoration(root: Node) -> (i32, i32, f64) {
 // Abandoned colonies live in the same world component as the cleaned-tile
 // ledger. Each entry is one map that was removed while the mod could still read
 // its terrain and pollution grids.
+//
+// The mod also keeps a rolling `mapSnapshots` list for colonies that still
+// exist, so a map removed without the removal callback still has numbers. A
+// snapshot is only reported as abandoned when no live map carries its uniqueId.
 fn read_abandoned_maps(root: Node) -> Vec<AbandonedMap> {
     let component = descendants(root, "li")
         .find(|li| attr(*li, "Class").is_some_and(|class| class.ends_with("PlanetRestoration")));
     let Some(component) = component else {
         return Vec::new();
     };
-    let Some(maps) = child(component, "abandonedMaps") else {
-        return Vec::new();
+
+    let live = live_map_ids(root);
+    let mut result = Vec::new();
+    let mut seen = HashSet::new();
+
+    if let Some(maps) = child(component, "abandonedMaps") {
+        for entry in maps.children().filter(|node| node.has_tag_name("li")) {
+            let map = read_abandoned_entry(entry);
+            if seen.insert(map.unique_id) {
+                result.push(map);
+            }
+        }
+    }
+
+    if let Some(snapshots) = child(component, "mapSnapshots") {
+        for entry in snapshots.children().filter(|node| node.has_tag_name("li")) {
+            let map = read_abandoned_entry(entry);
+            if !live.contains(&map.unique_id) && seen.insert(map.unique_id) {
+                result.push(map);
+            }
+        }
+    }
+
+    result
+}
+
+fn live_map_ids(root: Node) -> HashSet<i32> {
+    let mut ids = HashSet::new();
+    let Some(maps) = descendants(root, "maps").next() else {
+        return ids;
+    };
+    for map in maps.children().filter(|node| node.has_tag_name("li")) {
+        let id = read_i32(map, "uniqueID");
+        if id != 0 {
+            ids.insert(id);
+        }
+    }
+    ids
+}
+
+fn read_abandoned_entry(entry: Node) -> AbandonedMap {
+    let terrain_known = child_value(entry, "terrainKnown").eq_ignore_ascii_case("true");
+    let greening = if terrain_known {
+        match (child(entry, "terrainAtGen"), child(entry, "terrainNow")) {
+            (Some(at_gen), Some(now)) => Some(AbandonedGreening {
+                at_gen: read_terrain_mix(at_gen),
+                now: read_terrain_mix(now),
+                growable_gained: read_i32(entry, "growableGained"),
+                rich_gained: read_i32(entry, "richGained"),
+                soil_gained: read_i32(entry, "soilGained"),
+                natural_cells: read_i32(entry, "naturalCells"),
+                natural_matched: read_i32(entry, "naturalMatched"),
+            }),
+            _ => None,
+        }
+    } else {
+        None
     };
 
-    let mut result = Vec::new();
-    for entry in maps.children().filter(|node| node.has_tag_name("li")) {
-        let terrain_known = child_value(entry, "terrainKnown").eq_ignore_ascii_case("true");
-        let greening = if terrain_known {
-            match (child(entry, "terrainAtGen"), child(entry, "terrainNow")) {
-                (Some(at_gen), Some(now)) => Some(AbandonedGreening {
-                    at_gen: read_terrain_mix(at_gen),
-                    now: read_terrain_mix(now),
-                    growable_gained: read_i32(entry, "growableGained"),
-                    rich_gained: read_i32(entry, "richGained"),
-                    soil_gained: read_i32(entry, "soilGained"),
-                    natural_cells: read_i32(entry, "naturalCells"),
-                    natural_matched: read_i32(entry, "naturalMatched"),
-                }),
-                _ => None,
-            }
-        } else {
-            None
-        };
-
-        result.push(AbandonedMap {
-            unique_id: read_i32(entry, "uniqueId"),
-            tile: read_i32(entry, "tileId"),
-            size_x: read_i32(entry, "sizeX"),
-            size_z: read_i32(entry, "sizeZ"),
-            biome: child_value(entry, "biome"),
-            hilliness: child_value(entry, "hilliness"),
-            pollution_at_gen: child(entry, "pollutionAtGen")
-                .map(|node| parse_double(&value(node)))
-                .unwrap_or(-1.0),
-            pollution_now: read_i32(entry, "pollutionNow"),
-            greening,
-        });
+    AbandonedMap {
+        unique_id: read_i32(entry, "uniqueId"),
+        tile: read_i32(entry, "tileId"),
+        size_x: read_i32(entry, "sizeX"),
+        size_z: read_i32(entry, "sizeZ"),
+        biome: child_value(entry, "biome"),
+        hilliness: child_value(entry, "hilliness"),
+        pollution_at_gen: child(entry, "pollutionAtGen")
+            .map(|node| parse_double(&value(node)))
+            .unwrap_or(-1.0),
+        pollution_now: read_i32(entry, "pollutionNow"),
+        greening,
     }
-    result
 }
 
 fn read_terrain_mix(node: Node) -> TerrainMix {
@@ -1271,5 +1308,61 @@ mod restoration_tests {
         assert_eq!(second.unique_id, 9);
         assert!(second.greening.is_none());
         assert_eq!(second.at_gen_percent(), -1.0);
+    }
+
+    #[test]
+    fn rolling_snapshots_are_only_reported_once_the_map_is_gone() {
+        let xml = r#"
+            <save>
+              <world>
+                <components>
+                  <li Class="BetterRimworlds.PoluxKeeper.PlanetRestoration">
+                    <abandonedMaps>
+                      <li>
+                        <uniqueId>7</uniqueId>
+                        <tileId>26607</tileId>
+                        <pollutionNow>224</pollutionNow>
+                      </li>
+                    </abandonedMaps>
+                    <mapSnapshots>
+                      <li>
+                        <uniqueId>7</uniqueId>
+                        <tileId>26607</tileId>
+                      </li>
+                      <li>
+                        <uniqueId>9</uniqueId>
+                        <tileId>70347</tileId>
+                        <pollutionNow>0</pollutionNow>
+                      </li>
+                      <li>
+                        <uniqueId>11</uniqueId>
+                        <tileId>12345</tileId>
+                        <pollutionNow>9</pollutionNow>
+                      </li>
+                    </mapSnapshots>
+                  </li>
+                </components>
+              </world>
+              <maps>
+                <li>
+                  <uniqueID>1</uniqueID>
+                  <mapInfo><parent>WorldObject_1</parent></mapInfo>
+                </li>
+                <li>
+                  <uniqueID>9</uniqueID>
+                  <mapInfo><parent>WorldObject_2</parent></mapInfo>
+                </li>
+              </maps>
+            </save>
+        "#;
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        let maps = read_abandoned_maps(doc.root_element());
+
+        // 7 was removed and is final; 9 is still live; 11 has a rolling
+        // snapshot but no live map, so it is the last known state.
+        let ids: Vec<i32> = maps.iter().map(|map| map.unique_id).collect();
+        assert_eq!(ids, vec![7, 11]);
+        assert_eq!(maps[0].pollution_now, 224);
+        assert_eq!(maps[1].pollution_now, 9);
     }
 }

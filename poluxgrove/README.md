@@ -68,8 +68,14 @@ is invisible to any single save — that is a data limitation, not a tool bug.
   `pollutionAtGen` and `terrainAtGen` come from the map generation (or, for a
   colony that predates this feature, from `PollutionInfo` when it can still be
   read), and `pollutionNow` / `terrainNow` are the last values before removal.
-  Terrain is recorded only for the desert biomes above. Saves made before the
-  snapshot existed simply have no abandoned-map entries.
+  Terrain is recorded only for the desert biomes above.
+- **Rolling snapshot** — while a colony still exists the mod also refreshes a
+  copy of those figures every five in-game days. If the map is removed without
+  the removal callback running (a force-quit during abandonment, or another mod
+  removing it), the tool falls back to that copy. Snapshot entries are only
+  listed once no live map carries the same `uniqueId`, so a colony that is
+  still on the map is not mistaken for an abandoned one.
+  Saves made before the snapshot existed simply have no abandoned-map entries.
 - **Ground pollution** — polluted cells / all cells, from `Map.pollutionGrid`.
 - **At generation** — `PollutionInfo.pollutionAtGen`, the cell count recorded when
   the map was generated. `net removed` is the difference.
