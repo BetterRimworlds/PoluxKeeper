@@ -92,16 +92,12 @@ public sealed class CompPoluxTree : ThingComp
 #if RIMWORLD14 || RIMWORLD15 || RIMWORLD16 || RIMWORLD17
         if (Plant.Spawned && Plant.Map != null)
         {
-            int pollutedCells = 0;
-            foreach (IntVec3 cell in GenRadial.RadialCellsAround(Plant.Position, 7.9f, true))
-                if (cell.InBounds(Plant.Map) && Plant.Map.pollutionGrid.IsPolluted(cell))
-                    pollutedCells++;
-
-            // A wastepack pollutes roughly five cells; this is deliberately an estimate.
-            int wastepacks = Mathf.CeilToInt(pollutedCells / 5f);
-            float cleanDays = pollutedCells * 25000f / GenDate.TicksPerDay;
-            result += "\n" + "PoluxKeeper_LocalPollution".Translate(wastepacks);
-            result += "\n" + "PoluxKeeper_TimeToClean".Translate(cleanDays.ToString("0.0"));
+            PoluxTreeMapComponent component = Plant.Map.GetComponent<PoluxTreeMapComponent>();
+            if (component != null && component.TryGetCleanEstimate(Plant, out int wastepacks, out string cleanDays))
+            {
+                result += "\n" + "PoluxKeeper_LocalPollution".Translate(wastepacks);
+                result += "\n" + "PoluxKeeper_TimeToClean".Translate(cleanDays);
+            }
         }
 #endif
         if (Plant.LifeStage == PlantLifeStage.Mature)
@@ -160,17 +156,184 @@ public sealed class CompPoluxTree : ThingComp
 
 public sealed class PoluxTreeMapComponent : MapComponent
 {
+    private struct CleanEstimate
+    {
+        public int wastepacks;
+        public string cleanDays;
+    }
+
     private readonly List<Plant> trees = new List<Plant>();
+    private readonly Dictionary<int, CleanEstimate> cleanEstimates = new Dictionary<int, CleanEstimate>();
+    private int cleanEstimateTick = -999999;
+    private int cleanEstimatePollution = int.MinValue;
 
     public PoluxTreeMapComponent(Map map) : base(map) { }
 
     public void Register(Plant plant)
     {
         if (plant != null && !trees.Contains(plant))
+        {
             trees.Add(plant);
+            cleanEstimateTick = -999999;
+        }
     }
 
-    public void Deregister(Plant plant) => trees.Remove(plant);
+    public void Deregister(Plant plant)
+    {
+        if (trees.Remove(plant))
+            cleanEstimateTick = -999999;
+    }
+
+    // Area pollution counts each polluted cell in this tree's radius once.
+    // Clean time follows the vanilla pump: every tree that buildings are not
+    // blocking clears the nearest polluted cell in its radius once per
+    // intervalTicks. When several trees cover one cell, the first to reach
+    // it clears it.
+    public bool TryGetCleanEstimate(Plant plant, out int wastepacks, out string cleanDays)
+    {
+        wastepacks = 0;
+        cleanDays = "0.0";
+        if (!IsLive(plant) || map.pollutionGrid == null)
+            return false;
+
+        EnsureCleanEstimates();
+        if (!cleanEstimates.TryGetValue(plant.thingIDNumber, out CleanEstimate estimate))
+            return false;
+
+        wastepacks = estimate.wastepacks;
+        cleanDays = estimate.cleanDays;
+        return true;
+    }
+
+    private void EnsureCleanEstimates()
+    {
+        int pollution = map.pollutionGrid.TotalPollution;
+        int tick = Find.TickManager.TicksGame;
+        if (tick - cleanEstimateTick < 60 && pollution == cleanEstimatePollution)
+            return;
+
+        cleanEstimateTick = tick;
+        cleanEstimatePollution = pollution;
+        RebuildCleanEstimates();
+    }
+
+    private void RebuildCleanEstimates()
+    {
+        cleanEstimates.Clear();
+
+        ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail("Plant_TreePolux");
+        CompProperties_PollutionPump props = def?.GetCompProperties<CompProperties_PollutionPump>();
+        if (props == null || props.radius <= 0f)
+            return;
+
+        float radius = props.radius;
+        int intervalTicks = props.intervalTicks;
+        int cellsInRadius = GenRadial.NumCellsInRadius(radius);
+
+        List<Plant> live = new List<Plant>();
+        for (int i = 0; i < trees.Count; i++)
+            if (IsLive(trees[i]))
+                live.Add(trees[i]);
+        if (live.Count == 0)
+            return;
+
+        int count = live.Count;
+        int[] remaining = new int[count];
+        List<int>[] orders = new List<int>[count];
+        Dictionary<int, List<int>> owners = new Dictionary<int, List<int>>();
+        List<int> pumping = new List<int>();
+
+        for (int i = 0; i < count; i++)
+        {
+            Plant plant = live[i];
+            bool pumps = !props.disabledByArtificialBuildings ||
+                map.listerArtificialBuildingsForMeditation.GetForCell(plant.Position, radius).Count == 0;
+            if (pumps)
+            {
+                pumping.Add(i);
+                orders[i] = new List<int>();
+            }
+
+            for (int n = 0; n < cellsInRadius; n++)
+            {
+                IntVec3 cell = plant.Position + GenRadial.RadialPattern[n];
+                if (!cell.InBounds(map) || !map.pollutionGrid.IsPolluted(cell))
+                    continue;
+
+                remaining[i]++;
+                int index = map.cellIndices.CellToIndex(cell);
+                if (!owners.TryGetValue(index, out List<int> coveredBy))
+                {
+                    coveredBy = new List<int>(2);
+                    owners.Add(index, coveredBy);
+                }
+                coveredBy.Add(i);
+                orders[i]?.Add(index);
+            }
+        }
+
+        // Same-tick pumps run one tree after another. Lower thing ids stand in
+        // for that order so the estimate does not flicker.
+        pumping.Sort((a, b) => live[a].thingIDNumber.CompareTo(live[b].thingIDNumber));
+
+        int[] pollutedCounts = (int[])remaining.Clone();
+        HashSet<int> dirty = new HashSet<int>(owners.Keys);
+        int[] intervals = new int[count];
+        for (int i = 0; i < count; i++)
+            intervals[i] = remaining[i] == 0 ? 0 : -1;
+
+        int[] cursor = new int[pumping.Count];
+        int interval = 0;
+        while (interval < cellsInRadius)
+        {
+            bool removed = false;
+            for (int p = 0; p < pumping.Count; p++)
+            {
+                int tree = pumping[p];
+                List<int> order = orders[tree];
+                int n = cursor[p];
+                while (n < order.Count && !dirty.Contains(order[n]))
+                    n++;
+                if (n < order.Count)
+                {
+                    int cell = order[n];
+                    dirty.Remove(cell);
+                    n++;
+                    removed = true;
+                    List<int> coveredBy = owners[cell];
+                    for (int c = 0; c < coveredBy.Count; c++)
+                    {
+                        int owner = coveredBy[c];
+                        if (remaining[owner] <= 0)
+                            continue;
+                        remaining[owner]--;
+                        if (remaining[owner] == 0)
+                            intervals[owner] = interval + 1;
+                    }
+                }
+                cursor[p] = n;
+            }
+
+            if (!removed)
+                break;
+            interval++;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            // A wastepack pollutes roughly five cells; this is deliberately an estimate.
+            int wastepacks = Mathf.CeilToInt(pollutedCounts[i] / 5f);
+            bool finishes = intervals[i] >= 0;
+            string days = finishes
+                ? (intervals[i] * (float)intervalTicks / GenDate.TicksPerDay).ToString("0.0")
+                : "—";
+            cleanEstimates[live[i].thingIDNumber] = new CleanEstimate
+            {
+                wastepacks = wastepacks,
+                cleanDays = days
+            };
+        }
+    }
 
     public Plant NextAfter(Plant current)
     {
