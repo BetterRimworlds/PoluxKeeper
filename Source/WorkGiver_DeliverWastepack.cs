@@ -109,6 +109,12 @@ public class WorkGiver_DeliverWastepack : WorkGiver_Scanner
             return false;
         if (!PoluxWasteUtility.IsCellClearForDrop(pawn.Map, cell))
             return false;
+
+        CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
+        if (props == null ||
+            !PoluxWasteUtility.HasCleanDissolutionPocket(pawn.Map, tree, props, cell))
+            return false;
+
         if (!pawn.CanReserve(tree, 1, -1, null, false))
             return false;
         if (!pawn.CanReserve(pack, 1, -1, null, false))

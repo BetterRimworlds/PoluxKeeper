@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RimWorld;
 using Verse;
 
@@ -15,8 +16,7 @@ public enum PoluxWasteStatus
     WaitingForOverlap,
     WaitingForCell,
     WaitingForPack,
-    Ready,
-    CoolingDown
+    Ready
 }
 
 // Shared definitions and pure checks for the opt-in single-wastepack cycle.
@@ -31,6 +31,12 @@ public static class PoluxWasteUtility
     private static ThingDef treeDef;
     private static ThingDef wastepackDef;
     private static JobDef deliveryJobDef;
+    private static CompProperties_DissolutionEffectPollution wastepackPollutionProps;
+    private static bool wastepackPollutionPropsCached;
+    private static bool featureAvailableChecked;
+    private static bool featureAvailable;
+    private static readonly Dictionary<ThingDef, CompProperties_PollutionPump> pumpProps =
+        new Dictionary<ThingDef, CompProperties_PollutionPump>();
 
     public static ThingDef TreeDef =>
         treeDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(TreeDefName);
@@ -45,14 +51,33 @@ public static class PoluxWasteUtility
     {
         get
         {
-            ThingDef def = WastepackDef;
-            return def?.GetCompProperties<CompProperties_DissolutionEffectPollution>();
+            if (!wastepackPollutionPropsCached)
+            {
+                ThingDef def = WastepackDef;
+                if (def == null)
+                    return null;
+                wastepackPollutionProps =
+                    def.GetCompProperties<CompProperties_DissolutionEffectPollution>();
+                wastepackPollutionPropsCached = true;
+            }
+            return wastepackPollutionProps;
         }
     }
 
+    public static int CellsPerDissolution =>
+        WastepackPollutionProps?.cellsToPollutePerDissolution ?? 0;
+
     public static CompProperties_PollutionPump PumpProps(Plant tree)
     {
-        return tree?.def?.GetCompProperties<CompProperties_PollutionPump>();
+        ThingDef def = tree?.def;
+        if (def == null)
+            return null;
+        if (!pumpProps.TryGetValue(def, out CompProperties_PollutionPump props))
+        {
+            props = def.GetCompProperties<CompProperties_PollutionPump>();
+            pumpProps[def] = props;
+        }
+        return props;
     }
 
     public static PoluxWasteCoordinator CoordinatorFor(Map map)
@@ -70,13 +95,17 @@ public static class PoluxWasteUtility
             return false;
 
         ThingDef pack = WastepackDef;
-        if (pack == null)
+        if (pack == null || DeliveryJobDef == null)
             return false;
-        if (pack.GetCompProperties<CompProperties_Dissolution>() == null)
-            return false;
-        if (pack.GetCompProperties<CompProperties_DissolutionEffectPollution>() == null)
-            return false;
-        return DeliveryJobDef != null;
+
+        if (!featureAvailableChecked)
+        {
+            featureAvailable =
+                pack.GetCompProperties<CompProperties_Dissolution>() != null &&
+                pack.GetCompProperties<CompProperties_DissolutionEffectPollution>() != null;
+            featureAvailableChecked = true;
+        }
+        return featureAvailable;
     }
 
     // This mirrors CompPollutionPump.GetCellToUnpollute: it walks the pump's
@@ -88,15 +117,36 @@ public static class PoluxWasteUtility
             map.pollutionGrid == null)
             return false;
 
+        return PollutedCellsInRadius(map, tree, props) == 0;
+    }
+
+    public static int PollutedCellsInRadius(
+        Map map, Plant tree, CompProperties_PollutionPump props)
+    {
+        if (map?.pollutionGrid == null || tree == null || props == null || props.radius <= 0f)
+            return 0;
+
         int count = GenRadial.NumCellsInRadius(props.radius);
         IntVec3 origin = tree.Position;
+        int polluted = 0;
         for (int i = 0; i < count; i++)
         {
             IntVec3 cell = origin + GenRadial.RadialPattern[i];
             if (cell.InBounds(map) && map.pollutionGrid.IsPolluted(cell))
-                return false;
+                polluted++;
         }
-        return true;
+        return polluted;
+    }
+
+    // The farthest cell from the tree that may hold the dissolution root while
+    // keeping the pack's growth inside the pump radius. Vanilla Polux trees
+    // allow 2.9 tiles, but only the eight adjacent cells were used before.
+    public static float MaxDropDistance(CompProperties_PollutionPump pumpProps)
+    {
+        int cells = CellsPerDissolution;
+        if (pumpProps == null || cells <= 0)
+            return 0f;
+        return pumpProps.radius - (cells - 1);
     }
 
     // CompPollutionPump.Active is false while the footprint is clean, so it
@@ -147,6 +197,27 @@ public static class PoluxWasteUtility
         return maxDistance <= pumpProps.radius;
     }
 
+    // GrowPollutionAt first floods the polluted region connected to the root
+    // before it adds new cells. With an unpolluted root and unpolluted cardinal
+    // neighbours, that flood cannot reach older pollution, so the per-pack
+    // distance bound above still contains the release even when the rest of the
+    // footprint is dirty. This is what lets a tree be topped up without waiting
+    // for a completely clean footprint.
+    public static bool HasCleanDissolutionPocket(
+        Map map, Plant tree, CompProperties_PollutionPump pumpProps, IntVec3 root)
+    {
+        if (!PollutionWillStayInFootprint(map, tree, pumpProps, root))
+            return false;
+
+        for (int i = 0; i < GenAdj.CardinalDirections.Length; i++)
+        {
+            IntVec3 neighbour = root + GenAdj.CardinalDirections[i];
+            if (neighbour.InBounds(map) && neighbour.IsPolluted(map))
+                return false;
+        }
+        return true;
+    }
+
     public static bool IsCellClearForDrop(Map map, IntVec3 cell)
     {
         if (map == null || !cell.InBounds(map) || cell.Fogged(map))
@@ -184,7 +255,6 @@ public static class PoluxWasteUtility
             case PoluxWasteStatus.WaitingForOverlap: return "PoluxKeeper_WasteStatus_WaitingForOverlap";
             case PoluxWasteStatus.WaitingForCell: return "PoluxKeeper_WasteStatus_WaitingForCell";
             case PoluxWasteStatus.WaitingForPack: return "PoluxKeeper_WasteStatus_WaitingForPack";
-            case PoluxWasteStatus.CoolingDown: return "PoluxKeeper_WasteStatus_CoolingDown";
             default: return "PoluxKeeper_WasteStatus_Ready";
         }
     }

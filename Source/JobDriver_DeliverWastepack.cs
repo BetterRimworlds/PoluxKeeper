@@ -91,9 +91,7 @@ public class JobDriver_DeliverWastepack : JobDriver
 
         yield return VerifySinglePackToil();
         yield return Toils_Goto.GotoCell(CellInd, PathEndMode.OnCell);
-        yield return Toils_General.Wait(30);
         yield return DropPackToil();
-        yield return Toils_General.Wait(30);
         yield return RuptureToil();
     }
 
@@ -145,7 +143,7 @@ public class JobDriver_DeliverWastepack : JobDriver
             // between, and Direct placement refuses a blocked cell instead of
             // silently falling back to a nearby one.
             if (!PoluxWasteUtility.IsCellClearForDrop(pawn.Map, Cell) ||
-                !PoluxWasteUtility.PollutionWillStayInFootprint(
+                !PoluxWasteUtility.HasCleanDissolutionPocket(
                     pawn.Map, Tree, PoluxWasteUtility.PumpProps(Tree), Cell))
             {
                 EndJobWith(JobCondition.Incompletable);
@@ -286,7 +284,7 @@ public class JobDriver_DeliverWastepack : JobDriver
             !coordinator.IsClaimActive(claim, pawn, job))
             return JobCondition.Incompletable;
 
-        if (CurToilIndex > 0 && !coordinator.IsTreeCleanAndOperational(tree, false))
+        if (CurToilIndex > 0 && !coordinator.IsTreeOperational(tree, false))
             return JobCondition.Incompletable;
 
         if (claim.Delivered)
@@ -317,12 +315,12 @@ public class JobDriver_DeliverWastepack : JobDriver
         if (coordinator == null || claim == null ||
             !coordinator.IsClaimActive(claim, pawn, job))
             return false;
-        if (!coordinator.IsTreeCleanAndOperational(tree, true))
+        if (!coordinator.IsTreeOperational(tree, true))
             return false;
 
         CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
         return props != null &&
-            PoluxWasteUtility.PollutionWillStayInFootprint(
+            PoluxWasteUtility.HasCleanDissolutionPocket(
                 pawn.Map, tree, props, cell);
     }
 }

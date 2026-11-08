@@ -24,11 +24,10 @@ public sealed class CompPoluxTree : ThingComp
     private bool harvestUnlocked;
 
     // Per tree, on by default for both existing and new saves. A player can
-    // switch individual trees off; that choice is persisted. The remaining two
-    // fields are durable safety state for the automated wastepack cycle.
+    // switch individual trees off; that choice is persisted. The failure flag
+    // is durable safety state for the automated wastepack cycle.
     private bool wasteAutomationEnabled = true;
     private bool wasteRuptureFailed;
-    private int wasteNextDeliveryTick;
 
     public override void PostSpawnSetup(bool respawningAfterLoad)
     {
@@ -43,14 +42,11 @@ public sealed class CompPoluxTree : ThingComp
         Scribe_Values.Look(ref harvestUnlocked, "poluxHarvestUnlocked", false);
         Scribe_Values.Look(ref wasteAutomationEnabled, "poluxWasteAutomation", true);
         Scribe_Values.Look(ref wasteRuptureFailed, "poluxWasteRuptureFailed", false);
-        Scribe_Values.Look(ref wasteNextDeliveryTick, "poluxWasteNextDeliveryTick", 0);
     }
 
     public bool WasteAutomationEnabled => wasteAutomationEnabled;
 
     public bool WasteRuptureFailed => wasteRuptureFailed;
-
-    public int WasteNextDeliveryTick => wasteNextDeliveryTick;
 
     public void SetWasteAutomationEnabled(bool enabled)
     {
@@ -59,7 +55,6 @@ public sealed class CompPoluxTree : ThingComp
 
         wasteAutomationEnabled = enabled;
         wasteRuptureFailed = false;
-        wasteNextDeliveryTick = 0;
 
         if (parent.Spawned && parent.Map != null)
             parent.Map.GetComponent<PoluxTreeMapComponent>()?.Waste
@@ -68,7 +63,6 @@ public sealed class CompPoluxTree : ThingComp
 
     internal void NotifyRupture(bool pollutionIncreased)
     {
-        wasteNextDeliveryTick = Find.TickManager.TicksGame + 60;
         wasteRuptureFailed = !pollutionIncreased;
     }
 

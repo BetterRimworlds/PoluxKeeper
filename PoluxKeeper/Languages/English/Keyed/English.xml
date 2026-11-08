@@ -33,17 +33,16 @@
   <PoluxKeeper_LeftAtGen>At generation: {0}% ({1} cells). Net removed: {2} cells</PoluxKeeper_LeftAtGen>
   <PoluxKeeper_LeftAtGenUnknown>At generation: unknown</PoluxKeeper_LeftAtGenUnknown>
   <PoluxKeeper_WasteAutomation>Automate wastepack delivery</PoluxKeeper_WasteAutomation>
-  <PoluxKeeper_WasteAutomationDesc>When enabled, a colonist hauls one toxic wastepack to a clear cell next to this tree and ruptures it as soon as the tree's entire cleaning area is clean. This deliberately releases pollution instead of waiting for the pack to deteriorate. The pollution can spread through the tree's roots, anger nearby factions, and trigger wastepack incidents. The tree must clean the area before another pack is delivered. Requires Biotech.</PoluxKeeper_WasteAutomationDesc>
+  <PoluxKeeper_WasteAutomationDesc>When enabled, a colonist hauls one toxic wastepack to a clear cell next to this tree and ruptures it, keeping up to two packs of pollution queued so the tree never waits for a hauler. This deliberately releases pollution instead of waiting for the pack to deteriorate. The pollution can spread through the tree's roots, anger nearby factions, and trigger wastepack incidents. Requires Biotech.</PoluxKeeper_WasteAutomationDesc>
   <PoluxKeeper_WasteStatus_Off>Wastepack automation: off</PoluxKeeper_WasteStatus_Off>
   <PoluxKeeper_WasteStatus_Unavailable>Wastepack automation: unavailable (Biotech pollution is not active)</PoluxKeeper_WasteStatus_Unavailable>
   <PoluxKeeper_WasteStatus_NoPump>Wastepack automation: this tree has no pollution pump</PoluxKeeper_WasteStatus_NoPump>
   <PoluxKeeper_WasteStatus_Failed>Wastepack automation: paused because the last rupture released no pollution; toggle off and on to retry</PoluxKeeper_WasteStatus_Failed>
   <PoluxKeeper_WasteStatus_Delivering>Wastepack automation: delivering one wastepack</PoluxKeeper_WasteStatus_Delivering>
   <PoluxKeeper_WasteStatus_Blocked>Wastepack automation: blocked (buildings, fire, or the tree cannot clean right now)</PoluxKeeper_WasteStatus_Blocked>
-  <PoluxKeeper_WasteStatus_WaitingForCleanup>Wastepack automation: waiting for the tree's cleaning area to be clean</PoluxKeeper_WasteStatus_WaitingForCleanup>
+  <PoluxKeeper_WasteStatus_WaitingForCleanup>Wastepack automation: waiting for the tree to clear its queued pollution</PoluxKeeper_WasteStatus_WaitingForCleanup>
   <PoluxKeeper_WasteStatus_WaitingForOverlap>Wastepack automation: waiting for an overlapping tree's cycle</PoluxKeeper_WasteStatus_WaitingForOverlap>
-  <PoluxKeeper_WasteStatus_WaitingForCell>Wastepack automation: no clear adjacent cell</PoluxKeeper_WasteStatus_WaitingForCell>
+  <PoluxKeeper_WasteStatus_WaitingForCell>Wastepack automation: no clear, unpolluted cell within the roots</PoluxKeeper_WasteStatus_WaitingForCell>
   <PoluxKeeper_WasteStatus_WaitingForPack>Wastepack automation: waiting for a reachable toxic wastepack</PoluxKeeper_WasteStatus_WaitingForPack>
   <PoluxKeeper_WasteStatus_Ready>Wastepack automation: ready for a hauler</PoluxKeeper_WasteStatus_Ready>
-  <PoluxKeeper_WasteStatus_CoolingDown>Wastepack automation: waiting for the released pollution to register</PoluxKeeper_WasteStatus_CoolingDown>
 </LanguageData>

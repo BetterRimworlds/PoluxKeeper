@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using RimWorld;
 using Verse;
@@ -21,12 +22,16 @@ public sealed class PoluxWasteClaim
 // readiness cache. Claims are rebuilt from live jobs after a load.
 public sealed class PoluxWasteCoordinator
 {
+    // Keep at most two packs of pollution queued. The tree is never idle
+    // waiting for a hauler, but its footprint does not become a dumping ground.
+    private const int DeliveryBufferPacks = 2;
+
     private struct Readiness
     {
         public int tick;
         public int pollution;
         public float radius;
-        public bool clean;
+        public int pollutedInRadius;
         public bool operational;
     }
 
@@ -36,9 +41,18 @@ public sealed class PoluxWasteCoordinator
         new Dictionary<int, PoluxWasteClaim>();
     private readonly Dictionary<int, Readiness> readiness =
         new Dictionary<int, Readiness>();
+    private readonly HashSet<int> overlapBlocked = new HashSet<int>();
+    private readonly List<IntVec3> dropCells = new List<IntVec3>();
+    private readonly List<Plant> liveTrees = new List<Plant>();
+    private readonly List<Thing> sourceCandidates = new List<Thing>();
     private bool claimsRebuilt;
     private int anyWastepackTick = -1;
     private bool anyWastepack;
+    private bool? hasEnabledTreeCache;
+    private int revision;
+    private int overlapTick = -1;
+    private int overlapPollution = int.MinValue;
+    private int overlapRevision = -1;
     private Pawn sourceCachePawn;
     private int sourceCacheTick = -1;
     private Thing sourceCacheThing;
@@ -61,14 +75,22 @@ public sealed class PoluxWasteCoordinator
         claimsRebuilt = false;
         anyWastepackTick = -1;
         anyWastepack = false;
+        hasEnabledTreeCache = null;
         sourceCachePawn = null;
         sourceCacheTick = -1;
         sourceCacheThing = null;
         sourceCacheFound = false;
+        overlapBlocked.Clear();
+        overlapTick = -1;
+        overlapPollution = int.MinValue;
+        overlapRevision = -1;
+        revision++;
     }
 
     public void NotifyTreeAdded(Plant tree)
     {
+        hasEnabledTreeCache = null;
+        revision++;
         if (tree != null)
             readiness.Remove(tree.thingIDNumber);
     }
@@ -77,6 +99,8 @@ public sealed class PoluxWasteCoordinator
     {
         if (tree == null)
             return;
+        hasEnabledTreeCache = null;
+        revision++;
         readiness.Remove(tree.thingIDNumber);
         if (claims.TryGetValue(tree.thingIDNumber, out PoluxWasteClaim claim))
             RemoveClaim(claim);
@@ -86,6 +110,8 @@ public sealed class PoluxWasteCoordinator
     {
         if (tree == null)
             return;
+        hasEnabledTreeCache = null;
+        revision++;
         readiness.Remove(tree.thingIDNumber);
         if (!claims.TryGetValue(tree.thingIDNumber, out PoluxWasteClaim claim))
             return;
@@ -103,12 +129,19 @@ public sealed class PoluxWasteCoordinator
 
     public bool HasEnabledTree()
     {
+        if (hasEnabledTreeCache.HasValue)
+            return hasEnabledTreeCache.Value;
+
         foreach (Plant tree in owner.LiveTrees())
         {
             CompPoluxTree comp = tree.GetComp<CompPoluxTree>();
             if (comp != null && comp.WasteAutomationEnabled)
+            {
+                hasEnabledTreeCache = true;
                 return true;
+            }
         }
+        hasEnabledTreeCache = false;
         return false;
     }
 
@@ -132,31 +165,29 @@ public sealed class PoluxWasteCoordinator
         CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
         if (props == null)
             return PoluxWasteStatus.NoPump;
-        if (!TryGetReadiness(tree, props, false, out bool clean, out bool operational) ||
+        if (!TryGetReadiness(tree, props, false, out int polluted, out bool operational) ||
             !operational)
             return PoluxWasteStatus.Blocked;
-        if (!clean)
+        if (!HasDeliveryCapacity(props, polluted))
             return PoluxWasteStatus.WaitingForCleanup;
-        if (Now < comp.WasteNextDeliveryTick)
-            return PoluxWasteStatus.CoolingDown;
         if (HasOverlappingActiveCycle(tree))
             return PoluxWasteStatus.WaitingForOverlap;
-        if (!HasClearAdjacentCell(tree, props))
+        if (!HasClearDropCell(tree, props))
             return PoluxWasteStatus.WaitingForCell;
         if (!HasAnyWastepack())
             return PoluxWasteStatus.WaitingForPack;
         return PoluxWasteStatus.Ready;
     }
 
-    public bool IsTreeCleanAndOperational(Plant tree, bool refresh)
+    public bool IsTreeOperational(Plant tree, bool refresh)
     {
         if (tree == null || tree.Destroyed || !tree.Spawned || tree.Map != map)
             return false;
         CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
         if (props == null)
             return false;
-        return TryGetReadiness(tree, props, refresh, out bool clean, out bool operational) &&
-            clean && operational;
+        return TryGetReadiness(tree, props, refresh, out _, out bool operational) &&
+            operational;
     }
 
     public bool IsTreeReady(Plant tree, bool refresh)
@@ -169,10 +200,14 @@ public sealed class PoluxWasteCoordinator
         CompPoluxTree comp = tree.GetComp<CompPoluxTree>();
         if (comp == null || !comp.WasteAutomationEnabled || comp.WasteRuptureFailed)
             return false;
-        if (Now < comp.WasteNextDeliveryTick)
-            return false;
 
-        return IsTreeCleanAndOperational(tree, refresh);
+        CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
+        if (props == null)
+            return false;
+        if (!TryGetReadiness(tree, props, refresh, out int polluted, out bool operational) ||
+            !operational)
+            return false;
+        return HasDeliveryCapacity(props, polluted);
     }
 
     // A tree that is dirty or delivering is inside a cycle. Overlapping trees
@@ -181,33 +216,10 @@ public sealed class PoluxWasteCoordinator
     public bool HasOverlappingActiveCycle(Plant tree)
     {
         EnsureRebuilt();
-
-        CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
-        if (props == null)
+        if (tree == null)
             return false;
-
-        foreach (Plant other in owner.LiveTrees())
-        {
-            if (other == tree)
-                continue;
-            CompProperties_PollutionPump otherProps = PoluxWasteUtility.PumpProps(other);
-            if (otherProps == null)
-                continue;
-            if (tree.Position.DistanceTo(other.Position) > props.radius + otherProps.radius)
-                continue;
-
-            CompPoluxTree comp = other.GetComp<CompPoluxTree>();
-            if (comp == null || !comp.WasteAutomationEnabled)
-                continue;
-
-            if (!TryGetReadiness(other, otherProps, false, out bool clean, out bool operational) ||
-                !operational)
-                continue;
-
-            if (claims.ContainsKey(other.thingIDNumber) || !clean)
-                return true;
-        }
-        return false;
+        EnsureOverlapCache();
+        return overlapBlocked.Contains(tree.thingIDNumber);
     }
 
     public bool TryFindDelivery(Pawn pawn, Plant tree, out Thing pack, out IntVec3 cell)
@@ -228,16 +240,23 @@ public sealed class PoluxWasteCoordinator
         if (props == null)
             return false;
 
-        // Cheap short-circuit for the common "no wastepacks on the map" state.
-        if (!HasAnyWastepack())
-            return false;
-
         if (HasOverlappingActiveCycle(tree))
             return false;
 
-        if (!TryFindDropCell(pawn, tree, props, out cell))
+        // Cheap short-circuit for the common "no usable wastepacks" state.
+        if (!HasAnyWastepack())
             return false;
+
+        // Find the pack first so the drop cell can be chosen on the side the
+        // hauler approaches from. It also avoids up to 25 reachability checks
+        // when the map has no usable wastepack.
         if (!TryFindSource(pawn, out pack))
+            return false;
+
+        IntVec3 approach = pack.PositionHeld;
+        if (!approach.IsValid)
+            approach = pawn.Position;
+        if (!TryFindDropCell(pawn, tree, props, approach, out cell))
             return false;
 
         if (!pawn.CanReserve(tree, 1, -1, null, false))
@@ -272,7 +291,7 @@ public sealed class PoluxWasteCoordinator
             return null;
         if (!PoluxWasteUtility.IsCellClearForDrop(map, cell))
             return null;
-        if (!PoluxWasteUtility.PollutionWillStayInFootprint(map, tree, props, cell))
+        if (!PoluxWasteUtility.HasCleanDissolutionPocket(map, tree, props, cell))
             return null;
         if (pack == null || pack.Destroyed || !pack.SpawnedOrAnyParentSpawned ||
             pack.stackCount <= 0)
@@ -298,6 +317,7 @@ public sealed class PoluxWasteCoordinator
             Delivered = false
         };
         claims[id] = claim;
+        revision++;
         sourceCacheTick = -1;
         return claim;
     }
@@ -342,6 +362,7 @@ public sealed class PoluxWasteCoordinator
                 pawn.carryTracker.CarriedThing != pack
         };
         claims[id] = claim;
+        revision++;
         sourceCacheTick = -1;
         return claim;
     }
@@ -378,10 +399,10 @@ public sealed class PoluxWasteCoordinator
         Plant tree,
         CompProperties_PollutionPump props,
         bool refresh,
-        out bool clean,
+        out int pollutedInRadius,
         out bool operational)
     {
-        clean = false;
+        pollutedInRadius = 0;
         operational = false;
         if (map.pollutionGrid == null)
             return false;
@@ -396,59 +417,153 @@ public sealed class PoluxWasteCoordinator
             cached.radius == props.radius &&
             now - cached.tick < 60)
         {
-            clean = cached.clean;
+            pollutedInRadius = cached.pollutedInRadius;
             operational = cached.operational;
             return true;
         }
 
-        clean = PoluxWasteUtility.IsFootprintClean(map, tree, props);
+        pollutedInRadius = PoluxWasteUtility.PollutedCellsInRadius(map, tree, props);
         operational = PoluxWasteUtility.IsOperational(map, tree, props);
         readiness[id] = new Readiness
         {
             tick = now,
             pollution = pollution,
             radius = props.radius,
-            clean = clean,
+            pollutedInRadius = pollutedInRadius,
             operational = operational
         };
         return true;
     }
 
+    private static bool HasDeliveryCapacity(
+        CompProperties_PollutionPump props, int pollutedCells)
+    {
+        int cells = PoluxWasteUtility.CellsPerDissolution;
+        if (props == null || cells <= 0 || props.radius <= 0f)
+            return false;
+
+        int footprint = GenRadial.NumCellsInRadius(props.radius);
+        int buffer = Math.Min(cells * DeliveryBufferPacks, footprint);
+        return pollutedCells + cells <= buffer;
+    }
+
+    private void EnsureOverlapCache()
+    {
+        int now = Now;
+        int pollution = map.pollutionGrid?.TotalPollution ?? -1;
+        if (overlapTick == now &&
+            overlapPollution == pollution &&
+            overlapRevision == revision)
+            return;
+
+        overlapTick = now;
+        overlapPollution = pollution;
+        overlapRevision = revision;
+        overlapBlocked.Clear();
+
+        liveTrees.Clear();
+        foreach (Plant tree in owner.LiveTrees())
+            liveTrees.Add(tree);
+
+        for (int i = 0; i < liveTrees.Count; i++)
+        {
+            Plant tree = liveTrees[i];
+            CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
+            if (props == null)
+                continue;
+
+            for (int j = 0; j < liveTrees.Count; j++)
+            {
+                if (i == j)
+                    continue;
+
+                Plant other = liveTrees[j];
+                CompProperties_PollutionPump otherProps =
+                    PoluxWasteUtility.PumpProps(other);
+                if (otherProps == null)
+                    continue;
+                if (tree.Position.DistanceTo(other.Position) >
+                    props.radius + otherProps.radius)
+                    continue;
+
+                CompPoluxTree comp = other.GetComp<CompPoluxTree>();
+                if (comp == null || !comp.WasteAutomationEnabled)
+                    continue;
+
+                if (!TryGetReadiness(
+                        other, otherProps, false, out int polluted, out bool operational) ||
+                    !operational)
+                    continue;
+
+                if (claims.ContainsKey(other.thingIDNumber) || polluted > 0)
+                {
+                    overlapBlocked.Add(tree.thingIDNumber);
+                    break;
+                }
+            }
+        }
+    }
+
     private bool TryFindDropCell(
-        Pawn pawn, Plant tree, CompProperties_PollutionPump props, out IntVec3 cell)
+        Pawn pawn,
+        Plant tree,
+        CompProperties_PollutionPump props,
+        IntVec3 approach,
+        out IntVec3 cell)
     {
         cell = IntVec3.Invalid;
+        float maxDistance = PoluxWasteUtility.MaxDropDistance(props);
+        if (maxDistance <= 0f)
+            return false;
+
         IntVec3 origin = tree.Position;
+        int count = GenRadial.NumCellsInRadius(maxDistance);
+        dropCells.Clear();
 
-        for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < count; i++)
         {
-            IntVec3[] directions = pass == 0
-                ? GenAdj.CardinalDirections
-                : GenAdj.DiagonalDirections;
+            IntVec3 candidate = origin + GenRadial.RadialPattern[i];
+            if (candidate == origin || !candidate.InBounds(map))
+                continue;
+            if (!PoluxWasteUtility.IsCellClearForDrop(map, candidate))
+                continue;
+            if (!candidate.InAllowedArea(pawn) || candidate.IsForbidden(pawn))
+                continue;
+            if (!PoluxWasteUtility.HasCleanDissolutionPocket(map, tree, props, candidate))
+                continue;
+            if (IsCellClaimed(candidate))
+                continue;
+            dropCells.Add(candidate);
+        }
 
-            for (int i = 0; i < directions.Length; i++)
-            {
-                IntVec3 candidate = origin + directions[i];
-                if (!candidate.InBounds(map) ||
-                    candidate.DistanceTo(origin) > props.radius)
-                    continue;
-                if (!PoluxWasteUtility.IsCellClearForDrop(map, candidate))
-                    continue;
-                if (!candidate.InAllowedArea(pawn) || candidate.IsForbidden(pawn))
-                    continue;
-                if (!pawn.CanReach(candidate, PathEndMode.OnCell, pawn.NormalMaxDanger()))
-                    continue;
-                if (!pawn.CanReserve(candidate, 1, -1, null, false))
-                    continue;
-                if (!PoluxWasteUtility.PollutionWillStayInFootprint(
-                        map, tree, props, candidate))
-                    continue;
-                if (IsCellClaimed(candidate))
-                    continue;
+        if (dropCells.Count == 0)
+            return false;
 
-                cell = candidate;
-                return true;
-            }
+        // Try the cells nearest the pack first so the hauler does not walk
+        // around the tree. Ties prefer adjacent cells and then a stable order.
+        dropCells.Sort((a, b) =>
+        {
+            int compare = a.DistanceToSquared(approach)
+                .CompareTo(b.DistanceToSquared(approach));
+            if (compare != 0)
+                return compare;
+            compare = a.DistanceToSquared(origin)
+                .CompareTo(b.DistanceToSquared(origin));
+            if (compare != 0)
+                return compare;
+            compare = a.z.CompareTo(b.z);
+            return compare != 0 ? compare : a.x.CompareTo(b.x);
+        });
+
+        for (int i = 0; i < dropCells.Count; i++)
+        {
+            IntVec3 candidate = dropCells[i];
+            if (!pawn.CanReach(candidate, PathEndMode.OnCell, pawn.NormalMaxDanger()))
+                continue;
+            if (!pawn.CanReserve(candidate, 1, -1, null, false))
+                continue;
+            cell = candidate;
+            return true;
         }
         return false;
     }
@@ -478,6 +593,22 @@ public sealed class PoluxWasteCoordinator
             return false;
         }
 
+        // GenClosest walks its custom set, so hand it only wastepacks that
+        // vanilla currently considers haulable instead of every haulable thing.
+        List<Thing> packs = map.listerThings.ThingsOfDef(def);
+        sourceCandidates.Clear();
+        for (int i = 0; i < packs.Count; i++)
+        {
+            Thing candidate = packs[i];
+            if (candidate.stackCount > 0 && haulables.Contains(candidate))
+                sourceCandidates.Add(candidate);
+        }
+        if (sourceCandidates.Count == 0)
+        {
+            StoreSourceCache(pawn, now, null);
+            return false;
+        }
+
         pack = GenClosest.ClosestThingReachable(
             pawn.Position,
             map,
@@ -486,7 +617,7 @@ public sealed class PoluxWasteCoordinator
             TraverseParms.For(pawn, pawn.NormalMaxDanger()),
             9999f,
             validator: t => IsValidSource(pawn, t),
-            customGlobalSearchSet: haulables,
+            customGlobalSearchSet: sourceCandidates,
             forceAllowGlobalSearch: true,
             lookInHaulSources: true);
         StoreSourceCache(pawn, now, pack);
@@ -566,24 +697,22 @@ public sealed class PoluxWasteCoordinator
         return false;
     }
 
-    private bool HasClearAdjacentCell(Plant tree, CompProperties_PollutionPump props)
+    private bool HasClearDropCell(Plant tree, CompProperties_PollutionPump props)
     {
+        float maxDistance = PoluxWasteUtility.MaxDropDistance(props);
+        if (maxDistance <= 0f)
+            return false;
+
         IntVec3 origin = tree.Position;
-        for (int pass = 0; pass < 2; pass++)
+        int count = GenRadial.NumCellsInRadius(maxDistance);
+        for (int i = 0; i < count; i++)
         {
-            IntVec3[] directions = pass == 0
-                ? GenAdj.CardinalDirections
-                : GenAdj.DiagonalDirections;
-            for (int i = 0; i < directions.Length; i++)
-            {
-                IntVec3 candidate = origin + directions[i];
-                if (candidate.InBounds(map) &&
-                    candidate.DistanceTo(origin) <= props.radius &&
-                    PoluxWasteUtility.IsCellClearForDrop(map, candidate) &&
-                    PoluxWasteUtility.PollutionWillStayInFootprint(
-                        map, tree, props, candidate))
-                    return true;
-            }
+            IntVec3 candidate = origin + GenRadial.RadialPattern[i];
+            if (candidate == origin || !candidate.InBounds(map))
+                continue;
+            if (PoluxWasteUtility.IsCellClearForDrop(map, candidate) &&
+                PoluxWasteUtility.HasCleanDissolutionPocket(map, tree, props, candidate))
+                return true;
         }
         return false;
     }
@@ -600,9 +729,13 @@ public sealed class PoluxWasteCoordinator
         if (def == null)
             return false;
 
-        foreach (Thing thing in map.listerHaulables.ThingsPotentiallyNeedingHauling())
+        ICollection<Thing> haulables =
+            map.listerHaulables.ThingsPotentiallyNeedingHauling();
+        List<Thing> packs = map.listerThings.ThingsOfDef(def);
+        for (int i = 0; i < packs.Count; i++)
         {
-            if (thing.def == def && thing.stackCount > 0)
+            Thing pack = packs[i];
+            if (pack.stackCount > 0 && haulables.Contains(pack))
             {
                 anyWastepack = true;
                 break;
@@ -627,7 +760,10 @@ public sealed class PoluxWasteCoordinator
             return;
         if (claims.TryGetValue(claim.Tree.thingIDNumber, out PoluxWasteClaim current) &&
             current == claim)
+        {
             claims.Remove(claim.Tree.thingIDNumber);
+            revision++;
+        }
     }
 
     private void ReconcileClaims()
@@ -687,6 +823,7 @@ public sealed class PoluxWasteCoordinator
                 Delivered = pack.Spawned && pack.Position == cell &&
                     pawn.carryTracker.CarriedThing != pack
             };
+            revision++;
         }
     }
 }
