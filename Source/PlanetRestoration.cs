@@ -44,10 +44,10 @@ public sealed class PlanetRestoration : WorldComponent
     private List<RestoredTile> tiles = new List<RestoredTile>();
     private List<AbandonedMapStats> abandonedMaps = new List<AbandonedMapStats>();
 
-    // Rolling snapshots of colonies that still exist. A final snapshot is
-    // normally taken in MapRemoved, but keeping the latest one here means the
-    // numbers survive a map that is removed without that callback ever running
-    // (a force-quit during abandonment, another mod removing the map, …).
+    // Rolling snapshots of maps that still exist. A final snapshot is normally
+    // taken in MapRemoved, but keeping the latest one here means the numbers
+    // survive a map that is removed without that callback ever running
+    // (a force-quit while leaving, another mod removing the map, …).
     private List<AbandonedMapStats> mapSnapshots = new List<AbandonedMapStats>();
 
     public PlanetRestoration(World world) : base(world) { }
@@ -82,8 +82,8 @@ public sealed class PlanetRestoration : WorldComponent
         mapSnapshots.RemoveAll(snapshot => snapshot != null && snapshot.uniqueId == stats.uniqueId);
     }
 
-    // Refreshed while a colony still exists. poluxgrove treats a snapshot as
-    // abandoned only when no live map carries the same uniqueId.
+    // Refreshed while a map still exists. poluxgrove treats a snapshot as left
+    // only when no live map carries the same uniqueId.
     public void RecordSnapshot(AbandonedMapStats stats)
     {
         Upsert(mapSnapshots, stats);
@@ -139,6 +139,62 @@ public sealed class PlanetRestoration : WorldComponent
         record.removed += amount;
         if (leftClear)
             record.cleared = true;
+    }
+
+    public void CopyTiles(List<RestoredTile> dest)
+    {
+        dest.Clear();
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            RestoredTile tile = tiles[i];
+            if (tile != null && tile.removed > 0f)
+                dest.Add(tile);
+        }
+    }
+
+    // Abandoned entries first, then snapshots whose map is already gone.
+    // Newest entries come first. A snapshot of a map that is still loaded
+    // stays out of this list.
+    public void CopyLeftMaps(List<AbandonedMapStats> dest)
+    {
+        dest.Clear();
+        var seen = new HashSet<int>();
+        AddLeftMaps(abandonedMaps, dest, seen, false);
+        AddLeftMaps(mapSnapshots, dest, seen, true);
+    }
+
+    private static void AddLeftMaps(
+        List<AbandonedMapStats> source,
+        List<AbandonedMapStats> dest,
+        HashSet<int> seen,
+        bool skipLive)
+    {
+        for (int i = source.Count - 1; i >= 0; i--)
+        {
+            AbandonedMapStats stats = source[i];
+            if (stats == null)
+                continue;
+            if (stats.uniqueId >= 0 && !seen.Add(stats.uniqueId))
+                continue;
+            if (skipLive && IsLive(stats.uniqueId))
+                continue;
+            dest.Add(stats);
+        }
+    }
+
+    private static bool IsLive(int uniqueId)
+    {
+        List<Map> maps = Find.Maps;
+        if (maps == null)
+            return false;
+
+        for (int i = 0; i < maps.Count; i++)
+        {
+            if (maps[i] != null && maps[i].uniqueID == uniqueId)
+                return true;
+        }
+
+        return false;
     }
 }
 
@@ -239,9 +295,6 @@ public sealed class RestorationMapComponent : MapComponent
 
     private void RecordSnapshot()
     {
-        if (!map.IsPlayerHome)
-            return;
-
         try
         {
             Find.World?.GetComponent<PlanetRestoration>()
@@ -256,11 +309,16 @@ public sealed class RestorationMapComponent : MapComponent
 
     private void RecordAbandonedMap()
     {
-        if (!map.IsPlayerHome)
-            return;
-
-        Find.World?.GetComponent<PlanetRestoration>()
-            ?.RecordAbandonedMap(CaptureStats());
+        try
+        {
+            Find.World?.GetComponent<PlanetRestoration>()
+                ?.RecordAbandonedMap(CaptureStats());
+        }
+        catch (Exception ex)
+        {
+            // Leaving a camp or a quest map must still finish removing that map.
+            Log.Warning("PoluxKeeper could not record map " + map.uniqueID + ": " + ex);
+        }
     }
 
     private AbandonedMapStats CaptureStats()

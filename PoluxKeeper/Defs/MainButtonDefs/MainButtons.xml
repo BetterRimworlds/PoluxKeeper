@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Defs>
+
+  <MainButtonDef>
+    <defName>PoluxKeeper_Cleanup</defName>
+    <label>cleanup</label>
+    <description>Tiles this play has cleaned, and the pollution on maps that were left.</description>
+    <tabWindowClass>BetterRimworlds.PoluxKeeper.MainTabWindow_CleanupRecord</tabWindowClass>
+    <order>85</order>
+    <validWithoutMap>true</validWithoutMap>
+  </MainButtonDef>
+
+</Defs>

@@ -10,6 +10,7 @@
  *
  */
 
+using System;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -134,13 +135,23 @@ public sealed class AbandonedMapStats : IExposable
 
         int worldSeed = Find.World?.info?.Seed ?? 0;
         int mapSeed = Gen.HashCombineInt(worldSeed, tile.GetHashCode());
-        TerrainGreening greening = TerrainRebuild.Analyze(
-            mapSeed,
-            stats.sizeX,
-            stats.sizeZ,
-            (byte)hilliness,
-            stats.biome,
-            index => Classify(map.terrainGrid.TopTerrainAt(index)));
+        TerrainGreening greening;
+        try
+        {
+            greening = TerrainRebuild.Analyze(
+                mapSeed,
+                stats.sizeX,
+                stats.sizeZ,
+                (byte)hilliness,
+                stats.biome,
+                index => Classify(map.terrainGrid.TopTerrainAt(index)));
+        }
+        catch (Exception ex)
+        {
+            // Pollution numbers still stand when the terrain rebuild cannot run.
+            Log.Warning("PoluxKeeper could not read terrain for map " + map.uniqueID + ": " + ex);
+            return stats;
+        }
 
         if (greening == null)
             return stats;

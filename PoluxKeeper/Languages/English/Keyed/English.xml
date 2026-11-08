@@ -12,4 +12,24 @@
   <PoluxKeeper_NotReadyToHarvest>Cannot be harvested until fully grown</PoluxKeeper_NotReadyToHarvest>
   <PoluxKeeper_ToxicRainPercent>Toxic rain takes {0} of the pollution on each neighboring world tile</PoluxKeeper_ToxicRainPercent>
   <PoluxKeeper_ToxicRainLetter>Toxic rain is washing pollution off the world tiles that border this one and dropping it here.\n\n{0} toxic wastepacks have landed in the open. They are already falling apart, and the rain will finish them. When they break down they pollute the ground they landed on.\n\nThe same amount of pollution was removed from those neighboring tiles.\n\nAnyone not under a roof takes toxic buildup, the same poisoning as toxic fallout. It lasts a few days, the same span as a heat wave or a cold snap.</PoluxKeeper_ToxicRainLetter>
+  <PoluxKeeper_CleanupMissing>The cleanup record is not available yet.</PoluxKeeper_CleanupMissing>
+  <PoluxKeeper_CleanupSummary>{0} tiles, {1} brought to zero, {2} tile-units</PoluxKeeper_CleanupSummary>
+  <PoluxKeeper_CleanupTiles>Tiles</PoluxKeeper_CleanupTiles>
+  <PoluxKeeper_CleanupNoTiles>No world tile has been cleaned yet.</PoluxKeeper_CleanupNoTiles>
+  <PoluxKeeper_CleanupTile>Tile {0} ({1}): {2}% removed</PoluxKeeper_CleanupTile>
+  <PoluxKeeper_CleanupTileClear>Tile {0} ({1}): {2}% removed, brought to zero</PoluxKeeper_CleanupTileClear>
+  <PoluxKeeper_CleanupTilePlain>Tile {0}: {1}% removed</PoluxKeeper_CleanupTilePlain>
+  <PoluxKeeper_CleanupTilePlainClear>Tile {0}: {1}% removed, brought to zero</PoluxKeeper_CleanupTilePlainClear>
+  <PoluxKeeper_CleanupNow>Now {0}%.</PoluxKeeper_CleanupNow>
+  <PoluxKeeper_CleanupLayer>layer {0}</PoluxKeeper_CleanupLayer>
+  <PoluxKeeper_LeftMaps>Maps left</PoluxKeeper_LeftMaps>
+  <PoluxKeeper_CleanupNoMaps>No map has been left yet.</PoluxKeeper_CleanupNoMaps>
+  <PoluxKeeper_LeftMapTile>tile {0}</PoluxKeeper_LeftMapTile>
+  <PoluxKeeper_LeftMapPlace>tile {0} ({1})</PoluxKeeper_LeftMapPlace>
+  <PoluxKeeper_LeftMapTitle>{0}, {1}×{2}</PoluxKeeper_LeftMapTitle>
+  <PoluxKeeper_LeftMapTitleBiome>{0}, {1}, {2}×{3}</PoluxKeeper_LeftMapTitleBiome>
+  <PoluxKeeper_LeftPollution>Pollution when left: {0}% ({1} / {2} cells)</PoluxKeeper_LeftPollution>
+  <PoluxKeeper_LeftPollutionUnknown>Pollution when left: unknown</PoluxKeeper_LeftPollutionUnknown>
+  <PoluxKeeper_LeftAtGen>At generation: {0}% ({1} cells). Net removed: {2} cells</PoluxKeeper_LeftAtGen>
+  <PoluxKeeper_LeftAtGenUnknown>At generation: unknown</PoluxKeeper_LeftAtGenUnknown>
 </LanguageData>

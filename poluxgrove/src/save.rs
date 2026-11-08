@@ -1016,13 +1016,13 @@ fn read_restoration(root: Node) -> (i32, i32, f64) {
     (count, cleared, removed)
 }
 
-// Abandoned colonies live in the same world component as the cleaned-tile
-// ledger. Each entry is one map that was removed while the mod could still read
-// its terrain and pollution grids.
+// Left maps live in the same world component as the cleaned-tile ledger. Each
+// entry is one map that was removed while the mod could still read its terrain
+// and pollution grids. That includes camps and quest maps, not only home colonies.
 //
-// The mod also keeps a rolling `mapSnapshots` list for colonies that still
-// exist, so a map removed without the removal callback still has numbers. A
-// snapshot is only reported as abandoned when no live map carries its uniqueId.
+// The mod also keeps a rolling `mapSnapshots` list for maps that still exist,
+// so a map removed without the removal callback still has numbers. A snapshot
+// is only reported as abandoned when no live map carries its uniqueId.
 fn read_abandoned_maps(root: Node) -> Vec<AbandonedMap> {
     let component = descendants(root, "li")
         .find(|li| attr(*li, "Class").is_some_and(|class| class.ends_with("PlanetRestoration")));
