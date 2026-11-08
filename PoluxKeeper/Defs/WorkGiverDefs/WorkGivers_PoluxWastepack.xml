@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!-- One colonist hauls one wastepack to a clear cell beside an opted-in
+       Polux tree and ruptures it. The job itself is ordinary Hauling work. -->
+  <WorkGiverDef>
+    <defName>PoluxKeeper_DeliverWastepack</defName>
+    <label>deliver toxic wastepack to polux tree</label>
+    <giverClass>BetterRimworlds.PoluxKeeper.WorkGiver_DeliverWastepack</giverClass>
+    <workType>Hauling</workType>
+    <priorityInType>50</priorityInType>
+    <verb>deliver</verb>
+    <gerund>delivering</gerund>
+    <requiredCapacities>
+      <li>Manipulation</li>
+    </requiredCapacities>
+    <directOrderable>false</directOrderable>
+  </WorkGiverDef>
+</Defs>

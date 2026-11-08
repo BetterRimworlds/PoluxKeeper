@@ -23,6 +23,13 @@ public sealed class CompPoluxTree : ThingComp
     // protect the tree again after that point.
     private bool harvestUnlocked;
 
+    // Per tree, on by default for both existing and new saves. A player can
+    // switch individual trees off; that choice is persisted. The remaining two
+    // fields are durable safety state for the automated wastepack cycle.
+    private bool wasteAutomationEnabled = true;
+    private bool wasteRuptureFailed;
+    private int wasteNextDeliveryTick;
+
     public override void PostSpawnSetup(bool respawningAfterLoad)
     {
         base.PostSpawnSetup(respawningAfterLoad);
@@ -34,6 +41,35 @@ public sealed class CompPoluxTree : ThingComp
     {
         base.PostExposeData();
         Scribe_Values.Look(ref harvestUnlocked, "poluxHarvestUnlocked", false);
+        Scribe_Values.Look(ref wasteAutomationEnabled, "poluxWasteAutomation", true);
+        Scribe_Values.Look(ref wasteRuptureFailed, "poluxWasteRuptureFailed", false);
+        Scribe_Values.Look(ref wasteNextDeliveryTick, "poluxWasteNextDeliveryTick", 0);
+    }
+
+    public bool WasteAutomationEnabled => wasteAutomationEnabled;
+
+    public bool WasteRuptureFailed => wasteRuptureFailed;
+
+    public int WasteNextDeliveryTick => wasteNextDeliveryTick;
+
+    public void SetWasteAutomationEnabled(bool enabled)
+    {
+        if (wasteAutomationEnabled == enabled)
+            return;
+
+        wasteAutomationEnabled = enabled;
+        wasteRuptureFailed = false;
+        wasteNextDeliveryTick = 0;
+
+        if (parent.Spawned && parent.Map != null)
+            parent.Map.GetComponent<PoluxTreeMapComponent>()?.Waste
+                .NotifyAutomationChanged(Plant);
+    }
+
+    internal void NotifyRupture(bool pollutionIncreased)
+    {
+        wasteNextDeliveryTick = Find.TickManager.TicksGame + 60;
+        wasteRuptureFailed = !pollutionIncreased;
     }
 
     public override void CompTick()
@@ -100,6 +136,19 @@ public sealed class CompPoluxTree : ThingComp
             }
         }
 #endif
+#if RIMWORLD16 || RIMWORLD17
+        if (Plant.Spawned && Plant.Map != null &&
+            PoluxWasteUtility.FeatureAvailable(Plant.Map))
+        {
+            PoluxWasteCoordinator coordinator =
+                PoluxWasteUtility.CoordinatorFor(Plant.Map);
+            if (coordinator != null)
+            {
+                PoluxWasteStatus status = coordinator.GetStatus(Plant);
+                result += "\n" + PoluxWasteUtility.StatusKey(status).Translate();
+            }
+        }
+#endif
         if (Plant.LifeStage == PlantLifeStage.Mature)
             result += "\n" + "PoluxKeeper_ReadyToHarvest".Translate();
         else
@@ -140,6 +189,22 @@ public sealed class CompPoluxTree : ThingComp
             icon = TexButton.OpenInspector,
             action = FindNextTree
         };
+#if RIMWORLD16 || RIMWORLD17
+        if (Plant.Spawned && Plant.Map != null &&
+            PoluxWasteUtility.FeatureAvailable(Plant.Map) &&
+            PoluxWasteUtility.PumpProps(Plant) != null)
+        {
+            yield return new Command_Toggle
+            {
+                defaultLabel = "PoluxKeeper_WasteAutomation".Translate(),
+                defaultDesc = "PoluxKeeper_WasteAutomationDesc".Translate(),
+                groupable = false,
+                icon = PoluxWasteUtility.WastepackDef?.uiIcon ?? TexButton.OpenInspector,
+                isActive = () => wasteAutomationEnabled,
+                toggleAction = () => SetWasteAutomationEnabled(!wasteAutomationEnabled)
+            };
+        }
+#endif
     }
 
     private void FindNextTree()
@@ -167,7 +232,12 @@ public sealed class PoluxTreeMapComponent : MapComponent
     private int cleanEstimateTick = -999999;
     private int cleanEstimatePollution = int.MinValue;
 
-    public PoluxTreeMapComponent(Map map) : base(map) { }
+    public PoluxWasteCoordinator Waste { get; }
+
+    public PoluxTreeMapComponent(Map map) : base(map)
+    {
+        Waste = new PoluxWasteCoordinator(this);
+    }
 
     public void Register(Plant plant)
     {
@@ -175,13 +245,17 @@ public sealed class PoluxTreeMapComponent : MapComponent
         {
             trees.Add(plant);
             cleanEstimateTick = -999999;
+            Waste.NotifyTreeAdded(plant);
         }
     }
 
     public void Deregister(Plant plant)
     {
         if (trees.Remove(plant))
+        {
             cleanEstimateTick = -999999;
+            Waste.NotifyTreeRemoved(plant);
+        }
     }
 
     // Area pollution counts each polluted cell in this tree's radius once.
@@ -348,6 +422,23 @@ public sealed class PoluxTreeMapComponent : MapComponent
 
     private bool IsLive(Plant plant) => plant != null && plant.Spawned && plant.Map == map;
 
+    internal IEnumerable<Plant> LiveTrees()
+    {
+        for (int i = 0; i < trees.Count; i++)
+        {
+            Plant plant = trees[i];
+            if (IsLive(plant))
+                yield return plant;
+        }
+    }
+
+    public override void MapComponentTick()
+    {
+        base.MapComponentTick();
+        if (Find.TickManager.TicksGame % 60 == 0)
+            Waste.Tick();
+    }
+
     public override void MapComponentOnGUI()
     {
         if (!PoluxKeeper.Settings.showFarZoomMarkers || Find.CurrentMap != map ||
@@ -388,6 +479,7 @@ public sealed class PoluxTreeMapComponent : MapComponent
     public override void FinalizeInit()
     {
         base.FinalizeInit();
+        Waste.ResetForLoad();
         ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail("Plant_TreePolux");
         if (def == null)
             return;
