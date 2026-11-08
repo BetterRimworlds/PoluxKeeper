@@ -105,7 +105,7 @@ public class WorkGiver_DeliverWastepack : WorkGiver_Scanner
             return false;
         if (!coordinator.IsTreeReady(tree, false))
             return false;
-        if (coordinator.HasOverlappingActiveCycle(tree))
+        if (coordinator.HasOverlappingDelivery(tree))
             return false;
         if (!PoluxWasteUtility.IsCellClearForDrop(pawn.Map, cell))
             return false;

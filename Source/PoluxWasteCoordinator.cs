@@ -41,18 +41,12 @@ public sealed class PoluxWasteCoordinator
         new Dictionary<int, PoluxWasteClaim>();
     private readonly Dictionary<int, Readiness> readiness =
         new Dictionary<int, Readiness>();
-    private readonly HashSet<int> overlapBlocked = new HashSet<int>();
     private readonly List<IntVec3> dropCells = new List<IntVec3>();
-    private readonly List<Plant> liveTrees = new List<Plant>();
     private readonly List<Thing> sourceCandidates = new List<Thing>();
     private bool claimsRebuilt;
     private int anyWastepackTick = -1;
     private bool anyWastepack;
     private bool? hasEnabledTreeCache;
-    private int revision;
-    private int overlapTick = -1;
-    private int overlapPollution = int.MinValue;
-    private int overlapRevision = -1;
     private Pawn sourceCachePawn;
     private int sourceCacheTick = -1;
     private Thing sourceCacheThing;
@@ -80,17 +74,11 @@ public sealed class PoluxWasteCoordinator
         sourceCacheTick = -1;
         sourceCacheThing = null;
         sourceCacheFound = false;
-        overlapBlocked.Clear();
-        overlapTick = -1;
-        overlapPollution = int.MinValue;
-        overlapRevision = -1;
-        revision++;
     }
 
     public void NotifyTreeAdded(Plant tree)
     {
         hasEnabledTreeCache = null;
-        revision++;
         if (tree != null)
             readiness.Remove(tree.thingIDNumber);
     }
@@ -100,7 +88,6 @@ public sealed class PoluxWasteCoordinator
         if (tree == null)
             return;
         hasEnabledTreeCache = null;
-        revision++;
         readiness.Remove(tree.thingIDNumber);
         if (claims.TryGetValue(tree.thingIDNumber, out PoluxWasteClaim claim))
             RemoveClaim(claim);
@@ -111,7 +98,6 @@ public sealed class PoluxWasteCoordinator
         if (tree == null)
             return;
         hasEnabledTreeCache = null;
-        revision++;
         readiness.Remove(tree.thingIDNumber);
         if (!claims.TryGetValue(tree.thingIDNumber, out PoluxWasteClaim claim))
             return;
@@ -170,7 +156,7 @@ public sealed class PoluxWasteCoordinator
             return PoluxWasteStatus.Blocked;
         if (!HasDeliveryCapacity(props, polluted))
             return PoluxWasteStatus.WaitingForCleanup;
-        if (HasOverlappingActiveCycle(tree))
+        if (HasOverlappingDelivery(tree))
             return PoluxWasteStatus.WaitingForOverlap;
         if (!HasClearDropCell(tree, props))
             return PoluxWasteStatus.WaitingForCell;
@@ -210,16 +196,17 @@ public sealed class PoluxWasteCoordinator
         return HasDeliveryCapacity(props, polluted);
     }
 
-    // A tree that is dirty or delivering is inside a cycle. Overlapping trees
-    // wait for it to finish cleaning before starting their own cycle. A blocked
-    // tree cannot make progress and is not treated as an active cycle.
-    public bool HasOverlappingActiveCycle(Plant tree)
+    // Only an in-flight delivery blocks an overlapping tree. Every pump cleans
+    // its own footprint regardless of what neighbouring trees are doing, so a
+    // dirty neighbour must not pause the grove. Claims stay exclusive because
+    // two simultaneous jobs in the same overlap area can spoil each other's
+    // drop pocket.
+    public bool HasOverlappingDelivery(Plant tree)
     {
         EnsureRebuilt();
         if (tree == null)
             return false;
-        EnsureOverlapCache();
-        return overlapBlocked.Contains(tree.thingIDNumber);
+        return HasOverlappingClaim(tree);
     }
 
     public bool TryFindDelivery(Pawn pawn, Plant tree, out Thing pack, out IntVec3 cell)
@@ -240,7 +227,7 @@ public sealed class PoluxWasteCoordinator
         if (props == null)
             return false;
 
-        if (HasOverlappingActiveCycle(tree))
+        if (HasOverlappingDelivery(tree))
             return false;
 
         // Cheap short-circuit for the common "no usable wastepacks" state.
@@ -281,7 +268,7 @@ public sealed class PoluxWasteCoordinator
 
         if (!IsTreeReady(tree, true))
             return null;
-        if (HasOverlappingActiveCycle(tree))
+        if (HasOverlappingDelivery(tree))
             return null;
         if (IsCellClaimed(cell) || IsPackClaimed(pack))
             return null;
@@ -317,7 +304,6 @@ public sealed class PoluxWasteCoordinator
             Delivered = false
         };
         claims[id] = claim;
-        revision++;
         sourceCacheTick = -1;
         return claim;
     }
@@ -362,7 +348,6 @@ public sealed class PoluxWasteCoordinator
                 pawn.carryTracker.CarriedThing != pack
         };
         claims[id] = claim;
-        revision++;
         sourceCacheTick = -1;
         return claim;
     }
@@ -445,63 +430,6 @@ public sealed class PoluxWasteCoordinator
         int footprint = GenRadial.NumCellsInRadius(props.radius);
         int buffer = Math.Min(cells * DeliveryBufferPacks, footprint);
         return pollutedCells + cells <= buffer;
-    }
-
-    private void EnsureOverlapCache()
-    {
-        int now = Now;
-        int pollution = map.pollutionGrid?.TotalPollution ?? -1;
-        if (overlapTick == now &&
-            overlapPollution == pollution &&
-            overlapRevision == revision)
-            return;
-
-        overlapTick = now;
-        overlapPollution = pollution;
-        overlapRevision = revision;
-        overlapBlocked.Clear();
-
-        liveTrees.Clear();
-        foreach (Plant tree in owner.LiveTrees())
-            liveTrees.Add(tree);
-
-        for (int i = 0; i < liveTrees.Count; i++)
-        {
-            Plant tree = liveTrees[i];
-            CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
-            if (props == null)
-                continue;
-
-            for (int j = 0; j < liveTrees.Count; j++)
-            {
-                if (i == j)
-                    continue;
-
-                Plant other = liveTrees[j];
-                CompProperties_PollutionPump otherProps =
-                    PoluxWasteUtility.PumpProps(other);
-                if (otherProps == null)
-                    continue;
-                if (tree.Position.DistanceTo(other.Position) >
-                    props.radius + otherProps.radius)
-                    continue;
-
-                CompPoluxTree comp = other.GetComp<CompPoluxTree>();
-                if (comp == null || !comp.WasteAutomationEnabled)
-                    continue;
-
-                if (!TryGetReadiness(
-                        other, otherProps, false, out int polluted, out bool operational) ||
-                    !operational)
-                    continue;
-
-                if (claims.ContainsKey(other.thingIDNumber) || polluted > 0)
-                {
-                    overlapBlocked.Add(tree.thingIDNumber);
-                    break;
-                }
-            }
-        }
     }
 
     private bool TryFindDropCell(
@@ -762,7 +690,6 @@ public sealed class PoluxWasteCoordinator
             current == claim)
         {
             claims.Remove(claim.Tree.thingIDNumber);
-            revision++;
         }
     }
 
@@ -823,7 +750,6 @@ public sealed class PoluxWasteCoordinator
                 Delivered = pack.Spawned && pack.Position == cell &&
                     pawn.carryTracker.CarriedThing != pack
             };
-            revision++;
         }
     }
 }

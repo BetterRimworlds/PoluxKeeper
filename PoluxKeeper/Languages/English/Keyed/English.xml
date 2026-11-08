@@ -41,7 +41,7 @@
   <PoluxKeeper_WasteStatus_Delivering>Wastepack automation: delivering one wastepack</PoluxKeeper_WasteStatus_Delivering>
   <PoluxKeeper_WasteStatus_Blocked>Wastepack automation: blocked (buildings, fire, or the tree cannot clean right now)</PoluxKeeper_WasteStatus_Blocked>
   <PoluxKeeper_WasteStatus_WaitingForCleanup>Wastepack automation: waiting for the tree to clear its queued pollution</PoluxKeeper_WasteStatus_WaitingForCleanup>
-  <PoluxKeeper_WasteStatus_WaitingForOverlap>Wastepack automation: waiting for an overlapping tree's cycle</PoluxKeeper_WasteStatus_WaitingForOverlap>
+  <PoluxKeeper_WasteStatus_WaitingForOverlap>Wastepack automation: waiting for an overlapping tree's delivery</PoluxKeeper_WasteStatus_WaitingForOverlap>
   <PoluxKeeper_WasteStatus_WaitingForCell>Wastepack automation: no clear, unpolluted cell within the roots</PoluxKeeper_WasteStatus_WaitingForCell>
   <PoluxKeeper_WasteStatus_WaitingForPack>Wastepack automation: waiting for a reachable toxic wastepack</PoluxKeeper_WasteStatus_WaitingForPack>
   <PoluxKeeper_WasteStatus_Ready>Wastepack automation: ready for a hauler</PoluxKeeper_WasteStatus_Ready>
