@@ -1,1 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>Rast: {0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>Rast: {0}% narastie (zostáva {1} dní)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>Znečistenie oblasti: {0} balíkov toxického odpadu</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>Čas na upratovanie: {0} dní</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>Nájsť ďalšie stromy Polux</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>Vyberie a vycentruje ďalší strom Polux na tejto mape.</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>Zobraziť značky stromov Polux pri vzdialenom priblížení</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>Posielať pestovateľov zbierať semená Polux</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>Pripravené na zber semien</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>Rast: {0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>Rast: {0}% narastie (zostáva {1} dní)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>Znečistenie oblasti: {0} balíkov toxického odpadu</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>Čas na upratovanie: {0} dní</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>Nájsť ďalšie stromy Polux</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>Vyberie a vycentruje ďalší strom Polux na tejto mape.</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>Zobraziť značky stromov Polux pri vzdialenom priblížení</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>Posielať pestovateľov zbierať semená Polux</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_SeedReady>Pripravené na zber semien</PoluxKeeper_SeedReady>
+</LanguageData>

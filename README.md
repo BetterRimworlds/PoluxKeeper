@@ -103,6 +103,44 @@ keep supplying the intensity: 500 kW at 1%, and 10,000 kW at 20%. A shortfall
 pauses the rain. Shutting the machine down spends the capacitor; pollution
 already on the map stays.
 
+## Translations
+
+These languages are fully translated:
+
+- Arabic
+- Chinese (Simplified)
+- Chinese (Traditional)
+- French
+- Hindi
+- Portuguese (European)
+- Portuguese (Brazilian)
+- Spanish (Castilian)
+- Spanish (Latin American)
+
+These languages still need a full translation:
+
+- Catalan
+- Czech
+- Danish
+- Dutch
+- Estonian
+- Finnish
+- German
+- Greek
+- Hungarian
+- Italian
+- Japanese
+- Korean
+- Norwegian
+- Polish
+- Romanian
+- Russian
+- Slovak
+- Swedish
+- Turkish
+- Ukrainian
+- Vietnamese
+
 ## Build and install
 
 The C# project remains in `Source/`. The 1.6 configuration targets .NET Framework

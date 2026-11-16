@@ -1,1 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>Ανάπτυξη: {0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>Ανάπτυξη: {0}% αναπτυγμένο ({1} ημέρες απομένουν)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>Μόλυνση περιοχής: {0} πακέτα τοξικών αποβλήτων</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>Χρόνος καθαρισμού: {0} ημέρες</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>Εύρεση άλλων δέντρων Polux</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>Επιλέξτε και κεντράρετε το επόμενο δέντρο Polux στον χάρτη.</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>Εμφάνιση δεικτών δέντρων Polux σε μακρινή μεγέθυνση</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>Αποστολή καλλιεργητών για συγκομιδή σπόρων Polux</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>Έτοιμο για συγκομιδή σπόρων</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>Ανάπτυξη: {0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>Ανάπτυξη: {0}% αναπτυγμένο ({1} ημέρες απομένουν)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>Μόλυνση περιοχής: {0} πακέτα τοξικών αποβλήτων</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>Χρόνος καθαρισμού: {0} ημέρες</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>Εύρεση άλλων δέντρων Polux</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>Επιλέξτε και κεντράρετε το επόμενο δέντρο Polux στον χάρτη.</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>Εμφάνιση δεικτών δέντρων Polux σε μακρινή μεγέθυνση</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>Αποστολή καλλιεργητών για συγκομιδή σπόρων Polux</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_SeedReady>Έτοιμο για συγκομιδή σπόρων</PoluxKeeper_SeedReady>
+</LanguageData>

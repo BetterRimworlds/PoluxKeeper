@@ -1,2 +1,80 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LanguageData><PoluxKeeper_Growth>生長：{0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>生長：已生長 {0}%（剩餘 {1} 天）</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>區域污染：{0} 個有毒垃圾包</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>清理時間：{0} 天</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>尋找其他波魯克斯樹</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>選取並將鏡頭置中到本地圖上的下一棵波魯克斯樹。</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>遠距縮放時顯示波魯克斯樹標記</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>派種植者收穫波魯克斯種子</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>可以收穫種子</PoluxKeeper_SeedReady></LanguageData>
+<LanguageData>
+	<PoluxKeeper_Growth>生長：{0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>生長：已生長 {0}%（剩餘 {1} 天）</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>區域污染：{0} 個有毒垃圾包</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>清理時間：{0} 天</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>尋找其他波魯克斯樹</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>選取並將鏡頭置中到本地圖上的下一棵波魯克斯樹。</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>遠距縮放時顯示波魯克斯樹標記</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>派種植者收穫波魯克斯樹</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_ReadyToHarvest>已完全生長——可以收穫</PoluxKeeper_ReadyToHarvest>
+	<PoluxKeeper_NotReadyToHarvest>完全生長前無法收穫</PoluxKeeper_NotReadyToHarvest>
+	<PoluxKeeper_ToxicRainPercent>毒雨會帶走每個相鄰世界地塊上 {0} 的污染</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainLetter>毒雨正把與本地區相鄰的世界地塊上的污染沖刷下來，並傾瀉到這裡。\n\n已有 {0} 個有毒垃圾包落在露天。它們已經開始腐爛，雨水會將其徹底分解。分解後，它們會污染落地處的地面。\n\n相鄰地塊上等量的污染已被清除。\n\n任何不在屋頂下的人都會累積毒素，效果與有毒落塵相同。持續時間約為數天，與熱浪或寒潮持續的時間相當。</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_CleanupMissing>清理記錄尚不可用。</PoluxKeeper_CleanupMissing>
+	<PoluxKeeper_CleanupSummary>{0} 個地塊，{1} 個降至零，{2} 個地塊單位</PoluxKeeper_CleanupSummary>
+	<PoluxKeeper_CleanupTiles>地塊</PoluxKeeper_CleanupTiles>
+	<PoluxKeeper_CleanupNoTiles>尚未清理任何世界地塊。</PoluxKeeper_CleanupNoTiles>
+	<PoluxKeeper_CleanupTile>地塊 {0}（{1}）：已清除 {2}%</PoluxKeeper_CleanupTile>
+	<PoluxKeeper_CleanupTileClear>地塊 {0}（{1}）：已清除 {2}%，已降至零</PoluxKeeper_CleanupTileClear>
+	<PoluxKeeper_CleanupTilePlain>地塊 {0}：已清除 {1}%</PoluxKeeper_CleanupTilePlain>
+	<PoluxKeeper_CleanupTilePlainClear>地塊 {0}：已清除 {1}%，已降至零</PoluxKeeper_CleanupTilePlainClear>
+	<PoluxKeeper_CleanupNow>現在 {0}%。</PoluxKeeper_CleanupNow>
+	<PoluxKeeper_CleanupLayer>第 {0} 層</PoluxKeeper_CleanupLayer>
+	<PoluxKeeper_LeftMaps>剩餘地圖</PoluxKeeper_LeftMaps>
+	<PoluxKeeper_CleanupNoMaps>尚未離開任何地圖。</PoluxKeeper_CleanupNoMaps>
+	<PoluxKeeper_LeftMapTile>地塊 {0}</PoluxKeeper_LeftMapTile>
+	<PoluxKeeper_LeftMapPlace>地塊 {0}（{1}）</PoluxKeeper_LeftMapPlace>
+	<PoluxKeeper_LeftMapTitle>{0}，{1}×{2}</PoluxKeeper_LeftMapTitle>
+	<PoluxKeeper_LeftMapTitleBiome>{0}，{1}，{2}×{3}</PoluxKeeper_LeftMapTitleBiome>
+	<PoluxKeeper_LeftPollution>離開時污染：{0}%（{1} / {2} 格）</PoluxKeeper_LeftPollution>
+	<PoluxKeeper_LeftPollutionUnknown>離開時污染：未知</PoluxKeeper_LeftPollutionUnknown>
+	<PoluxKeeper_LeftAtGen>生成時：{0}%（{1} 格）。淨清除：{2} 格</PoluxKeeper_LeftAtGen>
+	<PoluxKeeper_LeftAtGenUnknown>生成時：未知</PoluxKeeper_LeftAtGenUnknown>
+	<PoluxKeeper_WasteAutomation>自動運送垃圾包</PoluxKeeper_WasteAutomation>
+	<PoluxKeeper_WasteAutomationDesc>啟用後，殖民者會將一包有毒垃圾運到這棵樹旁的空地並使其破裂，最多預先排入兩包污染，使這棵樹不必等待搬運者。此操作會主動釋放污染，而不是等待垃圾包自然降解。污染可能透過樹根擴散、激怒附近派系，並引發垃圾包事件。需要《生物科技》。</PoluxKeeper_WasteAutomationDesc>
+	<PoluxKeeper_WasteStatus_Off>垃圾包自動化：關閉</PoluxKeeper_WasteStatus_Off>
+	<PoluxKeeper_WasteStatus_Unavailable>垃圾包自動化：不可用（生物科技污染未啟用）</PoluxKeeper_WasteStatus_Unavailable>
+	<PoluxKeeper_WasteStatus_NoPump>垃圾包自動化：這棵樹沒有污染泵</PoluxKeeper_WasteStatus_NoPump>
+	<PoluxKeeper_WasteStatus_Failed>垃圾包自動化：已暫停，因為上次破裂未釋放污染；請關閉後重新開啟以重試</PoluxKeeper_WasteStatus_Failed>
+	<PoluxKeeper_WasteStatus_Delivering>垃圾包自動化：正在運送一個垃圾包</PoluxKeeper_WasteStatus_Delivering>
+	<PoluxKeeper_WasteStatus_Blocked>垃圾包自動化：受阻（建築物、火焰，或這棵樹目前無法清理）</PoluxKeeper_WasteStatus_Blocked>
+	<PoluxKeeper_WasteStatus_WaitingForCleanup>垃圾包自動化：等待這棵樹清理已排隊的污染</PoluxKeeper_WasteStatus_WaitingForCleanup>
+	<PoluxKeeper_WasteStatus_WaitingForOverlap>垃圾包自動化：等待重疊樹木完成運送</PoluxKeeper_WasteStatus_WaitingForOverlap>
+	<PoluxKeeper_WasteStatus_WaitingForCell>垃圾包自動化：樹根範圍內沒有乾淨且未受污染的地塊</PoluxKeeper_WasteStatus_WaitingForCell>
+	<PoluxKeeper_WasteStatus_WaitingForPack>垃圾包自動化：等待可到達的有毒垃圾包</PoluxKeeper_WasteStatus_WaitingForPack>
+	<PoluxKeeper_WasteStatus_Ready>垃圾包自動化：等待搬運者</PoluxKeeper_WasteStatus_Ready>
+	<PoluxKeeper_AttractorIntensity>強度 {0}%</PoluxKeeper_AttractorIntensity>
+	<PoluxKeeper_AttractorIntensityDesc>從 25 個地塊範圍內的每個受污染世界地塊上抽取 {0} 個百分點。毒雨隨後持續 {1} 天，與 {0}% 強度的自然毒雨持續時間相同。運行期間，電網必須提供 {2} 千瓦。</PoluxKeeper_AttractorIntensityDesc>
+	<PoluxKeeper_AttractorIntensityLocked>吸引器運行時無法更改強度。</PoluxKeeper_AttractorIntensityLocked>
+	<PoluxKeeper_AttractorSlider>{0}%，持續 {1} 天</PoluxKeeper_AttractorSlider>
+	<PoluxKeeper_AttractorCharge>充能</PoluxKeeper_AttractorCharge>
+	<PoluxKeeper_AttractorChargeDesc>抽取 2,000 千瓦，直到電容器儲存 {0} 千瓦日，即所選強度所需的充能量。20% 需要 10,000 千瓦日。</PoluxKeeper_AttractorChargeDesc>
+	<PoluxKeeper_AttractorStopCharge>停止充能</PoluxKeeper_AttractorStopCharge>
+	<PoluxKeeper_AttractorStopChargeDesc>停止抽取電力。已儲存的充能量仍保留在電容器中。</PoluxKeeper_AttractorStopChargeDesc>
+	<PoluxKeeper_AttractorAlreadyCharged>電容器已儲存該強度所需的充能。</PoluxKeeper_AttractorAlreadyCharged>
+	<PoluxKeeper_AttractorStart>吸引毒雨</PoluxKeeper_AttractorStart>
+	<PoluxKeeper_AttractorStartDesc>強制降下毒雨，並從 {3} 個地塊範圍內的受污染世界地塊上抽取 {0}%。毒雨持續 {1} 天，期間電網必須全程提供 {2} 千瓦。</PoluxKeeper_AttractorStartDesc>
+	<PoluxKeeper_AttractorShutdown>關閉</PoluxKeeper_AttractorShutdown>
+	<PoluxKeeper_AttractorShutdownDesc>停止毒雨。已被帶到地圖上的污染會保留。電容器已耗盡。</PoluxKeeper_AttractorShutdownDesc>
+	<PoluxKeeper_AttractorNoPollution>25 個地塊範圍內沒有受污染的世界地塊。</PoluxKeeper_AttractorNoPollution>
+	<PoluxKeeper_AttractorNoGround>沒有可投放有毒垃圾包的空地。</PoluxKeeper_AttractorNoGround>
+	<PoluxKeeper_AttractorNotSurface>吸引器只能在行星表面工作。</PoluxKeeper_AttractorNotSurface>
+	<PoluxKeeper_AttractorNeedCharge>電容器未儲存該強度所需的充能。</PoluxKeeper_AttractorNeedCharge>
+	<PoluxKeeper_AttractorPowerLost>毒雨吸引器需要 {0} 千瓦。在電網能夠供電之前，毒雨將暫停。</PoluxKeeper_AttractorPowerLost>
+	<PoluxKeeper_AttractorOnePerMap>每張地圖只能放置一個毒雨吸引器。</PoluxKeeper_AttractorOnePerMap>
+	<PoluxKeeper_AttractorLetterLabel>毒雨吸引器</PoluxKeeper_AttractorLetterLabel>
+	<PoluxKeeper_AttractorLetter>吸引器正在將污染向內吸引。\n\n{2} 個地塊範圍內 {3} 個受污染的世界地塊各將被抽取 {0}%。毒雨持續 {1} 天。垃圾包會穿過風暴，幾乎完全破損地落在空地上。\n\n任何不在屋頂下的人都會累積毒素，效果與有毒落塵相同。</PoluxKeeper_AttractorLetter>
+	<PoluxKeeper_AttractorChargeReadout>電容器：{0} / {1} 千瓦日</PoluxKeeper_AttractorChargeReadout>
+	<PoluxKeeper_AttractorCharging>正在以 2,000 千瓦充能。</PoluxKeeper_AttractorCharging>
+	<PoluxKeeper_AttractorReady>已為 {0}%（{1} 天）充能完畢。</PoluxKeeper_AttractorReady>
+	<PoluxKeeper_AttractorRunning>正在以 {3} 千瓦抽取 {0}%，持續 {1} 天（已完成 {2}%）。已落地垃圾包：{4}。</PoluxKeeper_AttractorRunning>
+	<PoluxKeeper_AttractorWaiting>等待 {0} 千瓦。</PoluxKeeper_AttractorWaiting>
+	<PoluxKeeper_AttractorBuildingLabel>毒雨吸引器</PoluxKeeper_AttractorBuildingLabel>
+	<PoluxKeeper_AttractorBuildingDesc>一台調校為將污染向內吸引的氣象控制器。運行時，毒雨會降下，25 個地塊範圍內每個受污染的世界地塊都會失去所選量的污染。這些污染會以幾乎完全破損的有毒垃圾包落在本地。\n\n污染量與毒雨持續時間的對應組合與毒雨隨機判定所用的相同。1% 持續 1 天。20% 持續 15 天。每一點代表一整個世界地塊的一個百分點。\n\n充能會抽取 2,000 千瓦，直到電容器儲存所選強度所需的量。20% 需要 10,000 千瓦日，因此充滿需要五天。毒雨開始後，電網必須持續提供該強度所需的電力：1% 時為 500 千瓦，20% 時為 10,000 千瓦，毒雨持續的每一天都要如此。如果電網供電不足，毒雨就會暫停。</PoluxKeeper_AttractorBuildingDesc>
+	<PoluxKeeper_AttractorConditionLabel>吸引的毒雨</PoluxKeeper_AttractorConditionLabel>
+	<PoluxKeeper_AttractorConditionDesc>毒雨吸引器正在從 25 個地塊範圍內的世界地塊吸引污染，並在這張地圖上強制降下毒雨。</PoluxKeeper_AttractorConditionDesc>
+	<PoluxKeeper_AttractorEnded>毒雨吸引器已停止。</PoluxKeeper_AttractorEnded>
+	<PoluxKeeper_SeedReady>可以收穫種子</PoluxKeeper_SeedReady>
+</LanguageData>

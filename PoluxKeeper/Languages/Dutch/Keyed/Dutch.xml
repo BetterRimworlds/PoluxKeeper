@@ -1,1 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>Groei: {0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>Groei: {0}% gegroeid ({1} dagen resterend)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>Gebiedsvervuiling: {0} giftafvalpakketten</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>Tijd om op te ruimen: {0} dagen</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>Andere Polux-bomen vinden</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>De volgende Polux-boom op deze kaart selecteren en centreren.</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>Polux-boommarkeringen bij ver uitgezoomd tonen</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>Telers automatisch poluxzaden laten oogsten</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>Klaar om zaden te oogsten</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>Groei: {0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>Groei: {0}% gegroeid ({1} dagen resterend)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>Gebiedsvervuiling: {0} giftafvalpakketten</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>Tijd om op te ruimen: {0} dagen</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>Andere Polux-bomen vinden</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>De volgende Polux-boom op deze kaart selecteren en centreren.</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>Polux-boommarkeringen bij ver uitgezoomd tonen</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>Telers automatisch poluxzaden laten oogsten</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_SeedReady>Klaar om zaden te oogsten</PoluxKeeper_SeedReady>
+</LanguageData>

@@ -1,1 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>Vekst: {0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>Vekst: {0}% vokst ({1} dager igjen)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>Områdeforurensning: {0} giftige avfallspakker</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>Tid til å rydde: {0} dager</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>Finn andre Polux-trær</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>Velg og sentrer det neste Polux-treet på dette kartet.</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>Vis Polux-tremerker ved langt zoom</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>Send dyrkere for å høste poluxfrø</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>Klar for frøhøsting</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>Vekst: {0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>Vekst: {0}% vokst ({1} dager igjen)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>Områdeforurensning: {0} giftige avfallspakker</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>Tid til å rydde: {0} dager</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>Finn andre Polux-trær</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>Velg og sentrer det neste Polux-treet på dette kartet.</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>Vis Polux-tremerker ved langt zoom</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>Send dyrkere for å høste poluxfrø</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_SeedReady>Klar for frøhøsting</PoluxKeeper_SeedReady>
+</LanguageData>

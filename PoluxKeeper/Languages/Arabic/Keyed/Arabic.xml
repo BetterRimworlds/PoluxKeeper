@@ -1,2 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LanguageData><PoluxKeeper_Growth>النمو: {0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>النمو: {0}% مكتمل (يتبقى {1} يوم)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>تلوث المنطقة: {0} عبوات نفايات سامة</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>وقت التنظيف: {0} يوم</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>العثور على أشجار بولكس أخرى</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>تحديد شجرة بولكس التالية وتوسيط الكاميرا عليها في هذه الخريطة.</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>إظهار علامات أشجار بولكس عند التصغير</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>إرسال المزارعين لحصاد بذور بولكس</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>جاهزة لحصاد البذور</PoluxKeeper_SeedReady></LanguageData>
+<LanguageData>
+	<PoluxKeeper_Growth>النمو: {0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>النمو: {0}% مكتمل (يتبقى {1} يوم)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>تلوث المنطقة: {0} عبوات نفايات سامة</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>وقت التنظيف: {0} يوم</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>العثور على أشجار بولكس أخرى</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>تحديد شجرة بولكس التالية وتوسيط الكاميرا عليها في هذه الخريطة.</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>إظهار علامات أشجار بولكس عند التصغير</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>إرسال المزارعين لحصاد بذور بولكس</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_SeedReady>جاهزة لحصاد البذور</PoluxKeeper_SeedReady>
+</LanguageData>

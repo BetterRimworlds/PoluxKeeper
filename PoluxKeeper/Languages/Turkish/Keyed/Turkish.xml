@@ -1,1 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>Büyüme: {0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>Büyüme: {0}% büyüdü ({1} gün kaldı)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>Alan kirliliği: {0} zehirli atık paketi</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>Temizleme süresi: {0} gün</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>Diğer Polux ağaçlarını bul</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>Bu haritadaki sonraki Polux ağacını seçip kamerayı ortalar.</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>Uzak yakınlaştırmada Polux ağacı işaretlerini göster</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>Yetiştiricileri Polux tohumu toplamaya gönder</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>Tohum hasadına hazır</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>Büyüme: {0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>Büyüme: {0}% büyüdü ({1} gün kaldı)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>Alan kirliliği: {0} zehirli atık paketi</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>Temizleme süresi: {0} gün</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>Diğer Polux ağaçlarını bul</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>Bu haritadaki sonraki Polux ağacını seçip kamerayı ortalar.</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>Uzak yakınlaştırmada Polux ağacı işaretlerini göster</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>Yetiştiricileri Polux tohumu toplamaya gönder</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_SeedReady>Tohum hasadına hazır</PoluxKeeper_SeedReady>
+</LanguageData>

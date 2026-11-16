@@ -1,1 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>Рост: {0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>Рост: {0}% выращено (осталось {1} дн.)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>Загрязнение области: {0} упаковок токсичных отходов</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>Время на очистку: {0} дн.</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>Найти другие деревья Полукс</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>Выбрать и центрировать следующее дерево Полукс на этой карте.</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>Показывать метки деревьев Полукс при дальнем приближении</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>Отправлять фермеров собирать семена полукса</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>Готово к сбору семян</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>Рост: {0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>Рост: {0}% выращено (осталось {1} дн.)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>Загрязнение области: {0} упаковок токсичных отходов</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>Время на очистку: {0} дн.</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>Найти другие деревья Полукс</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>Выбрать и центрировать следующее дерево Полукс на этой карте.</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>Показывать метки деревьев Полукс при дальнем приближении</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>Отправлять фермеров собирать семена полукса</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_SeedReady>Готово к сбору семян</PoluxKeeper_SeedReady>
+</LanguageData>

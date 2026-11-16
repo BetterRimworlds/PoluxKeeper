@@ -1,1 +1,80 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>वृद्धि: {0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>वृद्धि: {0}% बढ़ा ({1} दिन शेष)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>क्षेत्र प्रदूषण: {0} विषैले कचरा पैकेट</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>सफ़ाई का समय: {0} दिन</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>अन्य पोलक्स वृक्ष खोजें</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>इस मानचित्र पर अगले पोलक्स वृक्ष को चुनकर कैमरा केंद्रित करें।</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>दूर ज़ूम पर पोलक्स वृक्ष चिह्न दिखाएँ</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>पोलक्स बीज काटने के लिए किसान भेजें</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>बीज की कटाई के लिए तैयार</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>वृद्धि: {0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>वृद्धि: {0}% बढ़ा ({1} दिन शेष)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>क्षेत्र प्रदूषण: {0} विषैले कचरा पैकेट</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>सफ़ाई का समय: {0} दिन</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>अन्य पोलक्स वृक्ष खोजें</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>इस मानचित्र पर अगले पोलक्स वृक्ष को चुनकर कैमरा केंद्रित करें।</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>दूर ज़ूम पर पोलक्स वृक्ष चिह्न दिखाएँ</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>पोलक्स बीज काटने के लिए किसान भेजें</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_ReadyToHarvest>पूरी तरह बढ़ा — कटाई के लिए तैयार</PoluxKeeper_ReadyToHarvest>
+	<PoluxKeeper_NotReadyToHarvest>पूरी तरह बढ़ने तक कटाई नहीं हो सकती</PoluxKeeper_NotReadyToHarvest>
+	<PoluxKeeper_ToxicRainPercent>विषैली वर्षा प्रत्येक पड़ोसी विश्व टाइल से {0} प्रदूषण हटाती है</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainLetter>विषैली वर्षा इसके साथ लगी विश्व टाइलों से प्रदूषण बहाकर यहाँ गिरा रही है।\n\n{0} विषैले कचरा पैकेट खुले में गिर चुके हैं। वे पहले से ही टूट रहे हैं, और वर्षा उन्हें पूरी तरह खत्म कर देगी। जब वे टूटते हैं तो जिस ज़मीन पर गिरे हैं उसे प्रदूषित करते हैं।\n\nउन पड़ोसी टाइलों से उतना ही प्रदूषण हटाया गया है।\n\nजो कोई छत के नीचे नहीं है, उसे विषैला संचय होगा — वही ज़हर जो विषैले अवपात से होता है। यह कुछ दिन रहता है, उतना ही जितना लू या शीत लहर चलती है।</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_CleanupMissing>सफ़ाई का रिकॉर्ड अभी उपलब्ध नहीं है।</PoluxKeeper_CleanupMissing>
+	<PoluxKeeper_CleanupSummary>{0} टाइल, {1} शून्य तक, {2} टाइल-इकाई</PoluxKeeper_CleanupSummary>
+	<PoluxKeeper_CleanupTiles>टाइल</PoluxKeeper_CleanupTiles>
+	<PoluxKeeper_CleanupNoTiles>अभी तक कोई विश्व टाइल साफ़ नहीं हुई है।</PoluxKeeper_CleanupNoTiles>
+	<PoluxKeeper_CleanupTile>टाइल {0} ({1}): {2}% हटाया गया</PoluxKeeper_CleanupTile>
+	<PoluxKeeper_CleanupTileClear>टाइल {0} ({1}): {2}% हटाया गया, शून्य तक पहुँचाया</PoluxKeeper_CleanupTileClear>
+	<PoluxKeeper_CleanupTilePlain>टाइल {0}: {1}% हटाया गया</PoluxKeeper_CleanupTilePlain>
+	<PoluxKeeper_CleanupTilePlainClear>टाइल {0}: {1}% हटाया गया, शून्य तक पहुँचाया</PoluxKeeper_CleanupTilePlainClear>
+	<PoluxKeeper_CleanupNow>अब {0}%।</PoluxKeeper_CleanupNow>
+	<PoluxKeeper_CleanupLayer>परत {0}</PoluxKeeper_CleanupLayer>
+	<PoluxKeeper_LeftMaps>शेष मानचित्र</PoluxKeeper_LeftMaps>
+	<PoluxKeeper_CleanupNoMaps>अभी तक कोई मानचित्र नहीं छोड़ा गया।</PoluxKeeper_CleanupNoMaps>
+	<PoluxKeeper_LeftMapTile>टाइल {0}</PoluxKeeper_LeftMapTile>
+	<PoluxKeeper_LeftMapPlace>टाइल {0} ({1})</PoluxKeeper_LeftMapPlace>
+	<PoluxKeeper_LeftMapTitle>{0}, {1}×{2}</PoluxKeeper_LeftMapTitle>
+	<PoluxKeeper_LeftMapTitleBiome>{0}, {1}, {2}×{3}</PoluxKeeper_LeftMapTitleBiome>
+	<PoluxKeeper_LeftPollution>छोड़ते समय प्रदूषण: {0}% ({1} / {2} कोष्ठ)</PoluxKeeper_LeftPollution>
+	<PoluxKeeper_LeftPollutionUnknown>छोड़ते समय प्रदूषण: अज्ञात</PoluxKeeper_LeftPollutionUnknown>
+	<PoluxKeeper_LeftAtGen>निर्माण के समय: {0}% ({1} कोष्ठ)। शुद्ध हटाया गया: {2} कोष्ठ</PoluxKeeper_LeftAtGen>
+	<PoluxKeeper_LeftAtGenUnknown>निर्माण के समय: अज्ञात</PoluxKeeper_LeftAtGenUnknown>
+	<PoluxKeeper_WasteAutomation>कचरा पैकेट की डिलीवरी स्वचालित करें</PoluxKeeper_WasteAutomation>
+	<PoluxKeeper_WasteAutomationDesc>सक्षम होने पर, एक कॉलोनिस्ट एक विषैला कचरा पैकेट इस वृक्ष के पास की खाली कोष्ठ तक ढोकर उसे फाड़ देता है, और अधिकतम दो पैकेटों का प्रदूषण कतार में रखता है ताकि वृक्ष को कभी ढोने वाले का इंतज़ार न करना पड़े। यह जानबूझकर प्रदूषण छोड़ता है, पैकेट के सड़ने का इंतज़ार करने के बजाय। प्रदूषण वृक्ष की जड़ों से फैल सकता है, आसपास के गुटों को नाराज़ कर सकता है, और कचरा पैकेट घटनाएँ भड़का सकता है। इसके लिए बायोटेक आवश्यक है।</PoluxKeeper_WasteAutomationDesc>
+	<PoluxKeeper_WasteStatus_Off>कचरा पैकेट स्वचालन: बंद</PoluxKeeper_WasteStatus_Off>
+	<PoluxKeeper_WasteStatus_Unavailable>कचरा पैकेट स्वचालन: अनुपलब्ध (बायोटेक प्रदूषण सक्रिय नहीं है)</PoluxKeeper_WasteStatus_Unavailable>
+	<PoluxKeeper_WasteStatus_NoPump>कचरा पैकेट स्वचालन: इस वृक्ष में प्रदूषण पंप नहीं है</PoluxKeeper_WasteStatus_NoPump>
+	<PoluxKeeper_WasteStatus_Failed>कचरा पैकेट स्वचालन: रुका हुआ, क्योंकि पिछले फाड़ने से कोई प्रदूषण नहीं निकला; पुनः प्रयास के लिए बंद करके फिर चालू करें</PoluxKeeper_WasteStatus_Failed>
+	<PoluxKeeper_WasteStatus_Delivering>कचरा पैकेट स्वचालन: एक कचरा पैकेट पहुँचाया जा रहा है</PoluxKeeper_WasteStatus_Delivering>
+	<PoluxKeeper_WasteStatus_Blocked>कचरा पैकेट स्वचालन: अवरुद्ध (इमारतें, आग, या वृक्ष अभी सफ़ाई नहीं कर सकता)</PoluxKeeper_WasteStatus_Blocked>
+	<PoluxKeeper_WasteStatus_WaitingForCleanup>कचरा पैकेट स्वचालन: वृक्ष के कतारबद्ध प्रदूषण के साफ़ होने की प्रतीक्षा</PoluxKeeper_WasteStatus_WaitingForCleanup>
+	<PoluxKeeper_WasteStatus_WaitingForOverlap>कचरा पैकेट स्वचालन: अतिव्यापी वृक्ष की डिलीवरी की प्रतीक्षा</PoluxKeeper_WasteStatus_WaitingForOverlap>
+	<PoluxKeeper_WasteStatus_WaitingForCell>कचरा पैकेट स्वचालन: जड़ों के भीतर कोई साफ़, अप्रदूषित कोष्ठ नहीं</PoluxKeeper_WasteStatus_WaitingForCell>
+	<PoluxKeeper_WasteStatus_WaitingForPack>कचरा पैकेट स्वचालन: पहुँच योग्य विषैले कचरा पैकेट की प्रतीक्षा</PoluxKeeper_WasteStatus_WaitingForPack>
+	<PoluxKeeper_WasteStatus_Ready>कचरा पैकेट स्वचालन: ढोने वाले के लिए तैयार</PoluxKeeper_WasteStatus_Ready>
+	<PoluxKeeper_AttractorIntensity>तीव्रता {0}%</PoluxKeeper_AttractorIntensity>
+	<PoluxKeeper_AttractorIntensityDesc>25 टाइल के भीतर हर प्रदूषित विश्व टाइल से {0} प्रतिशत अंक हटाएँ। फिर विषैली वर्षा {1} दिन चलती है, उतनी ही अवधि जितनी {0}% की प्राकृतिक विषैली वर्षा लेती है। चलने के दौरान ग्रिड को {2} किलोवाट देना होगा।</PoluxKeeper_AttractorIntensityDesc>
+	<PoluxKeeper_AttractorIntensityLocked>आकर्षक के चलते समय तीव्रता नहीं बदली जा सकती।</PoluxKeeper_AttractorIntensityLocked>
+	<PoluxKeeper_AttractorSlider>{0}%, {1} दिनों में</PoluxKeeper_AttractorSlider>
+	<PoluxKeeper_AttractorCharge>चार्ज</PoluxKeeper_AttractorCharge>
+	<PoluxKeeper_AttractorChargeDesc>2,000 किलोवाट खींचें, जब तक संधारित्र {0} किलोवाट-दिन न रख ले, जो चुनी गई तीव्रता का चार्ज है। 20% के लिए 10,000 किलोवाट-दिन चाहिए।</PoluxKeeper_AttractorChargeDesc>
+	<PoluxKeeper_AttractorStopCharge>चार्ज करना बंद करें</PoluxKeeper_AttractorStopCharge>
+	<PoluxKeeper_AttractorStopChargeDesc>बिजली खींचना बंद करें। पहले से संग्रहित चार्ज संधारित्र में बना रहता है।</PoluxKeeper_AttractorStopChargeDesc>
+	<PoluxKeeper_AttractorAlreadyCharged>संधारित्र में पहले से यह तीव्रता मौजूद है।</PoluxKeeper_AttractorAlreadyCharged>
+	<PoluxKeeper_AttractorStart>विषैली वर्षा आकर्षित करें</PoluxKeeper_AttractorStart>
+	<PoluxKeeper_AttractorStartDesc>{3} टाइल के भीतर प्रदूषित विश्व टाइलों से {0}% खींचकर विषैली वर्षा बाध्य करें। वर्षा {1} दिन चलती है और पूरे समय ग्रिड को {2} किलोवाट देना होगा।</PoluxKeeper_AttractorStartDesc>
+	<PoluxKeeper_AttractorShutdown>बंद करें</PoluxKeeper_AttractorShutdown>
+	<PoluxKeeper_AttractorShutdownDesc>वर्षा रोकें। मानचित्र पर पहले से लाया गया प्रदूषण बना रहता है। संधारित्र खर्च हो चुका है।</PoluxKeeper_AttractorShutdownDesc>
+	<PoluxKeeper_AttractorNoPollution>25 टाइल के भीतर कोई प्रदूषित विश्व टाइल नहीं।</PoluxKeeper_AttractorNoPollution>
+	<PoluxKeeper_AttractorNoGround>विषैले कचरा पैकेट गिराने के लिए कोई खुली ज़मीन नहीं।</PoluxKeeper_AttractorNoGround>
+	<PoluxKeeper_AttractorNotSurface>आकर्षक केवल ग्रह की सतह पर काम करता है।</PoluxKeeper_AttractorNotSurface>
+	<PoluxKeeper_AttractorNeedCharge>संधारित्र इस तीव्रता के लिए चार्ज नहीं है।</PoluxKeeper_AttractorNeedCharge>
+	<PoluxKeeper_AttractorPowerLost>विषैली वर्षा आकर्षक को {0} किलोवाट चाहिए। जब तक ग्रिड दे न सके, वर्षा रुकी रहेगी।</PoluxKeeper_AttractorPowerLost>
+	<PoluxKeeper_AttractorOnePerMap>एक मानचित्र पर एक ही विषैली वर्षा आकर्षक हो सकता है।</PoluxKeeper_AttractorOnePerMap>
+	<PoluxKeeper_AttractorLetterLabel>विषैली वर्षा आकर्षक</PoluxKeeper_AttractorLetterLabel>
+	<PoluxKeeper_AttractorLetter>आकर्षक प्रदूषण को भीतर की ओर बुला रहा है।\n\n{2} टाइल के भीतर {3} प्रदूषित विश्व टाइलों में से प्रत्येक से {0}% हटाया जाएगा। वर्षा {1} दिन चलती है। कचरा पैकेट तूफ़ान के बीच से, लगभग टूटे हुए, खुली ज़मीन पर गिरते हैं।\n\nजो कोई छत के नीचे नहीं है, उसे विषैला संचय होगा — वही ज़हर जो विषैले अवपात से होता है।</PoluxKeeper_AttractorLetter>
+	<PoluxKeeper_AttractorChargeReadout>संधारित्र: {0} / {1} किलोवाट-दिन</PoluxKeeper_AttractorChargeReadout>
+	<PoluxKeeper_AttractorCharging>2,000 किलोवाट पर चार्ज हो रहा है।</PoluxKeeper_AttractorCharging>
+	<PoluxKeeper_AttractorReady>{0}% ({1} दिन) के लिए चार्ज हो गया।</PoluxKeeper_AttractorReady>
+	<PoluxKeeper_AttractorRunning>{3} किलोवाट पर {1} दिनों में {0}% खींचा जा रहा है ({2}% पूरा)। गिरे कचरा पैकेट: {4}।</PoluxKeeper_AttractorRunning>
+	<PoluxKeeper_AttractorWaiting>{0} किलोवाट की प्रतीक्षा।</PoluxKeeper_AttractorWaiting>
+	<PoluxKeeper_AttractorBuildingLabel>विषैली वर्षा आकर्षक</PoluxKeeper_AttractorBuildingLabel>
+	<PoluxKeeper_AttractorBuildingDesc>एक मौसम नियंत्रक जो प्रदूषण को भीतर की ओर बुलाने के लिए तैयार किया गया है। चलते समय विषैली वर्षा होती है और 25 टाइल के भीतर हर प्रदूषित विश्व टाइल चुनी गई मात्रा में प्रदूषण खोती है। वह प्रदूषण यहाँ लगभग टूटे विषैले कचरा पैकेटों के रूप में गिरता है।\n\nमात्रा और वर्षा की अवधि वही जोड़े हैं जो विषैली वर्षा के रोल में इस्तेमाल होते हैं। एक प्रतिशत 1 दिन लेता है। बीस प्रतिशत 15 दिन लेता है। हर अंक पूरे विश्व टाइल का एक प्रतिशत अंक है।\n\nचार्ज करने पर 2,000 किलोवाट खींचा जाता है, जब तक संधारित्र चुनी गई तीव्रता रख न ले। बीस प्रतिशत के लिए 10,000 किलोवाट-दिन चाहिए, इसलिए पूरा चार्ज पाँच दिन लेता है। वर्षा शुरू होने पर ग्रिड को वह तीव्रता लगातार देनी होती है: 1% पर 500 किलोवाट, और 20% पर 10,000 किलोवाट, वर्षा के हर दिन। अगर ग्रिड कम पड़े तो वर्षा रुक जाती है।</PoluxKeeper_AttractorBuildingDesc>
+	<PoluxKeeper_AttractorConditionLabel>आकर्षित विषैली वर्षा</PoluxKeeper_AttractorConditionLabel>
+	<PoluxKeeper_AttractorConditionDesc>विषैली वर्षा आकर्षक 25 टाइल के भीतर की विश्व टाइलों से प्रदूषण खींच रहा है और इस मानचित्र पर विषैली वर्षा बाध्य कर रहा है।</PoluxKeeper_AttractorConditionDesc>
+	<PoluxKeeper_AttractorEnded>विषैली वर्षा आकर्षक रुक गया है।</PoluxKeeper_AttractorEnded>
+	<PoluxKeeper_SeedReady>बीज की कटाई के लिए तैयार</PoluxKeeper_SeedReady>
+</LanguageData>

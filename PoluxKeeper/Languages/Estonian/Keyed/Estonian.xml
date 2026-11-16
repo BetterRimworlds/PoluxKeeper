@@ -1,1 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>Kasv: {0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>Kasv: {0}% kasvanud ({1} päeva jäänud)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>Piirkonna reostus: {0} mürgijäätmepaketti</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>Puhastamise aeg: {0} päeva</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>Leia teised Poluxi puud</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>Vali kaardil järgmine Poluxi puu ja tsentreeri kaamera sellele.</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>Näita Poluxi puude markereid kaugelt suumides</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>Saada kasvatajad poluxi seemneid koristama</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>Valmis seemneid koristama</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>Kasv: {0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>Kasv: {0}% kasvanud ({1} päeva jäänud)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>Piirkonna reostus: {0} mürgijäätmepaketti</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>Puhastamise aeg: {0} päeva</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>Leia teised Poluxi puud</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>Vali kaardil järgmine Poluxi puu ja tsentreeri kaamera sellele.</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>Näita Poluxi puude markereid kaugelt suumides</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>Saada kasvatajad poluxi seemneid koristama</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_SeedReady>Valmis seemneid koristama</PoluxKeeper_SeedReady>
+</LanguageData>

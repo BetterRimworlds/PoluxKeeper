@@ -1,1 +1,79 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>Croissance : {0} %</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>Croissance : {0} % atteint ({1} jours restants)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>Pollution de la zone : {0} poches de déchets toxiques</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>Temps de nettoyage : {0} jours</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>Trouver d’autres arbres Polux</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>Sélectionner et centrer la caméra sur le prochain arbre Polux de cette carte.</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>Afficher les marqueurs des arbres Polux en zoom éloigné</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>Envoyer les cultivateurs récolter les graines de Polux</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>Prêt pour la récolte des graines</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>Croissance : {0} %</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>Croissance : {0} % atteint ({1} jours restants)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>Pollution de la zone : {0} déchets toxiques</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>Temps de nettoyage : {0} jours</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>Trouver d’autres arbres Polux</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>Sélectionner et centrer la caméra sur le prochain arbre Polux de cette carte.</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>Afficher les marqueurs des arbres Polux en zoom éloigné</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>Envoyer les cultivateurs récolter les arbres Polux</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_ReadyToHarvest>Arrivé à maturité : prêt à être récolté</PoluxKeeper_ReadyToHarvest>
+	<PoluxKeeper_NotReadyToHarvest>Impossible à récolter avant maturité complète</PoluxKeeper_NotReadyToHarvest>
+	<PoluxKeeper_ToxicRainPercent>La pluie toxique emporte {0} de la pollution sur chaque case du monde voisine</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainLetter>La pluie toxique lave la pollution des cases du monde qui bordent celle-ci et la dépose ici.\n\n{0} déchets toxiques sont tombés à découvert. Ils se désagrègent déjà et la pluie achèvera de les détruire. Lorsqu’ils se décomposent, ils polluent le sol sur lequel ils sont tombés.\n\nLa même quantité de pollution a été retirée de ces cases voisines.\n\nQuiconque n’est pas sous un toit subit une accumulation toxique, le même empoisonnement que les retombées toxiques. Elle dure quelques jours, la même durée qu’une canicule ou une vague de froid.</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_CleanupMissing>Le registre de nettoyage n’est pas encore disponible.</PoluxKeeper_CleanupMissing>
+	<PoluxKeeper_CleanupSummary>{0} cases, {1} ramenées à zéro, {2} unités de case</PoluxKeeper_CleanupSummary>
+	<PoluxKeeper_CleanupTiles>Cases</PoluxKeeper_CleanupTiles>
+	<PoluxKeeper_CleanupNoTiles>Aucune case du monde n’a encore été nettoyée.</PoluxKeeper_CleanupNoTiles>
+	<PoluxKeeper_CleanupTile>Case {0} ({1}) : {2} % éliminés</PoluxKeeper_CleanupTile>
+	<PoluxKeeper_CleanupTileClear>Case {0} ({1}) : {2} % éliminés, ramenée à zéro</PoluxKeeper_CleanupTileClear>
+	<PoluxKeeper_CleanupTilePlain>Case {0} : {1} % éliminés</PoluxKeeper_CleanupTilePlain>
+	<PoluxKeeper_CleanupTilePlainClear>Case {0} : {1} % éliminés, ramenée à zéro</PoluxKeeper_CleanupTilePlainClear>
+	<PoluxKeeper_CleanupNow>Maintenant {0} %.</PoluxKeeper_CleanupNow>
+	<PoluxKeeper_CleanupLayer>couche {0}</PoluxKeeper_CleanupLayer>
+	<PoluxKeeper_LeftMaps>Cartes restantes</PoluxKeeper_LeftMaps>
+	<PoluxKeeper_CleanupNoMaps>Aucune carte n’a encore été abandonnée.</PoluxKeeper_CleanupNoMaps>
+	<PoluxKeeper_LeftMapTile>case {0}</PoluxKeeper_LeftMapTile>
+	<PoluxKeeper_LeftMapPlace>case {0} ({1})</PoluxKeeper_LeftMapPlace>
+	<PoluxKeeper_LeftMapTitle>{0}, {1}×{2}</PoluxKeeper_LeftMapTitle>
+	<PoluxKeeper_LeftMapTitleBiome>{0}, {1}, {2}×{3}</PoluxKeeper_LeftMapTitleBiome>
+	<PoluxKeeper_LeftPollution>Pollution au départ : {0} % ({1} / {2} cases)</PoluxKeeper_LeftPollution>
+	<PoluxKeeper_LeftPollutionUnknown>Pollution au départ : inconnue</PoluxKeeper_LeftPollutionUnknown>
+	<PoluxKeeper_LeftAtGen>À la génération : {0} % ({1} cases). Élimination nette : {2} cases</PoluxKeeper_LeftAtGen>
+	<PoluxKeeper_LeftAtGenUnknown>À la génération : inconnue</PoluxKeeper_LeftAtGenUnknown>
+	<PoluxKeeper_WasteAutomation>Automatiser la livraison de déchets toxiques</PoluxKeeper_WasteAutomation>
+	<PoluxKeeper_WasteAutomationDesc>Lorsque cette option est activée, un colon transporte un déchet toxique jusqu’à une case libre à côté de cet arbre et le fait éclater, en gardant jusqu’à deux déchets toxiques en attente pour que l’arbre n’attende jamais un transporteur. Cela libère délibérément de la pollution au lieu d’attendre que le déchet se détériore. La pollution peut se propager par les racines de l’arbre, fâcher les factions voisines et déclencher des incidents de déchets. Nécessite Biotech.</PoluxKeeper_WasteAutomationDesc>
+	<PoluxKeeper_WasteStatus_Off>Automatisation des déchets : désactivée</PoluxKeeper_WasteStatus_Off>
+	<PoluxKeeper_WasteStatus_Unavailable>Automatisation des déchets : indisponible (la pollution de Biotech n’est pas active)</PoluxKeeper_WasteStatus_Unavailable>
+	<PoluxKeeper_WasteStatus_NoPump>Automatisation des déchets : cet arbre n’a pas de pompe à pollution</PoluxKeeper_WasteStatus_NoPump>
+	<PoluxKeeper_WasteStatus_Failed>Automatisation des déchets : en pause car la dernière rupture n’a libéré aucune pollution ; désactivez puis réactivez pour réessayer</PoluxKeeper_WasteStatus_Failed>
+	<PoluxKeeper_WasteStatus_Delivering>Automatisation des déchets : livraison d’un déchet</PoluxKeeper_WasteStatus_Delivering>
+	<PoluxKeeper_WasteStatus_Blocked>Automatisation des déchets : bloquée (bâtiments, incendie ou l’arbre ne peut pas nettoyer pour le moment)</PoluxKeeper_WasteStatus_Blocked>
+	<PoluxKeeper_WasteStatus_WaitingForCleanup>Automatisation des déchets : en attente que l’arbre nettoie la pollution en file d’attente</PoluxKeeper_WasteStatus_WaitingForCleanup>
+	<PoluxKeeper_WasteStatus_WaitingForOverlap>Automatisation des déchets : en attente de la livraison d’un arbre qui se chevauche</PoluxKeeper_WasteStatus_WaitingForOverlap>
+	<PoluxKeeper_WasteStatus_WaitingForCell>Automatisation des déchets : aucune case libre et non polluée dans les racines</PoluxKeeper_WasteStatus_WaitingForCell>
+	<PoluxKeeper_WasteStatus_WaitingForPack>Automatisation des déchets : en attente d’un déchet toxique accessible</PoluxKeeper_WasteStatus_WaitingForPack>
+	<PoluxKeeper_WasteStatus_Ready>Automatisation des déchets : prête pour un transporteur</PoluxKeeper_WasteStatus_Ready>
+	<PoluxKeeper_AttractorIntensity>Intensité {0} %</PoluxKeeper_AttractorIntensity>
+	<PoluxKeeper_AttractorIntensityDesc>Retire {0} points de pourcentage à chaque case du monde polluée dans un rayon de 25 cases. La pluie toxique dure alors {1} jours, la même durée qu’une pluie toxique naturelle de {0} %. Pendant son fonctionnement, le réseau doit fournir {2} kW.</PoluxKeeper_AttractorIntensityDesc>
+	<PoluxKeeper_AttractorIntensityLocked>L’intensité ne peut pas être modifiée pendant que l’attracteur fonctionne.</PoluxKeeper_AttractorIntensityLocked>
+	<PoluxKeeper_AttractorSlider>{0} % sur {1} jours</PoluxKeeper_AttractorSlider>
+	<PoluxKeeper_AttractorCharge>Charger</PoluxKeeper_AttractorCharge>
+	<PoluxKeeper_AttractorChargeDesc>Consomme 2 000 kW jusqu’à ce que le condensateur stocke {0} kW-jours, la charge nécessaire pour l’intensité sélectionnée. 20 % nécessitent 10 000 kW-jours.</PoluxKeeper_AttractorChargeDesc>
+	<PoluxKeeper_AttractorStopCharge>Arrêter la charge</PoluxKeeper_AttractorStopCharge>
+	<PoluxKeeper_AttractorStopChargeDesc>Arrête de consommer de l’énergie. La charge déjà stockée reste dans le condensateur.</PoluxKeeper_AttractorStopChargeDesc>
+	<PoluxKeeper_AttractorAlreadyCharged>Le condensateur dispose déjà de la charge pour cette intensité.</PoluxKeeper_AttractorAlreadyCharged>
+	<PoluxKeeper_AttractorStart>Attirer une pluie toxique</PoluxKeeper_AttractorStart>
+	<PoluxKeeper_AttractorStartDesc>Force une pluie toxique et retire {0} % aux cases du monde polluées dans un rayon de {3} cases. La pluie dure {1} jours et le réseau doit fournir {2} kW pendant toute sa durée.</PoluxKeeper_AttractorStartDesc>
+	<PoluxKeeper_AttractorShutdown>Arrêter</PoluxKeeper_AttractorShutdown>
+	<PoluxKeeper_AttractorShutdownDesc>Arrête la pluie. La pollution déjà amenée sur la carte reste. Le condensateur est vidé.</PoluxKeeper_AttractorShutdownDesc>
+	<PoluxKeeper_AttractorNoPollution>Aucune case du monde polluée dans un rayon de 25 cases.</PoluxKeeper_AttractorNoPollution>
+	<PoluxKeeper_AttractorNoGround>Aucun sol dégagé où déposer des déchets toxiques.</PoluxKeeper_AttractorNoGround>
+	<PoluxKeeper_AttractorNotSurface>L’attracteur ne fonctionne qu’à la surface de la planète.</PoluxKeeper_AttractorNotSurface>
+	<PoluxKeeper_AttractorNeedCharge>Le condensateur n’est pas chargé pour cette intensité.</PoluxKeeper_AttractorNeedCharge>
+	<PoluxKeeper_AttractorPowerLost>L’attracteur de pluie toxique a besoin de {0} kW. La pluie est suspendue jusqu’à ce que le réseau puisse les fournir.</PoluxKeeper_AttractorPowerLost>
+	<PoluxKeeper_AttractorOnePerMap>Une carte ne peut contenir qu’un seul attracteur de pluie toxique.</PoluxKeeper_AttractorOnePerMap>
+	<PoluxKeeper_AttractorLetterLabel>Attracteur de pluie toxique</PoluxKeeper_AttractorLetterLabel>
+	<PoluxKeeper_AttractorLetter>L’attracteur attire la pollution vers ici.\n\n{0} % seront retirés à chacune des {3} cases du monde polluées dans un rayon de {2} cases. La pluie dure {1} jours. Des déchets toxiques traversent la tempête, déjà presque détruits, et tombent sur un sol dégagé.\n\nQuiconque n’est pas sous un toit subit une accumulation toxique, le même empoisonnement que les retombées toxiques.</PoluxKeeper_AttractorLetter>
+	<PoluxKeeper_AttractorChargeReadout>Condensateur : {0} / {1} kW-jours</PoluxKeeper_AttractorChargeReadout>
+	<PoluxKeeper_AttractorCharging>Charge à 2 000 kW.</PoluxKeeper_AttractorCharging>
+	<PoluxKeeper_AttractorReady>Chargé pour {0} % ({1} jours).</PoluxKeeper_AttractorReady>
+	<PoluxKeeper_AttractorRunning>Retrait de {0} % sur {1} jours ({2} % effectués) à {3} kW. Déchets tombés : {4}.</PoluxKeeper_AttractorRunning>
+	<PoluxKeeper_AttractorWaiting>En attente de {0} kW.</PoluxKeeper_AttractorWaiting>
+	<PoluxKeeper_AttractorBuildingLabel>attracteur de pluie toxique</PoluxKeeper_AttractorBuildingLabel>
+	<PoluxKeeper_AttractorBuildingDesc>Un contrôleur météorologique réglé pour attirer la pollution vers ici. Pendant qu’il fonctionne, une pluie toxique tombe et chaque case du monde polluée dans un rayon de 25 cases perd la quantité de pollution choisie. Cette pollution retombe ici sous forme de déchets toxiques presque détruits.\n\nLa quantité et la durée de la pluie suivent les mêmes paires qu’un tirage de pluie toxique. 1 % dure 1 jour. 20 % durent 15 jours. Chaque point représente un point de pourcentage d’une case du monde entière.\n\nLa charge consomme 2 000 kW jusqu’à ce que le condensateur stocke l’intensité sélectionnée. 20 % nécessitent 10 000 kW-jours, donc la charge complète prend cinq jours. Une fois la pluie commencée, le réseau doit continuer à fournir cette intensité : 500 kW à 1 %, et 10 000 kW à 20 %, pour chaque jour que dure la pluie. Si le réseau ne suffit pas, la pluie est suspendue.</PoluxKeeper_AttractorBuildingDesc>
+	<PoluxKeeper_AttractorConditionLabel>pluie toxique attirée</PoluxKeeper_AttractorConditionLabel>
+	<PoluxKeeper_AttractorConditionDesc>L’attracteur de pluie toxique attire la pollution des cases du monde dans un rayon de 25 cases et force une pluie toxique sur cette carte.</PoluxKeeper_AttractorConditionDesc>
+	<PoluxKeeper_AttractorEnded>L’attracteur de pluie toxique s’est arrêté.</PoluxKeeper_AttractorEnded>
+</LanguageData>

@@ -1,1 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>成長度：{0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>成長度：{0}% 成長済み（残り {1} 日）</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>周辺汚染：{0} 個の有毒廃棄物パック</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>清掃時間：{0} 日</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>他のポルクスの木を探す</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>このマップの次のポルクスの木を選択して画面中央に表示します。</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>遠くにズームしたときにポルクスの木のマーカーを表示</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>栽培者にポルクスの種を収穫させる</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>種の収穫が可能</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>成長度：{0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>成長度：{0}% 成長済み（残り {1} 日）</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>周辺汚染：{0} 個の有毒廃棄物パック</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>清掃時間：{0} 日</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>他のポルクスの木を探す</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>このマップの次のポルクスの木を選択して画面中央に表示します。</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>遠くにズームしたときにポルクスの木のマーカーを表示</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>栽培者にポルクスの種を収穫させる</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_SeedReady>種の収穫が可能</PoluxKeeper_SeedReady>
+</LanguageData>

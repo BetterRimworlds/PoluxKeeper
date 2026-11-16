@@ -1,1 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>Növekedés: {0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>Növekedés: {0}% nőtt ({1} nap van hátra)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>Terület szennyezettsége: {0} mérgező hulladékcsomag</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>Tisztítási idő: {0} nap</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>Más Polux-fák keresése</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>Kiválasztja és középre helyezi a következő Polux-fát a térképen.</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>Polux-fa jelölők megjelenítése távoli zoomnál</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>A termesztők automatikusan szedjék a Polux-magokat</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>Kész a magbetakarításra</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>Növekedés: {0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>Növekedés: {0}% nőtt ({1} nap van hátra)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>Terület szennyezettsége: {0} mérgező hulladékcsomag</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>Tisztítási idő: {0} nap</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>Más Polux-fák keresése</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>Kiválasztja és középre helyezi a következő Polux-fát a térképen.</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>Polux-fa jelölők megjelenítése távoli zoomnál</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>A termesztők automatikusan szedjék a Polux-magokat</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_SeedReady>Kész a magbetakarításra</PoluxKeeper_SeedReady>
+</LanguageData>

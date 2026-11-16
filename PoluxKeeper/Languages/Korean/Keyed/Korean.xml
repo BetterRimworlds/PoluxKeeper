@@ -1,1 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><LanguageData><PoluxKeeper_Growth>성장: {0}%</PoluxKeeper_Growth><PoluxKeeper_GrowthWithRemaining>성장: {0}% 자람 ({1}일 남음)</PoluxKeeper_GrowthWithRemaining><PoluxKeeper_LocalPollution>지역 오염: {0}개의 독성 폐기물 팩</PoluxKeeper_LocalPollution><PoluxKeeper_TimeToClean>청소 시간: {0}일</PoluxKeeper_TimeToClean><PoluxKeeper_FindOtherTrees>다른 폴룩스 나무 찾기</PoluxKeeper_FindOtherTrees><PoluxKeeper_FindOtherTreesDesc>이 맵의 다음 폴룩스 나무를 선택하고 화면 중앙에 표시합니다.</PoluxKeeper_FindOtherTreesDesc><PoluxKeeper_ShowMarkers>멀리 확대했을 때 폴룩스 나무 표시</PoluxKeeper_ShowMarkers><PoluxKeeper_AutoHarvestSeeds>재배자가 폴룩스 씨앗을 수확하게 함</PoluxKeeper_AutoHarvestSeeds><PoluxKeeper_SeedReady>씨앗 수확 가능</PoluxKeeper_SeedReady></LanguageData>
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+	<PoluxKeeper_Growth>성장: {0}%</PoluxKeeper_Growth>
+	<PoluxKeeper_GrowthWithRemaining>성장: {0}% 자람 ({1}일 남음)</PoluxKeeper_GrowthWithRemaining>
+	<PoluxKeeper_LocalPollution>지역 오염: {0}개의 독성 폐기물 팩</PoluxKeeper_LocalPollution>
+	<PoluxKeeper_TimeToClean>청소 시간: {0}일</PoluxKeeper_TimeToClean>
+	<PoluxKeeper_FindOtherTrees>다른 폴룩스 나무 찾기</PoluxKeeper_FindOtherTrees>
+	<PoluxKeeper_FindOtherTreesDesc>이 맵의 다음 폴룩스 나무를 선택하고 화면 중앙에 표시합니다.</PoluxKeeper_FindOtherTreesDesc>
+	<PoluxKeeper_ShowMarkers>멀리 확대했을 때 폴룩스 나무 표시</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_AutoHarvestSeeds>재배자가 폴룩스 씨앗을 수확하게 함</PoluxKeeper_AutoHarvestSeeds>
+	<PoluxKeeper_SeedReady>씨앗 수확 가능</PoluxKeeper_SeedReady>
+</LanguageData>
