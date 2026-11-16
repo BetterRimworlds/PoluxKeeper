@@ -45,4 +45,30 @@
   <PoluxKeeper_WasteStatus_WaitingForCell>Wastepack automation: no clear, unpolluted cell within the roots</PoluxKeeper_WasteStatus_WaitingForCell>
   <PoluxKeeper_WasteStatus_WaitingForPack>Wastepack automation: waiting for a reachable toxic wastepack</PoluxKeeper_WasteStatus_WaitingForPack>
   <PoluxKeeper_WasteStatus_Ready>Wastepack automation: ready for a hauler</PoluxKeeper_WasteStatus_Ready>
+  <PoluxKeeper_AttractorIntensity>Intensity {0}%</PoluxKeeper_AttractorIntensity>
+  <PoluxKeeper_AttractorIntensityDesc>Pull {0} percentage points off every polluted world tile within 25 tiles. Toxic rain then lasts {1} days, the same length a natural toxic rain of {0}% uses. While it runs the grid must supply {2} kW.</PoluxKeeper_AttractorIntensityDesc>
+  <PoluxKeeper_AttractorIntensityLocked>The intensity cannot change while the attractor is running.</PoluxKeeper_AttractorIntensityLocked>
+  <PoluxKeeper_AttractorSlider>{0}% over {1} days</PoluxKeeper_AttractorSlider>
+  <PoluxKeeper_AttractorCharge>Charge</PoluxKeeper_AttractorCharge>
+  <PoluxKeeper_AttractorChargeDesc>Draw 2,000 kW until the capacitor holds {0} kW-days, the charge for the selected intensity. 20% needs 10,000 kW-days.</PoluxKeeper_AttractorChargeDesc>
+  <PoluxKeeper_AttractorStopCharge>Stop charging</PoluxKeeper_AttractorStopCharge>
+  <PoluxKeeper_AttractorStopChargeDesc>Stop drawing power. The charge already stored stays in the capacitor.</PoluxKeeper_AttractorStopChargeDesc>
+  <PoluxKeeper_AttractorAlreadyCharged>The capacitor already holds this intensity.</PoluxKeeper_AttractorAlreadyCharged>
+  <PoluxKeeper_AttractorStart>Attract toxic rain</PoluxKeeper_AttractorStart>
+  <PoluxKeeper_AttractorStartDesc>Force toxic rain and pull {0}% off polluted world tiles within {3} tiles. The rain lasts {1} days and the grid must supply {2} kW the whole time.</PoluxKeeper_AttractorStartDesc>
+  <PoluxKeeper_AttractorShutdown>Shut down</PoluxKeeper_AttractorShutdown>
+  <PoluxKeeper_AttractorShutdownDesc>Stop the rain. Pollution already brought onto the map stays. The capacitor is spent.</PoluxKeeper_AttractorShutdownDesc>
+  <PoluxKeeper_AttractorNoPollution>No polluted world tiles within 25 tiles.</PoluxKeeper_AttractorNoPollution>
+  <PoluxKeeper_AttractorNoGround>No open ground to drop toxic wastepacks on.</PoluxKeeper_AttractorNoGround>
+  <PoluxKeeper_AttractorNotSurface>The attractor only works on the planet surface.</PoluxKeeper_AttractorNotSurface>
+  <PoluxKeeper_AttractorNeedCharge>The capacitor is not charged for this intensity.</PoluxKeeper_AttractorNeedCharge>
+  <PoluxKeeper_AttractorPowerLost>The toxic rain attractor needs {0} kW. The rain pauses until the grid can supply it.</PoluxKeeper_AttractorPowerLost>
+  <PoluxKeeper_AttractorOnePerMap>A map can hold one toxic rain attractor.</PoluxKeeper_AttractorOnePerMap>
+  <PoluxKeeper_AttractorLetterLabel>Toxic rain attractor</PoluxKeeper_AttractorLetterLabel>
+  <PoluxKeeper_AttractorLetter>The attractor is calling pollution inward.\n\n{0}% will be taken off each of {3} polluted world tiles within {2} tiles. The rain lasts {1} days. Wastepacks land through the storm, already nearly broken, on open ground.\n\nAnyone not under a roof takes toxic buildup, the same poisoning as toxic fallout.</PoluxKeeper_AttractorLetter>
+  <PoluxKeeper_AttractorChargeReadout>Capacitor: {0} / {1} kW-days</PoluxKeeper_AttractorChargeReadout>
+  <PoluxKeeper_AttractorCharging>Charging at 2,000 kW.</PoluxKeeper_AttractorCharging>
+  <PoluxKeeper_AttractorReady>Charged for {0}% ({1} days).</PoluxKeeper_AttractorReady>
+  <PoluxKeeper_AttractorRunning>Pulling {0}% over {1} days ({2}% done) at {3} kW. Wastepacks landed: {4}.</PoluxKeeper_AttractorRunning>
+  <PoluxKeeper_AttractorWaiting>Waiting for {0} kW.</PoluxKeeper_AttractorWaiting>
 </LanguageData>

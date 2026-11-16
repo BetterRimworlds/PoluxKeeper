@@ -23,6 +23,7 @@ public static class PoluxKeeperDefOf
 {
     public static GameConditionDef ToxicRain;
     public static GameConditionDef ToxicRainWeather;
+    public static GameConditionDef ToxicRainAttractor;
 
     static PoluxKeeperDefOf()
     {
@@ -164,10 +165,79 @@ public static class ToxicRainTransfer
             return 0;
 
         List<IntVec3> cells = OpenCells(map);
-        if (cells.Count == 0)
+        cells.Shuffle();
+        return Place(map, sources, cells);
+    }
+
+    // Moves a requested amount of pollution off each tile, as whole wastepacks.
+    // A partial slice places only whole packs. The closing slice rounds the
+    // remainder up the same way a toxic-rain visit does. Cells is reused and
+    // filled once so a long attractor run does not rescan the map every tick.
+    public static void MovePollution(Map map, List<PollutionPull> pulls, List<IntVec3> cells)
+    {
+        CompProperties_DissolutionEffectPollution props =
+            ThingDefOf.Wastepack.GetCompProperties<CompProperties_DissolutionEffectPollution>();
+        if (props == null || props.tilePollutionPerDissolution <= 0f || map?.Tile.Valid != true
+            || pulls == null || pulls.Count == 0)
+            return;
+
+        var sources = new List<Source>();
+        for (int i = 0; i < pulls.Count; i++)
+        {
+            PollutionPull pull = pulls[i];
+            pull.Removed = 0f;
+            pull.Packs = 0;
+            if (pull.Requested <= 0f || !pull.Tile.Valid)
+                continue;
+
+            Tile worldTile = Find.WorldGrid[pull.Tile];
+            if (worldTile == null || worldTile.pollution <= 0f)
+                continue;
+
+            float perPack = props.tilePollutionPerDissolution;
+            if (worldTile.WaterCovered)
+                perPack *= props.waterTilePollutionFactor;
+            if (perPack <= 0f)
+                continue;
+
+            float removedHere = Mathf.Min(worldTile.pollution, pull.Requested);
+            int packs = pull.FinalSlice
+                ? Mathf.CeilToInt(removedHere / perPack - 0.0001f)
+                : Mathf.FloorToInt(removedHere / perPack + 0.0001f);
+            if (packs <= 0)
+                continue;
+
+            sources.Add(new Source(pull.Tile, packs, perPack));
+        }
+
+        if (cells != null && cells.Count == 0)
+        {
+            List<IntVec3> open = OpenCells(map);
+            open.Shuffle();
+            cells.AddRange(open);
+        }
+
+        Place(map, sources, cells ?? OpenCells(map));
+
+        for (int i = 0; i < sources.Count; i++)
+        {
+            for (int j = 0; j < pulls.Count; j++)
+            {
+                if (pulls[j].Tile != sources[i].Tile)
+                    continue;
+
+                pulls[j].Removed = sources[i].Removed;
+                pulls[j].Packs = sources[i].Placed;
+                break;
+            }
+        }
+    }
+
+    private static int Place(Map map, List<Source> sources, List<IntVec3> cells)
+    {
+        if (sources == null || sources.Count == 0 || cells == null || cells.Count == 0 || map == null)
             return 0;
 
-        cells.Shuffle();
         int placed = 0;
         int cursor = 0;
         int cellIndex = 0;
@@ -209,8 +279,9 @@ public static class ToxicRainTransfer
             worldTile.pollution = Mathf.Max(0f, before - sources[i].Placed * sources[i].PerPack);
             Find.World.renderer.Notify_TilePollutionChanged(sources[i].Tile);
             float removed = before - worldTile.pollution;
+            sources[i].Removed = removed;
             bool leftClear = worldTile.pollution <= 0f;
-            // Record the pollution that actually left this bordering tile.
+            // Record the pollution that actually left this world tile.
             // Years of visits add onto the same records, and abandon keeps the
             // world-level total even after this map's own record is gone.
             Find.World?.GetComponent<PlanetRestoration>()
@@ -222,7 +293,7 @@ public static class ToxicRainTransfer
         return placed;
     }
 
-    private static bool HasOpenGround(Map map)
+    public static bool HasOpenGround(Map map)
     {
         foreach (IntVec3 cell in map.AllCells)
         {
@@ -293,6 +364,7 @@ public static class ToxicRainTransfer
         public readonly int Packs;
         public readonly float PerPack;
         public int Placed;
+        public float Removed;
 
         public Source(PlanetTile tile, int packs, float perPack)
         {
@@ -301,6 +373,16 @@ public static class ToxicRainTransfer
             PerPack = perPack;
         }
     }
+}
+
+// One requested subtraction for ToxicRainTransfer.MovePollution.
+public sealed class PollutionPull
+{
+    public PlanetTile Tile;
+    public float Requested;
+    public bool FinalSlice;
+    public float Removed;
+    public int Packs;
 }
 
 // One record per map for a single toxic-rain visit, shared by the weather
@@ -312,12 +394,16 @@ public sealed class ToxicRainMapComponent : MapComponent
     private bool visitStarted;
     private int percentThisVisit;
     private int packsDroppedThisVisit;
+    private bool attractorVisit;
+    private int attractorDurationTicks;
 
     public ToxicRainMapComponent(Map map) : base(map) { }
 
     public bool VisitStarted => visitStarted;
     public int PercentThisVisit => percentThisVisit;
     public int PacksDroppedThisVisit => packsDroppedThisVisit;
+    public bool AttractorVisit => attractorVisit;
+    public int AttractorDurationTicks => attractorDurationTicks;
 
     public override void ExposeData()
     {
@@ -325,6 +411,8 @@ public sealed class ToxicRainMapComponent : MapComponent
         Scribe_Values.Look(ref visitStarted, "visitStarted", false);
         Scribe_Values.Look(ref percentThisVisit, "percentThisVisit", 0);
         Scribe_Values.Look(ref packsDroppedThisVisit, "packsDroppedThisVisit", 0);
+        Scribe_Values.Look(ref attractorVisit, "attractorVisit", false);
+        Scribe_Values.Look(ref attractorDurationTicks, "attractorDurationTicks", 0);
     }
 
     public void BeginVisit(int percent)
@@ -332,6 +420,22 @@ public sealed class ToxicRainMapComponent : MapComponent
         visitStarted = true;
         percentThisVisit = percent;
         packsDroppedThisVisit = 0;
+    }
+
+    // The attractor owns this visit. Weather entry and the incident must not
+    // take a second share off the neighboring tiles while it is set.
+    public void BeginAttractorVisit(int percent, int durationTicks)
+    {
+        visitStarted = true;
+        percentThisVisit = percent;
+        packsDroppedThisVisit = 0;
+        attractorVisit = true;
+        attractorDurationTicks = durationTicks;
+    }
+
+    public void SetAttractorRemaining(int ticks)
+    {
+        attractorDurationTicks = ticks;
     }
 
     public void RecordDump(int packs)
@@ -344,6 +448,8 @@ public sealed class ToxicRainMapComponent : MapComponent
         visitStarted = false;
         percentThisVisit = 0;
         packsDroppedThisVisit = 0;
+        attractorVisit = false;
+        attractorDurationTicks = 0;
     }
 }
 
@@ -361,6 +467,9 @@ public class WeatherWorker_ToxicRain : WeatherWorker
         base.OnWeatherStart(map);
 
         ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
+        if (record != null && record.AttractorVisit)
+            return;
+
         if (record == null)
         {
             ToxicRainTransfer.Drop(map, ToxicRainEvent.RollPercent());
@@ -408,8 +517,12 @@ public class WeatherWorker_ToxicRain : WeatherWorker
 
         // TransitionTo has already installed the next weather. A transition to
         // the same def does not call OnWeatherStart, so keep this visit's record.
-        if (map.weatherManager.curWeather != weatherDef)
-            map.GetComponent<ToxicRainMapComponent>()?.EndVisit();
+        if (map.weatherManager.curWeather == weatherDef)
+            return;
+
+        ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
+        if (record != null && !record.AttractorVisit)
+            record.EndVisit();
     }
 }
 
@@ -435,6 +548,18 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
             return;
 
         ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
+        if (record != null && record.AttractorVisit)
+        {
+            // The building moves pollution across the cycle. Another condition
+            // that starts during the cycle must not take the neighboring tiles.
+            rainPercent = record.PercentThisVisit;
+            packsDropped = 0;
+            Duration = def == PoluxKeeperDefOf.ToxicRainAttractor
+                ? Mathf.Max(GenTicks.TickRareInterval * 2, record.AttractorDurationTicks)
+                : 1;
+            return;
+        }
+
         WeatherDef toxicRainWeather = def?.weatherDef;
         if (record != null && record.VisitStarted && toxicRainWeather != null
             && map.weatherManager.curWeather == toxicRainWeather)
@@ -488,15 +613,22 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
         if (map == null)
             return;
 
-        if (wasCurrentWeather)
+        ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
+        // Ending the incident or a weather entry must not clear rain the
+        // attractor is still holding on this map.
+        bool attractorHolds = def != PoluxKeeperDefOf.ToxicRainAttractor
+            && record?.AttractorVisit == true
+            && map.gameConditionManager.ConditionIsActive(PoluxKeeperDefOf.ToxicRainAttractor);
+
+        if (wasCurrentWeather && !attractorHolds)
         {
             map.weatherDecider.StartNextWeather();
         }
-        else
+        else if (!wasCurrentWeather && record?.AttractorVisit != true)
         {
             // An incident that dropped nothing never forced the weather, so its
             // visit record has to be cleared here instead of in OnWeatherEnd.
-            map.GetComponent<ToxicRainMapComponent>()?.EndVisit();
+            record?.EndVisit();
         }
     }
 

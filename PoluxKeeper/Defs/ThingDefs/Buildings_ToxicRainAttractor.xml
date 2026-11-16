@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <ThingDef ParentName="BuildingBase">
+    <defName>ToxicRainAttractor</defName>
+    <label>toxic rain attractor</label>
+    <description>A weather controller tuned to call pollution inward. While it runs, toxic rain falls and every polluted world tile within 25 tiles loses a chosen amount of pollution. That pollution lands here as nearly broken toxic wastepacks.\n\nThe amount and the length of the rain are the same pairs a toxic rain roll uses. One percent takes 1 day. Twenty percent takes 15 days. Each point is one percentage point of a full world tile.\n\nCharging draws 2,000 kW until the capacitor holds the selected intensity. Twenty percent needs 10,000 kW-days, so the full charge takes five days. Once the rain starts, the grid has to keep supplying that intensity: 500 kW at 1%, and 10,000 kW at 20%, for every day the rain lasts. If the grid falls short, the rain pauses.</description>
+    <thingClass>BetterRimworlds.PoluxKeeper.Building_ToxicRainAttractor</thingClass>
+    <graphicData>
+      <texPath>Things/Building/Misc/WeatherController</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <drawSize>(6,6)</drawSize>
+      <shadowData>
+        <volume>(5.5,3.5,5.4)</volume>
+        <offset>(0,0,0)</offset>
+      </shadowData>
+      <damageData>
+        <rect>(0.1, 0.8, 5.8, 4.1)</rect>
+      </damageData>
+    </graphicData>
+    <size>(6,6)</size>
+    <altitudeLayer>Building</altitudeLayer>
+    <passability>Impassable</passability>
+    <blockWind>true</blockWind>
+    <castEdgeShadows>true</castEdgeShadows>
+    <fillPercent>1</fillPercent>
+    <pathCost>50</pathCost>
+    <rotatable>false</rotatable>
+    <selectable>true</selectable>
+    <tickerType>Rare</tickerType>
+    <terrainAffordanceNeeded>Heavy</terrainAffordanceNeeded>
+    <designationCategory>Misc</designationCategory>
+    <techLevel>Ultra</techLevel>
+    <constructEffect>ConstructMetal</constructEffect>
+    <soundImpactDefault>BulletImpact_Metal</soundImpactDefault>
+    <drawerType>MapMeshOnly</drawerType>
+    <repairEffect>ConstructMetal</repairEffect>
+    <leaveResourcesWhenKilled>true</leaveResourcesWhenKilled>
+    <canOverlapZones>false</canOverlapZones>
+    <constructionSkillPrerequisite>10</constructionSkillPrerequisite>
+    <researchPrerequisites>
+      <li>WastepackAtomizer</li>
+    </researchPrerequisites>
+    <statBases>
+      <WorkToBuild>12000</WorkToBuild>
+      <MaxHitPoints>1500</MaxHitPoints>
+      <Flammability>0</Flammability>
+    </statBases>
+    <costList>
+      <Steel>500</Steel>
+      <Plasteel>120</Plasteel>
+      <Gold>20</Gold>
+      <ComponentIndustrial>6</ComponentIndustrial>
+      <ComponentSpacer>2</ComponentSpacer>
+    </costList>
+    <placeWorkers>
+      <li>BetterRimworlds.PoluxKeeper.PlaceWorker_OneToxicRainAttractor</li>
+    </placeWorkers>
+    <comps>
+      <li Class="CompProperties_Power">
+        <compClass>CompPowerTrader</compClass>
+        <basePowerConsumption>0</basePowerConsumption>
+        <shortCircuitInRain>false</shortCircuitInRain>
+      </li>
+      <li Class="CompProperties_AmbientSound">
+        <sound>WeatherAffecter_Ambience</sound>
+      </li>
+    </comps>
+  </ThingDef>
+
+  <GameConditionDef>
+    <defName>ToxicRainAttractor</defName>
+    <conditionClass>BetterRimworlds.PoluxKeeper.GameCondition_ToxicRain</conditionClass>
+    <label>attracted toxic rain</label>
+    <description>The toxic rain attractor is pulling pollution in from world tiles within 25 tiles and forcing toxic rain over this map.</description>
+    <endMessage>The toxic rain attractor has stopped.</endMessage>
+    <weatherDef>ToxicRain</weatherDef>
+    <allowUnderground>false</allowUnderground>
+    <pennedAnimalsSeekShelter>true</pennedAnimalsSeekShelter>
+  </GameConditionDef>
+
+</Defs>

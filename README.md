@@ -83,6 +83,25 @@ world tile that still has pollution. One point is one percentage point of a
 tile's full pollution capacity, not one percent of the pollution remaining on
 it.
 
+## Toxic rain attractor
+
+The toxic rain attractor is a player-built weather controller. It uses the
+weather controller artwork and forces toxic rain while it is running. One map
+holds one attractor. It requires the wastepack atomizer research.
+
+The intensity control uses the table above. Choosing 1% pulls 1 percentage
+point off every polluted world tile within 25 tiles and the rain lasts 1 day.
+Choosing 20% pulls 20 points and the rain lasts 15 days. Packs land through
+the storm, not all at once, and only packs that fit on open ground are taken
+off the world tiles.
+
+Charging draws 2,000 kW until the capacitor holds the selected intensity.
+The 20% intensity needs 10,000 kW-days, which is five days at the charge
+draw. Starting the rain spends that charge. For the whole run the grid must
+keep supplying the intensity: 500 kW at 1%, and 10,000 kW at 20%. A shortfall
+pauses the rain. Shutting the machine down spends the capacitor; pollution
+already on the map stays.
+
 ## Build and install
 
 The C# project remains in `Source/`. The 1.6 configuration targets .NET Framework

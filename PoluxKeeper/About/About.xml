@@ -12,11 +12,17 @@
 
 Toxic rain can occur on Peaceful and Community Builder, and it lands about three times as often as a heat wave. It lifts a rolled percentage-point amount of pollution off each world tile that borders the colony, drops that pollution on the map as nearly broken toxic wastepacks, and sickens anyone caught outside the way toxic fallout does. The neighboring tiles lose the same amount of pollution that lands here, and toxic rain keeps returning until those tiles are clean.
 
-The Cleanup button lists every world tile this play has taken pollution off, and the pollution numbers for every map that was left, including camps and quest maps.</description>
+The Cleanup button lists every world tile this play has taken pollution off, and the pollution numbers for every map that was left, including camps and quest maps.
+
+The toxic rain attractor is a weather controller the colony builds. It pulls a chosen toxic-rain intensity off every polluted world tile within 25 tiles and drops it here as wastepacks. Charging draws 2,000 kW. The strongest setting, 20% over 15 days, needs a 10,000 kW-day charge and 10,000 kW from the grid while it runs.</description>
 	<modDependencies>
 		<li>
 			<packageId>ludeon.rimworld.biotech</packageId>
 			<displayName>Biotech</displayName>
+		</li>
+		<li>
+			<packageId>ludeon.rimworld.royalty</packageId>
+			<displayName>Royalty</displayName>
 		</li>
 	</modDependencies>
 </ModMetaData>
