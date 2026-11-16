@@ -37,6 +37,16 @@ is invisible to any single save — that is a data limitation, not a tool bug.
 
 ## What the columns mean
 
+- **Cumulative effort** — recorded ground cleanup on the map and cleanup of
+  neighboring world tiles attributed to that map, in tile-units. Repeated cleanup
+  after repollution adds to this total; it is not limited to the starting pollution.
+  Ground cleanup includes removal into wastepacks, not just destruction by trees.
+  Tracking starts when the relevant ledger exists; missing history is reported as
+  `not recorded` (JSON: `null`). JSON exposes these as `cumulativeEffort` on each map.
+  The `pumping` line instead sums counters on currently existing trees, not lifetime
+  map activity. Current and starting ground pollution share one line; net removed
+  is only their difference, not cumulative throughput.
+
 - **World pollution** — one tile-unit is one world tile at 100%. `world pollution`
   is the save. `at worldgen` is the same sum of the paint `WorldGenStep_Pollution`
   applied (kept only when that paint still matches the save). The first percent is

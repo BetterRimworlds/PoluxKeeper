@@ -250,12 +250,6 @@ fn write_abandoned(map: &AbandonedMap, use_color: bool) {
     println!("{}", paint(&title, "1;33", use_color));
 
     let total = map.total_cells();
-    println!(
-        "  Ground pollution  {}%  ({} / {} cells)",
-        format_n(map.ground_percent(), 1),
-        format_n(map.pollution_now as f64, 0),
-        format_n(total as f64, 0)
-    );
     let at_gen = if map.at_gen_percent() >= 0.0 {
         format!(
             "{}%  ({} cells)",
@@ -266,7 +260,10 @@ fn write_abandoned(map: &AbandonedMap, use_color: bool) {
         "n/a".to_string()
     };
     println!(
-        "  At generation     {}    net removed {}",
+        "  Ground pollution  {}%  ({} / {} cells)    at generation {}    net removed {}",
+        format_n(map.ground_percent(), 1),
+        format_n(map.pollution_now as f64, 0),
+        format_n(total as f64, 0),
         at_gen,
         format_n(map.net_removed() as f64, 0)
     );
@@ -377,46 +374,25 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
         "n/a".to_string()
     };
     println!(
-        "  Ground pollution  {}%  ({} / {} cells)",
+        "  Ground pollution  {}%  ({} / {} cells)    at generation {}    net removed {}",
         format_n(map.ground_percent(), 1),
         format_n(map.polluted_cells as f64, 0),
-        format_n(map.total_cells() as f64, 0)
-    );
-    println!(
-        "  At generation     {}    net removed {}",
+        format_n(map.total_cells() as f64, 0),
         at_gen,
         format_n(map.net_removed() as f64, 0)
     );
 
-    if map.world_tile_percent >= 0.0 {
-        let rank = if map.world_tile_rank > 0 {
-            format!(
-                "  (#{} of {} polluted tiles, most first)",
-                format_n(map.world_tile_rank as f64, 0),
-                format_n(map.world_polluted_tiles as f64, 0)
-            )
-        } else {
-            String::new()
-        };
-        let mut worldgen = String::new();
-        if map.worldgen_percent >= 0.0 {
-            let delta = map.world_tile_percent - map.worldgen_percent;
-            worldgen = if delta.abs() < 0.05 {
-                "    at worldgen ".to_string() + &percent(map.worldgen_percent)
-            } else {
-                format!(
-                    "    at worldgen {} ({}%)",
-                    percent(map.worldgen_percent),
-                    format_signed1(delta)
-                )
-            };
-        }
+    if map.cumulative_removed.is_some() || map.adjacent_removed.is_some() {
+        let amount = |value: Option<f64>| value
+            .map(|units| format_n(units, 3))
+            .unwrap_or_else(|| "not recorded".to_string());
         println!(
-            "  World tile        {}%{}{}",
-            format_n(map.world_tile_percent, 1),
-            worldgen,
-            rank
+            "  Cumulative effort {} ground + {} neighboring tile-units removed (includes repeated cleanup)",
+            amount(map.cumulative_removed),
+            amount(map.adjacent_removed)
         );
+    } else {
+        println!("  Cumulative effort not recorded");
     }
 
     if let Some(greening) = &map.greening {
@@ -464,7 +440,7 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
         format_n(map.growing_trees() as f64, 0)
     );
     println!(
-        "    pumping         {} trees have cleaned {} cells{}",
+        "    pumping         {} current trees have cleaned {} cells{}",
         format_n(map.pumped_trees() as f64, 0),
         format_n(map.cells_cleaned() as f64, 0),
         if map.max_tree_pumps() > 0 {
@@ -490,16 +466,6 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
         format_0_hash(options.radius),
         reach_pct_text
     );
-    println!(
-        "    out of reach    {} cells beyond every tree's roots",
-        format_n(map.unreachable_cells as f64, 0)
-    );
-    println!(
-        "    rate            theoretical {} cells/day; grove actual {} cells/day over {} days",
-        format_n(map.theoretical_cells_per_day(), 1),
-        format_n(map.historical_cells_per_day(), 1),
-        format_n(map.grove_age_days(), 0)
-    );
     if map.eta_reachable_days() >= 0.0 {
         println!(
             "    ETA (reachable) {} days at the theoretical rate",
@@ -517,11 +483,6 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
         format_n(map.wastepack_stacks as f64, 0),
         format_n(map.wastepacks as f64, 0),
         format_n(map.parked_pack_cells() as f64, 0)
-    );
-    println!(
-        "  Atomizers         {}        pollution pumps {}",
-        format_n(map.atomizers as f64, 0),
-        format_n(map.pollution_pumps as f64, 0)
     );
 
     if options.show_trees && !map.trees.is_empty() {
@@ -854,6 +815,13 @@ fn map_json(m: &MapStats, options: &Options) -> Value {
     map.insert("tile".into(), Value::from(m.tile));
     map.insert("biome".into(), Value::String(m.biome.clone()));
     map.insert("ageDays".into(), rounded(m.map_age_days(), 2));
+
+    let mut effort = Map::new();
+    effort.insert("groundTileUnitsRemoved".into(), m.cumulative_removed
+        .map(|units| rounded(units, 6)).unwrap_or(Value::Null));
+    effort.insert("neighboringTileUnitsRemoved".into(), m.adjacent_removed
+        .map(|units| rounded(units, 6)).unwrap_or(Value::Null));
+    map.insert("cumulativeEffort".into(), Value::Object(effort));
 
     let mut pollution = Map::new();
     pollution.insert("cells".into(), Value::from(m.polluted_cells));

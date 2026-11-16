@@ -48,6 +48,9 @@ pub struct MapStats {
     pub polluted_cells: i32,
     pub pollution_at_gen: f64,
 
+    pub cumulative_removed: Option<f64>,
+    pub adjacent_removed: Option<f64>,
+
     pub world_tile_percent: f64,
     pub worldgen_percent: f64,
     pub world_tile_rank: i32,
@@ -428,6 +431,8 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
                 biome: String::new(),
                 polluted_cells: 0,
                 pollution_at_gen: -1.0,
+                cumulative_removed: None,
+                adjacent_removed: None,
                 world_tile_percent: -1.0,
                 worldgen_percent: -1.0,
                 world_tile_rank: -1,
@@ -463,6 +468,11 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
                     }
                 }
             }
+
+            map.cumulative_removed = stats.restoration.iter()
+                .find(|entry| entry.tile == map.tile && entry.layer_id == 0)
+                .map(|entry| entry.removed);
+            map.adjacent_removed = read_adjacent_removed(map_element);
 
             if map.tile >= 0 {
                 if let Some(biome) = tile_biomes.get(&map.tile) {
@@ -1022,6 +1032,17 @@ fn parse_vec3(raw: &str, fallback: Vec3) -> Vec3 {
 // PlanetRestoration is a world component. Each `<li>` under `<tiles>` is one
 // world tile. `removed` is cumulative pollution fraction (1.0 = one full tile).
 // `cleared` stays true once a write of ours left the tile at zero.
+fn read_adjacent_removed(map: Node) -> Option<f64> {
+    let component = descendants(map, "li").find(|li| {
+        attr(*li, "Class").is_some_and(|class| class.ends_with("RestorationMapComponent"))
+    })?;
+    // Older saves may have the component but predate per-map neighbor tracking.
+    let tiles = child(component, "adjacentTiles")?;
+    Some(tiles.children().filter(|node| node.has_tag_name("li"))
+        .map(|tile| parse_double(&child_value(tile, "removed")))
+        .filter(|amount| *amount > 0.0).sum())
+}
+
 fn read_restoration(root: Node) -> (i32, i32, f64) {
     let tiles = read_restored_tiles(root);
     (tiles.len() as i32, tiles.iter().filter(|tile| tile.cleared).count() as i32,
@@ -1224,6 +1245,19 @@ fn group_int(value: i64) -> String {
 
 #[cfg(test)]
 mod restoration_tests {
+    #[test]
+    fn adjacent_effort_distinguishes_missing_empty_and_repeated_cleanup() {
+        for (xml, expected) in [
+            ("<map/>", None),
+            ("<map><li Class='BetterRimworlds.PoluxKeeper.RestorationMapComponent'/></map>", None),
+            ("<map><li Class='BetterRimworlds.PoluxKeeper.RestorationMapComponent'><adjacentTiles/></li></map>", Some(0.0)),
+            ("<map><li Class='BetterRimworlds.PoluxKeeper.RestorationMapComponent'><adjacentTiles><li><removed>3.3</removed></li><li><removed>0.5</removed></li></adjacentTiles></li></map>", Some(3.8)),
+        ] {
+            let doc = roxmltree::Document::parse(xml).unwrap();
+            assert_eq!(super::read_adjacent_removed(doc.root_element()), expected);
+        }
+    }
+
     use super::{read_abandoned_maps, read_restoration};
 
     #[test]
