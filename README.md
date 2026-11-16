@@ -43,6 +43,46 @@ Each tree drops 0 to 3 seeds:
 The colony cannot sell or gift Polux seeds, but traders, including the orbital
 exotic trader, still stock them.
 
+## Toxic rain
+
+Toxic rain is a weather event and incident. Each visit rolls one percentage from
+1% to 20%. That number is both the amount of pollution pulled off every polluted
+world tile bordering the colony and the length of the rain, so a heavier roll
+lasts longer. Most rolls land in the 5% to 10% band. The rolled amount is taken
+as percentage points, not as a fraction of what remains: a 5% roll removes five
+points from each bordering tile, and a tile with less than five points left is
+cleaned to zero. The same pollution lands on the map as nearly broken toxic
+wastepacks.
+
+| Rolled pollution | Chance | Rain lasts | Pollution pulled per neighboring tile |
+|----:|----:|----------:|---:|
+|  1% |  2% |  1.0 days |  1% |
+|  2% |  3% |  1.9 days |  2% |
+|  3% |  3% |  2.4 days |  3% |
+|  4% |  4% |  2.7 days |  4% |
+|  5% |  9% |  3.0 days |  5% |
+|  6% | 10% |  4.2 days |  6% |
+|  7% | 11% |  5.1 days |  7% |
+|  8% | 11% |  6.0 days |  8% |
+|  9% | 10% |  7.2 days |  9% |
+| 10% |  9% |  8.2 days | 10% |
+| 11% |  6% |  9.1 days | 11% |
+| 12% |  5% | 10.0 days | 12% |
+| 13% |  4% | 10.8 days | 13% |
+| 14% |  3% | 11.5 days | 14% |
+| 15% |  3% | 12.2 days | 15% |
+| 16% |  2% | 12.8 days | 16% |
+| 17% |  2% | 13.4 days | 17% |
+| 18% |  1% | 14.0 days | 18% |
+| 19% |  1% | 14.5 days | 19% |
+| 20% |  1% | 15.0 days | 20% |
+
+Rain lengths are rounded to one decimal place. The chance column is the
+probability of each roll, and the pollution column applies to every bordering
+world tile that still has pollution. One point is one percentage point of a
+tile's full pollution capacity, not one percent of the pollution remaining on
+it.
+
 ## Build and install
 
 The C# project remains in `Source/`. The 1.6 configuration targets .NET Framework
