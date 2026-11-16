@@ -528,6 +528,46 @@ public sealed class AttractorSource : IExposable
     }
 }
 
+// The defs keep the same English as a fallback. After they load, these keys
+// replace that copy so a translation of the key is what players read.
+[StaticConstructorOnStartup]
+public static class ToxicRainAttractorText
+{
+    static ToxicRainAttractorText()
+    {
+        ThingDef thing = DefDatabase<ThingDef>.GetNamedSilentFail("ToxicRainAttractor");
+        if (thing != null)
+        {
+            thing.label = Text("PoluxKeeper_AttractorBuildingLabel", thing.label);
+            thing.description = Text("PoluxKeeper_AttractorBuildingDesc", thing.description);
+            ClearLabel(thing);
+        }
+
+        GameConditionDef condition = DefDatabase<GameConditionDef>.GetNamedSilentFail("ToxicRainAttractor");
+        if (condition != null)
+        {
+            condition.label = Text("PoluxKeeper_AttractorConditionLabel", condition.label);
+            condition.description = Text("PoluxKeeper_AttractorConditionDesc", condition.description);
+            condition.endMessage = Text("PoluxKeeper_AttractorEnded", condition.endMessage);
+            ClearLabel(condition);
+        }
+    }
+
+    private static string Text(string key, string fallback)
+    {
+        string text = key.Translate();
+        return text == key ? fallback : text;
+    }
+
+    private static void ClearLabel(Def def)
+    {
+        System.Reflection.FieldInfo cache = typeof(Def).GetField(
+            "cachedLabelCap",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        cache?.SetValue(def, null);
+    }
+}
+
 public class PlaceWorker_OneToxicRainAttractor : PlaceWorker
 {
     public override AcceptanceReport AllowsPlacing(
