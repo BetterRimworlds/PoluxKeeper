@@ -384,9 +384,11 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
             .map(|units| format_n(units * 100.0, 1) + "%")
             .unwrap_or_else(|| "not recorded".to_string());
         println!(
-            "  Cumulative effort {} ground + {} neighboring removed (100% = one fully polluted tile; includes repeated cleanup)",
+            "  Cumulative effort {} ground + {} neighboring removed ({} total)",
             amount(map.cumulative_removed),
-            amount(map.adjacent_removed)
+            amount(map.adjacent_removed),
+            amount(map.cumulative_removed.zip(map.adjacent_removed)
+                .map(|(ground, neighboring)| ground + neighboring))
         );
     } else {
         println!("  Cumulative effort not recorded");
