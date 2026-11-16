@@ -85,9 +85,10 @@ it.
 
 ## Toxic rain attractor
 
-The toxic rain attractor is a player-built weather controller. It uses the
-weather controller artwork and forces toxic rain while it is running. One map
-holds one attractor. It requires the wastepack atomizer research.
+This building is added only when Royalty is enabled. Without that DLC the rest
+of the mod is unchanged. The attractor is a player-built weather controller. It
+uses the weather controller artwork and forces toxic rain while it is running.
+One map holds one attractor. It requires the wastepack atomizer research.
 
 The intensity control uses the table above. Choosing 1% pulls 1 percentage
 point off every polluted world tile within 25 tiles and the rain lasts 1 day.

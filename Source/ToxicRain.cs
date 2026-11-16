@@ -23,12 +23,19 @@ public static class PoluxKeeperDefOf
 {
     public static GameConditionDef ToxicRain;
     public static GameConditionDef ToxicRainWeather;
-    public static GameConditionDef ToxicRainAttractor;
 
     static PoluxKeeperDefOf()
     {
         DefOfHelper.EnsureInitializedInCtor(typeof(PoluxKeeperDefOf));
     }
+}
+
+// The attractor def is marked MayRequire Royalty, so it is absent when that
+// DLC is disabled. A DefOf entry would fail mod startup in that case.
+public static class AttractorDef
+{
+    public static GameConditionDef Condition =>
+        DefDatabase<GameConditionDef>.GetNamedSilentFail("ToxicRainAttractor");
 }
 
 // One percentage is rolled per toxic-rain entry. Most entries land in the
@@ -554,7 +561,8 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
             // that starts during the cycle must not take the neighboring tiles.
             rainPercent = record.PercentThisVisit;
             packsDropped = 0;
-            Duration = def == PoluxKeeperDefOf.ToxicRainAttractor
+            GameConditionDef attractor = AttractorDef.Condition;
+            Duration = attractor != null && def == attractor
                 ? Mathf.Max(GenTicks.TickRareInterval * 2, record.AttractorDurationTicks)
                 : 1;
             return;
@@ -616,9 +624,11 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
         ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
         // Ending the incident or a weather entry must not clear rain the
         // attractor is still holding on this map.
-        bool attractorHolds = def != PoluxKeeperDefOf.ToxicRainAttractor
+        GameConditionDef attractor = AttractorDef.Condition;
+        bool attractorHolds = attractor != null
+            && def != attractor
             && record?.AttractorVisit == true
-            && map.gameConditionManager.ConditionIsActive(PoluxKeeperDefOf.ToxicRainAttractor);
+            && map.gameConditionManager.ConditionIsActive(attractor);
 
         if (wasCurrentWeather && !attractorHolds)
         {

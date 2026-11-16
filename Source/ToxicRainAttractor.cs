@@ -433,9 +433,12 @@ public class Building_ToxicRainAttractor : Building
         if (map == null)
             return;
 
+        GameConditionDef attractor = AttractorDef.Condition;
+        if (attractor == null)
+            return;
+
         int remaining = Mathf.Max(GenTicks.TickRareInterval, durationTicks - elapsedTicks);
-        GameCondition condition =
-            map.gameConditionManager.GetActiveCondition(PoluxKeeperDefOf.ToxicRainAttractor);
+        GameCondition condition = map.gameConditionManager.GetActiveCondition(attractor);
         if (condition != null)
         {
             condition.Duration = condition.TicksPassed + remaining + GenTicks.TickRareInterval;
@@ -444,8 +447,7 @@ public class Building_ToxicRainAttractor : Building
         }
 
         map.GetComponent<ToxicRainMapComponent>()?.SetAttractorRemaining(remaining);
-        GameCondition created = GameConditionMaker.MakeCondition(
-            PoluxKeeperDefOf.ToxicRainAttractor, remaining);
+        GameCondition created = GameConditionMaker.MakeCondition(attractor, remaining);
         if (created != null)
             map.gameConditionManager.RegisterCondition(created);
         weatherHeld = false;
@@ -497,11 +499,11 @@ public class Building_ToxicRainAttractor : Building
     private void ReleaseWeather(bool announce)
     {
         Map map = Map;
-        if (map == null)
+        GameConditionDef attractor = AttractorDef.Condition;
+        if (map == null || attractor == null)
             return;
 
-        GameCondition condition =
-            map.gameConditionManager.GetActiveCondition(PoluxKeeperDefOf.ToxicRainAttractor);
+        GameCondition condition = map.gameConditionManager.GetActiveCondition(attractor);
         if (condition == null)
             return;
 
