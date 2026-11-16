@@ -381,10 +381,10 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
 
     if map.cumulative_removed.is_some() || map.adjacent_removed.is_some() {
         let amount = |value: Option<f64>| value
-            .map(|units| format_n(units, 3))
+            .map(|units| format_n(units * 100.0, 1) + "%")
             .unwrap_or_else(|| "not recorded".to_string());
         println!(
-            "  Cumulative effort {} ground + {} neighboring tile-units removed (includes repeated cleanup)",
+            "  Cumulative effort {} ground + {} neighboring removed (100% = one fully polluted tile; includes repeated cleanup)",
             amount(map.cumulative_removed),
             amount(map.adjacent_removed)
         );

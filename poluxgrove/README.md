@@ -38,7 +38,8 @@ is invisible to any single save — that is a data limitation, not a tool bug.
 ## What the columns mean
 
 - **Cumulative effort** — recorded ground cleanup on the map and cleanup of
-  neighboring world tiles attributed to that map, in tile-units. Repeated cleanup
+  neighboring world tiles attributed to that map, as percentages (100% equals one
+  fully polluted tile). JSON retains tile-units. Repeated cleanup
   after repollution adds to this total; it is not limited to the starting pollution.
   Ground cleanup includes removal into wastepacks, not just destruction by trees.
   Tracking starts when the relevant ledger exists; missing history is reported as
