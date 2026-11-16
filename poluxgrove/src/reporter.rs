@@ -194,14 +194,8 @@ fn write_greening(greening: &crate::terrain::Greening, total: i32) {
     );
 }
 
-fn write_greening_parts(gen: &TerrainMix, now: &TerrainMix, growable_gained: i32, total: i32) {
-    println!("  Terrain at gen    {}", mix_line(gen, total));
-    println!("  Terrain now       {}", mix_line(now, total));
-    println!(
-        "  Greened           {} cells ({}) are soil, rich soil, or lichen the seed did not paint",
-        format_n(growable_gained as f64, 0),
-        percent(gen.percent(growable_gained, total))
-    );
+fn write_greening_parts(gen: &TerrainMix, now: &TerrainMix, _growable_gained: i32, total: i32) {
+    println!("  Terrain           {}", terrain_line(gen, now, total));
 }
 
 fn write_abandoned(map: &AbandonedMap, use_color: bool) {
@@ -254,16 +248,34 @@ fn write_abandoned(map: &AbandonedMap, use_color: bool) {
     }
 }
 
-fn mix_line(mix: &TerrainMix, total: i32) -> String {
+fn terrain_line(gen: &TerrainMix, now: &TerrainMix, total: i32) -> String {
     format!(
-        "sand {}  soft {}  gravel {}  rock {}  soil {}  rich {}",
-        percent(mix.percent(mix.sand, total)),
-        percent(mix.percent(mix.soft_sand, total)),
-        percent(mix.percent(mix.gravel, total)),
-        percent(mix.percent(mix.rock, total)),
-        percent(mix.percent(mix.soil, total)),
-        percent(mix.percent(mix.rich_soil, total))
+        "Fertile {} → {} (Rich Soil {} → {}) · Soft Ground {} → {}",
+        percent(gen.percent(gen.soil + gen.rich_soil + gen.mossy + gen.marshy, total)),
+        percent(now.percent(now.soil + now.rich_soil + now.mossy + now.marshy, total)),
+        percent(gen.percent(gen.rich_soil, total)),
+        percent(now.percent(now.rich_soil, total)),
+        percent(gen.percent(gen.soft_sand + gen.mud + gen.marshy, total)),
+        percent(now.percent(now.soft_sand + now.mud + now.marshy, total))
     )
+}
+
+#[cfg(test)]
+mod terrain_tests {
+    use super::*;
+
+    #[test]
+    fn compact_terrain_includes_rich_soil_and_overlapping_soft_ground() {
+        let original = TerrainMix {
+            sand: 70, soft_sand: 10, gravel: 0, rock: 0,
+            soil: 5, rich_soil: 1, mossy: 2, mud: 7, marshy: 5, other: 0,
+        };
+        let now = TerrainMix { soil: 25, rich_soil: 5, sand: 46, ..original };
+        assert_eq!(terrain_line(&original, &now, 100),
+            "Fertile 13.0% → 37.0% (Rich Soil 1.0% → 5.0%) · Soft Ground 22.0% → 22.0%");
+        assert_eq!(terrain_line(&original, &now, 0),
+            "Fertile 0.0% → 0.0% (Rich Soil 0.0% → 0.0%) · Soft Ground 0.0% → 0.0%");
+    }
 }
 
 fn write_map(map: &MapStats, options: &Options, use_color: bool) {
@@ -677,6 +689,8 @@ fn mix_json(mix: &TerrainMix, total: i32) -> Value {
     put(&mut item, "soil", mix.soil);
     put(&mut item, "richSoil", mix.rich_soil);
     put(&mut item, "mossy", mix.mossy);
+    put(&mut item, "mud", mix.mud);
+    put(&mut item, "marshy", mix.marshy);
     put(&mut item, "other", mix.other);
     Value::Object(item)
 }

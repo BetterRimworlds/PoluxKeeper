@@ -52,7 +52,12 @@ is invisible to any single save — that is a data limitation, not a tool bug.
   tile back out. `brought to zero` counts tiles one of those writes left empty.
   Saves made before the ledger existed report zeros. This is not the worldgen
   delta: daily decay is not included.
-- **Terrain at gen / Terrain now / Greened** — the map's original sand, soil,
+- **Terrain** — a single original → current comparison of Fertile ground
+  (soil, rich soil, lichen-covered soil, and marshy soil), Rich Soil (included
+  in Fertile), and Soft Ground (soft sand, mud, and marshy soil). Percentages
+  use the whole map; fertility and softness can overlap. Older abandoned-map
+  snapshots do not distinguish mud or marshy soil from other terrain.
+  The map's original sand, soil,
   gravel, and rock, rebuilt from the world seed the way
   `GenStep_ElevationFertility` and `GenStep_Terrain` paint a desert, compared
   with the save's terrain grid. Greened cells are soil, rich soil, or lichen

@@ -37,6 +37,8 @@ enum Surface {
     RichSoil,
     /// Lichen-covered soil. Vanilla desert does not generate it.
     Mossy,
+    Mud,
+    Marshy,
     Other,
 }
 
@@ -83,6 +85,8 @@ pub struct TerrainMix {
     pub soil: i32,
     pub rich_soil: i32,
     pub mossy: i32,
+    pub mud: i32,
+    pub marshy: i32,
     pub other: i32,
 }
 
@@ -96,6 +100,8 @@ impl TerrainMix {
             soil: 0,
             rich_soil: 0,
             mossy: 0,
+            mud: 0,
+            marshy: 0,
             other: 0,
         }
     }
@@ -109,6 +115,8 @@ impl TerrainMix {
             Surface::Soil => self.soil += 1,
             Surface::RichSoil => self.rich_soil += 1,
             Surface::Mossy => self.mossy += 1,
+            Surface::Mud => self.mud += 1,
+            Surface::Marshy => self.marshy += 1,
             Surface::Other => self.other += 1,
         }
     }
@@ -784,6 +792,8 @@ fn current_surfaces() -> HashMap<u16, Surface> {
         ("Soil", Surface::Soil),
         ("SoilRich", Surface::RichSoil),
         ("MossyTerrain", Surface::Mossy),
+        ("Mud", Surface::Mud),
+        ("MarshyTerrain", Surface::Marshy),
     ];
     for (name, surface) in named {
         map.insert(short_hash(name), surface);

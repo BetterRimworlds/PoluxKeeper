@@ -1112,6 +1112,8 @@ fn read_terrain_mix(node: Node) -> TerrainMix {
         soil: read_i32(node, "soil"),
         rich_soil: read_i32(node, "richSoil"),
         mossy: read_i32(node, "mossy"),
+        mud: read_i32(node, "mud"),
+        marshy: read_i32(node, "marshy"),
         other: read_i32(node, "other"),
     }
 }

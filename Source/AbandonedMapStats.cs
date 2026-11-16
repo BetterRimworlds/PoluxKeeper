@@ -27,6 +27,8 @@ public sealed class TerrainCounts : IExposable
     public int soil;
     public int richSoil;
     public int mossy;
+    public int mud;
+    public int marshy;
     public int other;
 
     public void CopyFrom(TerrainMix mix)
@@ -38,6 +40,8 @@ public sealed class TerrainCounts : IExposable
         soil = mix.soil;
         richSoil = mix.richSoil;
         mossy = mix.mossy;
+        mud = mix.mud;
+        marshy = mix.marshy;
         other = mix.other;
     }
 
@@ -50,6 +54,8 @@ public sealed class TerrainCounts : IExposable
         Scribe_Values.Look(ref soil, "soil", 0);
         Scribe_Values.Look(ref richSoil, "richSoil", 0);
         Scribe_Values.Look(ref mossy, "mossy", 0);
+        Scribe_Values.Look(ref mud, "mud", 0);
+        Scribe_Values.Look(ref marshy, "marshy", 0);
         Scribe_Values.Look(ref other, "other", 0);
     }
 }

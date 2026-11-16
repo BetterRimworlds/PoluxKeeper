@@ -37,6 +37,8 @@ public enum TerrainSurface
     RichSoil,
     /// <summary>Lichen-covered soil. Vanilla desert does not generate it.</summary>
     Mossy,
+    Mud,
+    Marshy,
     Other
 }
 
@@ -49,6 +51,8 @@ public sealed class TerrainMix
     public int soil;
     public int richSoil;
     public int mossy;
+    public int mud;
+    public int marshy;
     public int other;
 
     public void Add(TerrainSurface surface)
@@ -62,6 +66,8 @@ public sealed class TerrainMix
             case TerrainSurface.Soil: soil++; break;
             case TerrainSurface.RichSoil: richSoil++; break;
             case TerrainSurface.Mossy: mossy++; break;
+            case TerrainSurface.Mud: mud++; break;
+            case TerrainSurface.Marshy: marshy++; break;
             default: other++; break;
         }
     }
@@ -235,6 +241,8 @@ public static class TerrainRebuild
             case "Soil": return TerrainSurface.Soil;
             case "SoilRich": return TerrainSurface.RichSoil;
             case "MossyTerrain": return TerrainSurface.Mossy;
+            case "Mud": return TerrainSurface.Mud;
+            case "MarshyTerrain": return TerrainSurface.Marshy;
         }
 
         if (name.EndsWith("_Rough")
