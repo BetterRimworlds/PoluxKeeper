@@ -154,10 +154,9 @@ fn write_world(save: &SaveStats) {
 
 fn write_restoration(save: &SaveStats) {
     println!(
-        "  {:<16}{} tiles, {} brought to zero, {} tile-units",
+        "  {:<16}{} tiles, {} tile-units",
         "cleaned by us",
         format_n(save.restored_tiles as f64, 0),
-        format_n(save.restored_cleared as f64, 0),
         format_n(save.restored_units, 1)
     );
     for tile in &save.restoration {
@@ -174,9 +173,6 @@ fn restoration_line(tile: &crate::save::RestoredTile) -> String {
         line.push_str(&format!(" · layer {}", tile.layer_id));
     }
     line.push_str(&format!(" · {}% removed", format_n(tile.removed * 100.0, 1)));
-    if tile.cleared {
-        line.push_str(" · brought to zero");
-    }
     if let Some(now) = tile.current_percent {
         line.push_str(&format!(" · now {}", percent(now)));
     }
@@ -303,14 +299,15 @@ mod terrain_tests {
             latitude: None, longitude: None, current_percent: None,
         };
         assert_eq!(restoration_line(&tile),
-            "tile 42 · layer 2 · 125.0% removed · brought to zero");
+            "tile 42 · layer 2 · 125.0% removed");
         assert!(restoration_json(&tile)["pollutionPercent"].is_null());
         tile.latitude = Some(-12.5);
         tile.longitude = Some(45.0);
         tile.current_percent = Some(10.0);
         let line = restoration_line(&tile);
         assert!(line.contains("12.50°S 45.00°E"));
-        assert!(line.contains("brought to zero · now 10.0%"));
+        assert!(line.ends_with(" · now 10.0%"));
+        assert!(!line.contains("brought to zero"));
         assert_eq!(restoration_json(&tile)["removedPercent"], 125);
         assert_eq!(restoration_json(&tile)["pollutionPercent"], 10);
     }
