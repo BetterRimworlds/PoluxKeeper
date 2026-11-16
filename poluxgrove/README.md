@@ -52,6 +52,13 @@ is invisible to any single save — that is a data limitation, not a tool bug.
   tile back out. `brought to zero` counts tiles one of those writes left empty.
   Saves made before the ledger existed report zeros. This is not the worldgen
   delta: daily decay is not included.
+  Individual tiles follow in descending order of cumulative pollution removed,
+  with tile ID, coordinates when available, layer, percent removed, whether a
+  cleanup ever brought the tile to zero, and current pollution when available.
+  A previously cleared tile can be polluted again. JSON includes these entries
+  under `world.restoration.tiles_detail`; unavailable location/current values
+  are `null`. Other layers retain their ledger details without borrowing the
+  surface layer's coordinates or pollution.
 - **Terrain** — a single original → current comparison of Fertile ground
   (soil, rich soil, lichen-covered soil, and marshy soil), Rich Soil (included
   in Fertile), and Soft Ground (soft sand, mud, and marshy soil). Percentages

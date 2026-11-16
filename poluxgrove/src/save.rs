@@ -227,6 +227,16 @@ impl AbandonedMap {
     }
 }
 
+pub struct RestoredTile {
+    pub tile: i32,
+    pub layer_id: i32,
+    pub removed: f64,
+    pub cleared: bool,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub current_percent: Option<f64>,
+}
+
 pub struct SaveStats {
     pub path: String,
     pub game_version: String,
@@ -253,6 +263,7 @@ pub struct SaveStats {
     pub restored_tiles: i32,
     pub restored_cleared: i32,
     pub restored_units: f64,
+    pub restoration: Vec<RestoredTile>,
 
     pub maps: Vec<MapStats>,
     pub abandoned_maps: Vec<AbandonedMap>,
@@ -283,6 +294,7 @@ impl SaveStats {
             restored_tiles: 0,
             restored_cleared: 0,
             restored_units: 0.0,
+            restoration: Vec::new(),
             maps: Vec::new(),
             abandoned_maps: Vec::new(),
             warnings: Vec::new(),
@@ -306,6 +318,7 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
     stats.restored_tiles = restored_tiles;
     stats.restored_cleared = restored_cleared;
     stats.restored_units = restored_units;
+    stats.restoration = read_restored_tiles(root);
     stats.abandoned_maps = read_abandoned_maps(root);
 
     let meta = child(root, "meta").or_else(|| descendants(root, "meta").next());
@@ -353,6 +366,18 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
         stats.world_pollution_units = sum;
         stats.world_polluted_tiles = polluted;
         world_pollution = Some(grid);
+    }
+
+    // Only the selected surface grid is known here; never use it for another layer.
+    let surface_id = read_int(surface, "layerID", 0);
+    for tile in &mut stats.restoration {
+        if tile.layer_id == surface_id && tile.tile >= 0 {
+            if let Some(grid) = &world_pollution {
+                if (tile.tile as usize) < grid.len() {
+                    tile.current_percent = Some(100.0 * grid.get(tile.tile as usize) as f64 / 65535.0);
+                }
+            }
+        }
     }
 
     // world object id -> tile
@@ -622,6 +647,14 @@ fn attach_adjacent(
         .and_then(|node| child(node, "seedString"))
         .map(value)
         .unwrap_or_default();
+    let surface_id = read_int(Some(surface), "layerID", 0);
+    for tile in &mut stats.restoration {
+        if tile.layer_id == surface_id && tile.tile >= 0 && (tile.tile as usize) < planet.count() {
+            let (longitude, latitude) = lon_lat(&planet, tile.tile as usize);
+            tile.latitude = Some(latitude);
+            tile.longitude = Some(longitude);
+        }
+    }
     let setting = world_info
         .and_then(|node| child(node, "pollution"))
         .map(value)
@@ -990,30 +1023,39 @@ fn parse_vec3(raw: &str, fallback: Vec3) -> Vec3 {
 // world tile. `removed` is cumulative pollution fraction (1.0 = one full tile).
 // `cleared` stays true once a write of ours left the tile at zero.
 fn read_restoration(root: Node) -> (i32, i32, f64) {
+    let tiles = read_restored_tiles(root);
+    (tiles.len() as i32, tiles.iter().filter(|tile| tile.cleared).count() as i32,
+        tiles.iter().map(|tile| tile.removed).sum())
+}
+
+fn read_restored_tiles(root: Node) -> Vec<RestoredTile> {
     let component = descendants(root, "li")
         .find(|li| attr(*li, "Class").is_some_and(|class| class.ends_with("PlanetRestoration")));
     let Some(component) = component else {
-        return (0, 0, 0.0);
+        return Vec::new();
     };
     let Some(tiles) = child(component, "tiles") else {
-        return (0, 0, 0.0);
+        return Vec::new();
     };
 
-    let mut count = 0;
-    let mut cleared = 0;
-    let mut removed = 0.0;
+    let mut result = Vec::new();
     for tile in tiles.children().filter(|node| node.has_tag_name("li")) {
         let amount = parse_double(&child_value(tile, "removed"));
         if amount <= 0.0 {
             continue;
         }
-        count += 1;
-        removed += amount;
-        if child_value(tile, "cleared").eq_ignore_ascii_case("true") {
-            cleared += 1;
-        }
+        result.push(RestoredTile {
+            tile: read_int(Some(tile), "tileId", -1),
+            layer_id: read_i32(tile, "layerId"),
+            removed: amount,
+            cleared: child_value(tile, "cleared").eq_ignore_ascii_case("true"),
+            latitude: None,
+            longitude: None,
+            current_percent: None,
+        });
     }
-    (count, cleared, removed)
+    result.sort_by(|a, b| b.removed.total_cmp(&a.removed));
+    result
 }
 
 // Left maps live in the same world component as the cleaned-tile ledger. Each
@@ -1220,6 +1262,13 @@ mod restoration_tests {
         assert_eq!(tiles, 2);
         assert_eq!(cleared, 1);
         assert!((units - 0.20).abs() < 1e-9);
+        let detail = super::read_restored_tiles(doc.root_element());
+        assert_eq!(detail.len(), 2);
+        assert_eq!(detail[0].tile, 10);
+        assert_eq!(detail[0].layer_id, 0);
+        assert!(detail[0].cleared);
+        assert_eq!(detail[1].tile, 11);
+        assert!(detail[0].current_percent.is_none());
     }
 
     #[test]

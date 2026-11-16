@@ -83,6 +83,7 @@ pub fn write_text(saves: &[SaveStats], options: &Options) {
 
 fn write_world(save: &SaveStats) {
     if save.world_tile_count <= 0 {
+        write_restoration(save);
         return;
     }
 
@@ -159,6 +160,40 @@ fn write_restoration(save: &SaveStats) {
         format_n(save.restored_cleared as f64, 0),
         format_n(save.restored_units, 1)
     );
+    for tile in &save.restoration {
+        println!("    {}", restoration_line(tile));
+    }
+}
+
+fn restoration_line(tile: &crate::save::RestoredTile) -> String {
+    let mut line = format!("tile {}", tile.tile);
+    if let (Some(latitude), Some(longitude)) = (tile.latitude, tile.longitude) {
+        line.push_str(&format!(" · {} {}", format_lat(latitude), format_lon(longitude)));
+    }
+    if tile.layer_id != 0 {
+        line.push_str(&format!(" · layer {}", tile.layer_id));
+    }
+    line.push_str(&format!(" · {}% removed", format_n(tile.removed * 100.0, 1)));
+    if tile.cleared {
+        line.push_str(" · brought to zero");
+    }
+    if let Some(now) = tile.current_percent {
+        line.push_str(&format!(" · now {}", percent(now)));
+    }
+    line
+}
+
+fn restoration_json(tile: &crate::save::RestoredTile) -> Value {
+    serde_json::json!({
+        "tile": tile.tile,
+        "layerId": tile.layer_id,
+        "tileUnitsRemoved": rounded(tile.removed, 4),
+        "removedPercent": rounded(tile.removed * 100.0, 2),
+        "cleared": tile.cleared,
+        "latitude": tile.latitude.map(|v| rounded(v, 2)),
+        "longitude": tile.longitude.map(|v| rounded(v, 2)),
+        "pollutionPercent": tile.current_percent.map(|v| rounded(v, 2)),
+    })
 }
 
 // One tile-unit is one tile at 100%. The first percent is that sum over every
@@ -263,6 +298,25 @@ fn terrain_line(gen: &TerrainMix, now: &TerrainMix, total: i32) -> String {
 #[cfg(test)]
 mod terrain_tests {
     use super::*;
+
+    #[test]
+    fn restoration_preserves_historical_clear_and_unknown_location() {
+        let mut tile = crate::save::RestoredTile {
+            tile: 42, layer_id: 2, removed: 1.25, cleared: true,
+            latitude: None, longitude: None, current_percent: None,
+        };
+        assert_eq!(restoration_line(&tile),
+            "tile 42 · layer 2 · 125.0% removed · brought to zero");
+        assert!(restoration_json(&tile)["pollutionPercent"].is_null());
+        tile.latitude = Some(-12.5);
+        tile.longitude = Some(45.0);
+        tile.current_percent = Some(10.0);
+        let line = restoration_line(&tile);
+        assert!(line.contains("12.50°S 45.00°E"));
+        assert!(line.contains("brought to zero · now 10.0%"));
+        assert_eq!(restoration_json(&tile)["removedPercent"], 125);
+        assert_eq!(restoration_json(&tile)["pollutionPercent"], 10);
+    }
 
     #[test]
     fn compact_terrain_includes_rich_soil_and_overlapping_soft_ground() {
@@ -541,6 +595,7 @@ fn world_json(save: &SaveStats) -> Value {
     restoration.insert("tiles".into(), Value::from(save.restored_tiles));
     restoration.insert("clearedTiles".into(), Value::from(save.restored_cleared));
     restoration.insert("tileUnitsRemoved".into(), rounded(save.restored_units, 2));
+    restoration.insert("tiles_detail".into(), Value::Array(save.restoration.iter().map(restoration_json).collect()));
     world.insert("restoration".into(), Value::Object(restoration));
     Value::Object(world)
 }
