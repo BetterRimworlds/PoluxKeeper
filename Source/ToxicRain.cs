@@ -214,7 +214,7 @@ public static class ToxicRainTransfer
             if (packs <= 0)
                 continue;
 
-            sources.Add(new Source(pull.Tile, packs, perPack));
+            sources.Add(new Source(pull.Tile, packs, perPack, removedHere));
         }
 
         if (cells != null && cells.Count == 0)
@@ -283,7 +283,7 @@ public static class ToxicRainTransfer
 
             Tile worldTile = Find.WorldGrid[sources[i].Tile];
             float before = worldTile.pollution;
-            worldTile.pollution = Mathf.Max(0f, before - sources[i].Placed * sources[i].PerPack);
+            worldTile.pollution = Mathf.Max(0f, before - Mathf.Min(sources[i].MaxRemoval, sources[i].Placed * sources[i].PerPack));
             Find.World.renderer.Notify_TilePollutionChanged(sources[i].Tile);
             float removed = before - worldTile.pollution;
             sources[i].Removed = removed;
@@ -370,14 +370,16 @@ public static class ToxicRainTransfer
         public readonly PlanetTile Tile;
         public readonly int Packs;
         public readonly float PerPack;
+        public readonly float MaxRemoval;
         public int Placed;
         public float Removed;
 
-        public Source(PlanetTile tile, int packs, float perPack)
+        public Source(PlanetTile tile, int packs, float perPack, float maxRemoval = float.MaxValue)
         {
             Tile = tile;
             Packs = packs;
             PerPack = perPack;
+            MaxRemoval = maxRemoval;
         }
     }
 }
@@ -474,7 +476,8 @@ public class WeatherWorker_ToxicRain : WeatherWorker
         base.OnWeatherStart(map);
 
         ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
-        if (record != null && record.AttractorVisit)
+        if ((record != null && record.AttractorVisit)
+            || (AttractorDef.Condition != null && map.gameConditionManager.GetActiveCondition(AttractorDef.Condition) != null))
             return;
 
         if (record == null)

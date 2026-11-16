@@ -1,0 +1,212 @@
+/*
+ * This file is part of BetterRimworlds.PoluxKeeper, a Better Rimworlds Project.
+ * Copyright © 2026 Theodore R. Smith
+ * Author: Theodore R. Smith <hopeseekr@gmail.com>
+ * This file is licensed under the MIT License.
+ */
+
+using System.Collections.Generic;
+using System.Linq;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+
+namespace BetterRimworlds.PoluxKeeper;
+
+public sealed class AttractorDeposit : IExposable
+{
+    public int tileId;
+    public int layerId;
+    public float amount;
+    public float observed;
+    public PlanetTile Tile => new PlanetTile(tileId, layerId);
+
+    public void ExposeData()
+    {
+        Scribe_Values.Look(ref tileId, "tileId");
+        Scribe_Values.Look(ref layerId, "layerId");
+        Scribe_Values.Look(ref amount, "amount");
+        Scribe_Values.Look(ref observed, "observed");
+    }
+}
+
+// Attribution follows deposits, rather than painting all pre-existing pollution.
+// Unrelated cleanup removes the attributed contribution first.
+public sealed class AttractorPollution : WorldComponent
+{
+    private List<AttractorDeposit> deposits = new List<AttractorDeposit>();
+    private bool showOverlay = true;
+    private AttractorPollutionLayer overlay;
+    private bool dirty = true;
+
+    public AttractorPollution(World world) : base(world) { }
+    public IEnumerable<AttractorDeposit> Deposits => deposits;
+
+    public override void ExposeData()
+    {
+        base.ExposeData();
+        Scribe_Collections.Look(ref deposits, "attractorDeposits", LookMode.Deep);
+        Scribe_Values.Look(ref showOverlay, "showAttractorPollution", true);
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            deposits ??= new List<AttractorDeposit>();
+            dirty = true;
+        }
+    }
+
+    private void Reconcile()
+    {
+        foreach (AttractorDeposit deposit in deposits)
+        {
+            float current = Find.WorldGrid[deposit.Tile].pollution;
+            float amount = Mathf.Clamp(deposit.amount - Mathf.Max(0f, deposit.observed - current), 0f, current);
+            if (!Mathf.Approximately(amount, deposit.amount))
+                dirty = true;
+            deposit.amount = amount;
+            deposit.observed = current;
+        }
+        deposits.RemoveAll(d => d.amount <= 0.0000001f);
+    }
+
+    private void Changed(PlanetTile tile, float delta)
+    {
+        AttractorDeposit deposit = deposits.Find(d => d.Tile == tile);
+        if (deposit == null && delta > 0f)
+        {
+            deposit = new AttractorDeposit { tileId = tile.tileId, layerId = tile.Layer.LayerID };
+            deposits.Add(deposit);
+        }
+        if (deposit != null)
+        {
+            deposit.amount = Mathf.Clamp(deposit.amount + delta, 0f, Find.WorldGrid[tile].pollution);
+            deposit.observed = Find.WorldGrid[tile].pollution;
+        }
+        Find.World.renderer.Notify_TilePollutionChanged(tile);
+        dirty = true;
+    }
+
+    public int Transfer(Map map, List<AttractorSource> sources, float allowance, List<IntVec3> cells)
+    {
+        Reconcile();
+        var distances = new Dictionary<PlanetTile, int>();
+        map.Tile.Layer.Filler.FloodFill(map.Tile, _ => true,
+            (tile, distance) => { if (distance <= Building_ToxicRainAttractor.Radius) distances[tile] = distance; },
+            Find.WorldGrid.TilesNumWithinTraversalDistance(Building_ToxicRainAttractor.Radius));
+        var snapshot = sources.ToDictionary(s => s.tileId,
+            s => Find.WorldGrid[new PlanetTile(s.tileId, s.layerId)].pollution);
+        var neighbors = new List<PlanetTile>();
+        var routes = new Dictionary<int, List<int>>();
+        foreach (AttractorSource source in sources)
+        {
+            Find.WorldGrid.GetTileNeighbors(new PlanetTile(source.tileId, source.layerId), neighbors);
+            routes[source.tileId] = neighbors.Where(n => snapshot.ContainsKey(n.tileId)).Select(n => n.tileId).ToList();
+        }
+        var byId = sources.ToDictionary(s => s.tileId);
+        int packs = 0;
+        AttractorFlow.Move(snapshot, distances.ToDictionary(d => d.Key.tileId, d => d.Value), routes,
+            sources.ToDictionary(s => s.tileId, s => s.budget - s.delivered), allowance,
+            (sourceId, targetId, requested) =>
+        {
+            AttractorSource source = byId[sourceId];
+            PlanetTile tile = new PlanetTile(source.tileId, source.layerId);
+            if (targetId < 0)
+            {
+                var pull = new PollutionPull { Tile = tile, Requested = requested, FinalSlice = true };
+                ToxicRainTransfer.MovePollution(map, new List<PollutionPull> { pull }, cells);
+                source.delivered += pull.Removed;
+                packs += pull.Packs;
+                Changed(tile, -pull.Removed);
+                return pull.Removed;
+            }
+            PlanetTile target = new PlanetTile(targetId, source.layerId);
+            Find.WorldGrid[tile].pollution = Mathf.Max(0f, Find.WorldGrid[tile].pollution - requested);
+            Find.WorldGrid[target].pollution = Mathf.Min(1f, Find.WorldGrid[target].pollution + requested);
+            Changed(tile, -requested);
+            Changed(target, requested);
+            source.delivered += requested;
+            return requested;
+        });
+        return packs;
+    }
+
+    public static void WarnSettlements(PlanetTile home, List<AttractorSource> sources)
+    {
+        var affected = new HashSet<PlanetTile>(sources.Select(s => new PlanetTile(s.tileId, s.layerId)));
+        List<string> names = Find.WorldObjects.Settlements.Where(s => s.Tile != home && affected.Contains(s.Tile))
+            .Select(s => s.LabelCap.ToString()).ToList();
+        if (names.Count > 0)
+            Messages.Message("PoluxKeeper_AttractorSettlementWarning".Translate(string.Join(", ", names)), MessageTypeDefOf.CautionInput);
+    }
+
+    public override void WorldComponentTick()
+    {
+        if (Find.TickManager.TicksGame % 250 == 0)
+            Reconcile();
+    }
+
+    public override void WorldComponentUpdate()
+    {
+        if (!WorldRendererUtility.WorldRendered || !showOverlay || PlanetLayer.Selected == null)
+            return;
+        if (overlay == null || overlay.planetLayer != PlanetLayer.Selected)
+        {
+            overlay?.Dispose();
+            overlay = new AttractorPollutionLayer();
+            overlay.Initialize(PlanetLayer.Selected);
+            dirty = true;
+        }
+        if (dirty)
+        {
+            foreach (object ignored in overlay.Regenerate()) { }
+            dirty = false;
+        }
+        overlay.Render();
+    }
+
+    public override void WorldComponentOnGUI()
+    {
+        if (!WorldRendererUtility.WorldRendered)
+            return;
+        Widgets.CheckboxLabeled(new Rect(15f, 125f, 230f, 30f), "PoluxKeeper_AttractorOverlay".Translate(), ref showOverlay);
+        PlanetTile tile = GenWorld.MouseTile();
+        AttractorDeposit deposit = deposits.Find(d => d.Tile == tile);
+        if (showOverlay && deposit != null)
+            TooltipHandler.TipRegion(new Rect(Event.current.mousePosition.x, Event.current.mousePosition.y, 24f, 24f),
+                "PoluxKeeper_AttractorTilePollution".Translate(Find.WorldGrid[tile].pollution.ToStringPercent(),
+                    (deposit.amount * 100f).ToString("0.##")));
+    }
+}
+
+public sealed class AttractorPollutionLayer : WorldDrawLayer
+{
+    public override System.Collections.IEnumerable Regenerate()
+    {
+        foreach (object item in base.Regenerate())
+            yield return item;
+        var vertices = new List<Vector3>();
+        foreach (AttractorDeposit deposit in Find.World.GetComponent<AttractorPollution>().Deposits)
+        {
+            if (deposit.layerId != planetLayer.LayerID || deposit.amount <= 0f)
+                continue;
+            float strength = Mathf.Ceil(Mathf.Clamp01(deposit.amount) * 20f) / 20f;
+            Color color = new Color(1f, 0.08f, 0.04f, Mathf.Lerp(0.08f, 0.55f, strength));
+            Material material = MaterialPool.MatFrom(BaseContent.WhiteTex, ShaderDatabase.WorldOverlayTransparentLit, color, 3520);
+            LayerSubMesh mesh = GetSubMesh(material);
+            Find.WorldGrid.GetTileVertices(deposit.Tile, vertices);
+            int start = mesh.verts.Count;
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                mesh.verts.Add(vertices[i] + vertices[i].normalized * 0.025f);
+                mesh.uvs.Add(Vector2.zero);
+                if (i < vertices.Count - 2)
+                {
+                    mesh.tris.Add(start + i + 2);
+                    mesh.tris.Add(start + i + 1);
+                    mesh.tris.Add(start);
+                }
+            }
+        }
+        FinalizeMesh(MeshParts.All);
+    }
+}

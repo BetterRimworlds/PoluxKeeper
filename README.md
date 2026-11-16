@@ -87,14 +87,37 @@ it.
 
 This building is added only when Royalty is enabled. Without that DLC the rest
 of the mod is unchanged. The attractor is a player-built weather controller. It
-uses the weather controller artwork and forces toxic rain while it is running.
+uses the weather controller artwork and draws pollution toward the colony.
 One map holds one attractor. It requires the wastepack atomizer research.
 
-The intensity control uses the table above. Choosing 1% pulls 1 percentage
-point off every polluted world tile within 25 tiles and the rain lasts 1 day.
-Choosing 20% pulls 20 points and the rain lasts 15 days. Packs land through
-the storm, not all at once, and only packs that fit on open ground are taken
-off the world tiles.
+The intensity control uses the table above. The selected percentage is each
+tile's total outgoing budget within a 25-tile radius. The daily transfer limit
+is that budget divided by the run duration: a 10-point, 8-day run moves at most
+1.25 percentage points per tile per day. Transfers occur at daily boundaries
+(plus a final partial day), using the pollution present before that day's moves.
+New receipts cannot move again until the next day.
+
+Pollution moves only to adjacent tiles one step closer to the colony. Multiple
+routes share one source budget. Full tiles block incoming pollution, partial
+capacity limits transfers, and blocked daily allowance is not banked. Inner
+tiles move first so outgoing pollution can free capacity for incoming pollution.
+Other settlements are not exempt; the attractor warns about settlements in range.
+This affects world-tile pollution, not simulated NPC health or diplomacy.
+
+Only actual deliveries from immediately adjacent tiles become wastepacks and
+trigger attractor-generated toxic rain. Clean adjacent tiles mean no delivery
+and no attractor rain, even if polluted tiles exist farther away. Only packs
+that fit on open ground are removed from those adjacent tiles. A final delivery
+can leave a day of rain after the powered transfer cycle finishes.
+
+The world-map **Attractor pollution** toggle displays a transparent red trail.
+Tint strength reflects device-deposited pollution still present, not pre-existing
+pollution. Hover a tinted tile for its total pollution and device contribution.
+Attribution and the toggle survive saves. Moving pollution onward or cleaning
+it reduces the tint; unrelated cleanup removes the attributed contribution first.
+
+Run the dependency-free routing regression tests with
+`dotnet run --project Tests/AttractorFlow.Tests.csproj`.
 
 Charging draws 2,000 kW until the capacitor holds the selected intensity.
 The 20% intensity needs 10,000 kW-days, which is five days at the charge
