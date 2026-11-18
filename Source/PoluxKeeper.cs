@@ -10,6 +10,8 @@
  *
  */
 
+using System;
+using HarmonyLib;
 using UnityEngine;
 using Verse;
 
@@ -22,6 +24,21 @@ public class PoluxKeeper : Mod
     public PoluxKeeper(ModContentPack content) : base(content)
     {
         Settings = GetSettings<Settings>();
+        var harmony = new Harmony("BetterRimworlds.PoluxKeeper");
+        ApplyPatch(harmony, typeof(PoluxTerraformerConstructionPatch));
+        ApplyPatch(harmony, typeof(PoluxTerraformerSpawnPatch));
+    }
+
+    private static void ApplyPatch(Harmony harmony, Type patch)
+    {
+        try
+        {
+            harmony.CreateClassProcessor(patch).Patch();
+        }
+        catch (Exception exception)
+        {
+            Log.Error($"[PoluxKeeper] Could not apply {patch.Name}: {exception}");
+        }
     }
 
     public override void DoSettingsWindowContents(Rect inRect)

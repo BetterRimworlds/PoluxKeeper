@@ -12,14 +12,20 @@
 
 using System.Collections.Generic;
 using System.Reflection;
+using HarmonyLib;
 using RimWorld;
 using Verse;
 
 namespace BetterRimworlds.PoluxKeeper;
 
-public static class PoluxRootEnricherUtility
+public static class PoluxTerraformerUtility
 {
     public const string BuildingDefName = "PoluxRootEnricher";
+
+    internal static bool IsTerraformer(BuildableDef def)
+    {
+        return def is ThingDef thingDef && (thingDef.entityDefToBuild ?? thingDef).defName == BuildingDefName;
+    }
 
     public static Plant FindPoluxTreeAt(Map map, IntVec3 cell)
     {
@@ -37,7 +43,7 @@ public static class PoluxRootEnricherUtility
         return null;
     }
 
-    public static bool HasEnricherAt(Map map, IntVec3 cell, Thing thingToIgnore)
+    public static bool HasTerraformerAt(Map map, IntVec3 cell, Thing thingToIgnore)
     {
         if (map == null || !cell.InBounds(map))
             return false;
@@ -48,16 +54,14 @@ public static class PoluxRootEnricherUtility
             Thing t = things[i];
             if (t == thingToIgnore || t.Destroyed)
                 continue;
-            if (t.def.defName == BuildingDefName)
-                return true;
-            if (t.def.entityDefToBuild != null && t.def.entityDefToBuild.defName == BuildingDefName)
+            if (IsTerraformer(t.def))
                 return true;
         }
         return false;
     }
 }
 
-public class PlaceWorker_PoluxRootEnricher : PlaceWorker
+public class PlaceWorker_PoluxTerraformer : PlaceWorker
 {
     public override AcceptanceReport AllowsPlacing(
         BuildableDef checkingDef,
@@ -70,13 +74,44 @@ public class PlaceWorker_PoluxRootEnricher : PlaceWorker
         if (map == null || !loc.InBounds(map))
             return false;
 
-        if (PoluxRootEnricherUtility.FindPoluxTreeAt(map, loc) == null)
+        if (PoluxTerraformerUtility.FindPoluxTreeAt(map, loc) == null)
             return "PoluxKeeper_MustPlaceOnPoluxTree".Translate();
 
-        if (PoluxRootEnricherUtility.HasEnricherAt(map, loc, thingToIgnore))
-            return "PoluxKeeper_AlreadyHasRootEnricher".Translate();
+        if (PoluxTerraformerUtility.HasTerraformerAt(map, loc, thingToIgnore))
+            return "PoluxKeeper_AlreadyHasTerraformer".Translate();
 
         return true;
+    }
+}
+
+// Construction checks plants before consulting clearBuildingArea.
+[HarmonyPatch(typeof(GenConstruct), nameof(GenConstruct.BlocksConstruction))]
+internal static class PoluxTerraformerConstructionPatch
+{
+    private static bool Prefix(Thing constructible, Thing t, ref bool __result)
+    {
+        if (t.def.defName != PoluxWasteUtility.TreeDefName ||
+            !PoluxTerraformerUtility.IsTerraformer(constructible.def))
+            return true;
+
+        __result = false;
+        return false;
+    }
+}
+
+// Even when the finished collar is plant-safe, the generated frame has fill
+// and would wipe the tree as soon as it spawns.
+[HarmonyPatch(typeof(GenSpawn), nameof(GenSpawn.SpawningWipes))]
+internal static class PoluxTerraformerSpawnPatch
+{
+    private static bool Prefix(BuildableDef newEntDef, BuildableDef oldEntDef, ref bool __result)
+    {
+        if (oldEntDef?.defName != PoluxWasteUtility.TreeDefName ||
+            !PoluxTerraformerUtility.IsTerraformer(newEntDef))
+            return true;
+
+        __result = false;
+        return false;
     }
 }
 
@@ -98,7 +133,7 @@ public class Building_PoluxRootEnricher : Building
         if (!Spawned || Map == null || TicksUntilPumpField == null)
             return;
 
-        Plant tree = PoluxRootEnricherUtility.FindPoluxTreeAt(Map, Position);
+        Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
         if (tree == null || tree.Destroyed)
         {
             trackedTreeId = -1;
@@ -132,9 +167,9 @@ public class Building_PoluxRootEnricher : Building
     public override string GetInspectString()
     {
         string baseText = base.GetInspectString();
-        string status = Spawned && Map != null && PoluxRootEnricherUtility.FindPoluxTreeAt(Map, Position) != null
-            ? "PoluxKeeper_RootEnricherStatus".Translate(totalPollutionProcessed, totalPacksApplied)
-            : "PoluxKeeper_RootEnricherNoTree".Translate();
+        string status = Spawned && Map != null && PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position) != null
+            ? "PoluxKeeper_TerraformerStatus".Translate(totalPollutionProcessed, totalPacksApplied)
+            : "PoluxKeeper_TerraformerNoTree".Translate();
 
         return string.IsNullOrEmpty(baseText) ? status : baseText + "\n" + status;
     }

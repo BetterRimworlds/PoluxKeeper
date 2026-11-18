@@ -17,8 +17,17 @@ The Cleanup button lists every world tile this play has taken pollution off, and
 When Royalty is enabled, the toxic rain attractor is a weather controller the colony builds. It pulls a chosen toxic-rain intensity off every polluted world tile within 25 tiles and drops it here as wastepacks. Charging draws 2,000 kW. The strongest setting, 20% over 15 days, needs a 10,000 kW-day charge and 10,000 kW from the grid while it runs.</description>
 	<modDependencies>
 		<li>
+			<packageId>brrainz.harmony</packageId>
+			<displayName>Harmony</displayName>
+			<steamWorkshopUrl>steam://url/CommunityFilePage/2009463077</steamWorkshopUrl>
+			<downloadUrl>https://github.com/pardeike/HarmonyRimWorld/releases/latest</downloadUrl>
+		</li>
+		<li>
 			<packageId>ludeon.rimworld.biotech</packageId>
 			<displayName>Biotech</displayName>
 		</li>
 	</modDependencies>
+	<loadAfter>
+		<li>brrainz.harmony</li>
+	</loadAfter>
 </ModMetaData>

@@ -2,9 +2,10 @@
 <Defs>
 
   <ThingDef ParentName="BuildingBase">
+    <!-- Keep the defName and thingClass stable for existing saves. -->
     <defName>PoluxRootEnricher</defName>
-    <label>polux root enricher</label>
-    <description>A porous mineral collar built around the base of a polux tree without disturbing its roots. Whenever the tree absorbs a unit of ground pollution, the enricher channels the neutralized nutrients outward into the surrounding terrain, rehabilitating soil at the rate of two fertilizer packs per unit of pollution.</description>
+    <label>polux terraformer</label>
+    <description>A porous mineral collar built around the base of a polux tree without disturbing its roots. Whenever the tree absorbs a unit of ground pollution, the terraformer channels the neutralized nutrients outward into the surrounding terrain, rehabilitating soil at the rate of two fertilizer packs per unit of pollution.</description>
     <thingClass>BetterRimworlds.PoluxKeeper.Building_PoluxRootEnricher</thingClass>
     <graphicData>
       <texPath>Things/Building/PoluxRootEnricher</texPath>
@@ -42,7 +43,7 @@
       <ComponentIndustrial>1</ComponentIndustrial>
     </costList>
     <placeWorkers>
-      <li>BetterRimworlds.PoluxKeeper.PlaceWorker_PoluxRootEnricher</li>
+      <li>BetterRimworlds.PoluxKeeper.PlaceWorker_PoluxTerraformer</li>
     </placeWorkers>
   </ThingDef>
 
