@@ -21,12 +21,13 @@ namespace BetterRimworlds.PoluxKeeper;
 // A weather controller the colony operates. Charging follows the Stargate:
 // a capacitor has to fill before the machine will run, the grid draw is
 // written onto CompPowerTrader, and a grid that cannot cover the draw stops
-// the work without draining startup charge. Charging uses up to 2,000 W of surplus.
-// The selected intensity then draws up to 10,000 W while it runs.
+// the work without draining startup charge. Charging takes every spare watt of
+// grid generation, like the Stargate's charge-speed scaling, so a larger grid
+// fills the capacitor faster. The selected intensity then draws up to 10,000 W
+// while it runs.
 public class Building_ToxicRainAttractor : Building
 {
     public const int Radius = 25;
-    public const float MaxChargeWatts = 2000f;
     public const float MaxRunWatts = 10000f;
 
     private const float TicksPerDay = 60000f;
@@ -145,10 +146,12 @@ public class Building_ToxicRainAttractor : Building
             if (!Charged)
             {
                 // The net already subtracts our draw. Add it back to recover
-                // the spare generation, without budgeting any stored battery energy.
+                // the spare generation, without budgeting any stored battery
+                // energy. Drawing the whole surplus makes the charge rate scale
+                // with the grid instead of sitting on a fixed 2,000 W cap.
                 float surplus = power.PowerNet.CurrentEnergyGainRate() / CompPower.WattsToWattDaysPerTick + activeDraw;
                 float remaining = (RequiredWattDays - storedWattDays) / ChargeIntervalDays;
-                SetDraw(Mathf.Clamp(surplus, 0f, Mathf.Min(MaxChargeWatts, remaining)));
+                SetDraw(Mathf.Clamp(surplus, 0f, remaining));
                 return;
             }
         }

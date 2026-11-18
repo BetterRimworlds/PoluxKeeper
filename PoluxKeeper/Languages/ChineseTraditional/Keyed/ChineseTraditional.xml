@@ -50,7 +50,7 @@
 	<PoluxKeeper_AttractorIntensityLocked>吸引器運行時無法更改強度。</PoluxKeeper_AttractorIntensityLocked>
 	<PoluxKeeper_AttractorSlider>{0}%，持續 {1} 天</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorCharge>充能</PoluxKeeper_AttractorCharge>
-	<PoluxKeeper_AttractorChargeDesc>抽取 最多 2 千瓦，直到電容器儲存 {0} 千瓦日，即所選強度所需的充能量。20% 需要 10 千瓦日。</PoluxKeeper_AttractorChargeDesc>
+	<PoluxKeeper_AttractorChargeDesc>抽取全部剩餘發電量，直到電容器儲存 {0} 千瓦日，即所選強度所需的充能量。20% 需要 10 千瓦日。</PoluxKeeper_AttractorChargeDesc>
 	<PoluxKeeper_AttractorStopCharge>停止充能</PoluxKeeper_AttractorStopCharge>
 	<PoluxKeeper_AttractorStopChargeDesc>停止抽取電力。已儲存的充能量仍保留在電容器中。</PoluxKeeper_AttractorStopChargeDesc>
 	<PoluxKeeper_AttractorAlreadyCharged>電容器已儲存該強度所需的充能。</PoluxKeeper_AttractorAlreadyCharged>
@@ -72,7 +72,7 @@
 	<PoluxKeeper_AttractorRunning>正在以 {3} 千瓦抽取 {0}%，持續 {1} 天（已完成 {2}%）。已落地垃圾包：{4}。</PoluxKeeper_AttractorRunning>
 	<PoluxKeeper_AttractorWaiting>等待 {0} 千瓦。</PoluxKeeper_AttractorWaiting>
 	<PoluxKeeper_AttractorBuildingLabel>毒雨吸引器</PoluxKeeper_AttractorBuildingLabel>
-	<PoluxKeeper_AttractorBuildingDesc>一台調校為將污染向內吸引的氣象控制器。運行時，毒雨會降下，25 個地塊範圍內每個受污染的世界地塊都會失去所選量的污染。這些污染會以幾乎完全破損的有毒垃圾包落在本地。\n\n污染量與毒雨持續時間的對應組合與毒雨隨機判定所用的相同。1% 持續 1 天。20% 持續 15 天。每一點代表一整個世界地塊的一個百分點。\n\n充能會抽取 最多 2 千瓦，直到電容器儲存所選強度所需的量。20% 需要 10 千瓦日，因此充滿需要五天。毒雨開始後，電網必須持續提供該強度所需的電力：1% 時為 0.5 千瓦，20% 時為 10 千瓦，毒雨持續的每一天都要如此。如果電網供電不足，毒雨就會暫停。</PoluxKeeper_AttractorBuildingDesc>
+	<PoluxKeeper_AttractorBuildingDesc>一台調校為將污染向內吸引的氣象控制器。運行時，毒雨會降下，25 個地塊範圍內每個受污染的世界地塊都會失去所選量的污染。這些污染會以幾乎完全破損的有毒垃圾包落在本地。\n\n污染量與毒雨持續時間的對應組合與毒雨隨機判定所用的相同。1% 持續 1 天。20% 持續 15 天。每一點代表一整個世界地塊的一個百分點。\n\n充能會抽取全部剩餘發電量，直到電容器儲存所選強度所需的量。20% 需要 10 千瓦日，因此剩餘電力越多，充能越快。毒雨開始後，電網必須持續提供該強度所需的電力：1% 時為 0.5 千瓦，20% 時為 10 千瓦，毒雨持續的每一天都要如此。如果電網供電不足，毒雨就會暫停。</PoluxKeeper_AttractorBuildingDesc>
 	<PoluxKeeper_AttractorConditionLabel>吸引的毒雨</PoluxKeeper_AttractorConditionLabel>
 	<PoluxKeeper_AttractorConditionDesc>毒雨吸引器正在從 25 個地塊範圍內的世界地塊吸引污染，並在這張地圖上強制降下毒雨。</PoluxKeeper_AttractorConditionDesc>
 	<PoluxKeeper_AttractorEnded>毒雨吸引器已停止。</PoluxKeeper_AttractorEnded>

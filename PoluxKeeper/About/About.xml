@@ -14,7 +14,7 @@ Toxic rain can occur on Peaceful and Community Builder, and it lands about three
 
 The Cleanup button lists every world tile this play has taken pollution off, and the pollution numbers for every map that was left, including camps and quest maps.
 
-When Royalty is enabled, the toxic rain attractor is a weather controller the colony builds. It pulls a chosen toxic-rain intensity off every polluted world tile within 25 tiles and drops it here as wastepacks. Charging uses up to 2 kW of spare grid generation. The strongest setting, 20% over 15 days, needs a 10 kW-day charge and 10 kW from the grid while it runs.</description>
+When Royalty is enabled, the toxic rain attractor is a weather controller the colony builds. It pulls a chosen toxic-rain intensity off every polluted world tile within 25 tiles and drops it here as wastepacks. Charging uses all spare grid generation. The strongest setting, 20% over 15 days, needs a 10 kW-day charge and 10 kW from the grid while it runs.</description>
 	<modDependencies>
 		<li>
 			<packageId>brrainz.harmony</packageId>

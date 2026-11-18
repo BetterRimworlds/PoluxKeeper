@@ -50,7 +50,7 @@
 	<PoluxKeeper_AttractorIntensityLocked>.ﺏﺫﺎﺠﻟﺍ ﻞﻤﻋ ﺀﺎﻨﺛﺃ ﺓﺪﺸﻟﺍ ﺮﻴﻴﻐﺗ ﻦﻜﻤﻳ ﻻ</PoluxKeeper_AttractorIntensityLocked>
 	<PoluxKeeper_AttractorSlider>ﻡﻮﻳ {1} ﻝﻼﺧ %{0}</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorCharge>ﻦﺤﺸﻟﺍ</PoluxKeeper_AttractorCharge>
-	<PoluxKeeper_AttractorChargeDesc>.ﻡﻮﻳ-ﻁﺍﻭﻮﻠﻴﻛ 10 ﻰﻟﺇ %20 ﺔﺒﺴﻧ ﺝﺎﺘﺤﺗ .ﺓﺭﺎﺘﺨﻤﻟﺍ ﺓﺪﺸﻟﺍ ﻦﺤﺷ ﻮﻫﻭ ،ﻡﻮﻳ-ﻁﺍﻭﻮﻠﻴﻛ {0} ﻒﺜﻜﻤﻟﺍ ﻥﺰﺨﻳ ﻰﺘﺣ ﻁﺍﻭﻮﻠﻴﻛ 2 ﻰﺼﻗﺃ ﺪﺤﺑ ﺐﺤﺳﺍ</PoluxKeeper_AttractorChargeDesc>
+	<PoluxKeeper_AttractorChargeDesc>.ﻡﻮﻳ-ﻁﺍﻭﻮﻠﻴﻛ 10 ﻰﻟﺇ %20 ﺔﺒﺴﻧ ﺝﺎﺘﺤﺗ .ﺓﺭﺎﺘﺨﻤﻟﺍ ﺓﺪﺸﻟﺍ ﻦﺤﺷ ﻮﻫﻭ ،ﻡﻮﻳ-ﻁﺍﻭﻮﻠﻴﻛ {0} ﻒﺜﻜﻤﻟﺍ ﻥﺰﺨﻳ ﻰﺘﺣ ﺔﻀﺋﺎﻔﻟﺍ ﺔﻗﺎﻄﻟﺍ ﻞﻛ ﺐﺤﺳﺍ</PoluxKeeper_AttractorChargeDesc>
 	<PoluxKeeper_AttractorStopCharge>ﻦﺤﺸﻟﺍ ﻑﺎﻘﻳﺇ</PoluxKeeper_AttractorStopCharge>
 	<PoluxKeeper_AttractorStopChargeDesc>.ﻒﺜﻜﻤﻟﺍ ﻲﻓ ﻞﻌﻔﻟﺎﺑ ﻥﺰﺨﻤﻟﺍ ﻦﺤﺸﻟﺍ ﻰﻘﺒﻳ .ﺔﻗﺎﻄﻟﺍ ﺐﺤﺳ ﻒﻗﻭﺃ</PoluxKeeper_AttractorStopChargeDesc>
 	<PoluxKeeper_AttractorAlreadyCharged>.ﻞﻌﻔﻟﺎﺑ ﺓﺪﺸﻟﺍ ﻩﺬﻫ ﻱﻮﺘﺤﻳ ﻒﺜﻜﻤﻟﺍ</PoluxKeeper_AttractorAlreadyCharged>
@@ -72,7 +72,7 @@
 	<PoluxKeeper_AttractorRunning>.{4} :ﺖﻄﻘﺳ ﻲﺘﻟﺍ ﺕﺎﻳﺎﻔﻨﻟﺍ ﺕﺍﻮﺒﻋ .ﻁﺍﻭﻮﻠﻴﻛ {3} ﺓﺭﺪﻘﺑ (%{2} ﺰﺠﻧﺃ) ﻡﻮﻳ {1} ﻝﻼﺧ %{0} ﺐﺤﺳ</PoluxKeeper_AttractorRunning>
 	<PoluxKeeper_AttractorWaiting>.ﻁﺍﻭﻮﻠﻴﻛ {0} ﺭﺎﻈﺘﻧﺍ</PoluxKeeper_AttractorWaiting>
 	<PoluxKeeper_AttractorBuildingLabel>ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺏﺫﺎﺟ</PoluxKeeper_AttractorBuildingLabel>
-	<PoluxKeeper_AttractorBuildingDesc>.ﺔﻠﻠﺤﺘﻣ ﻪﺒﺷ ﺔﻣﺎﺳ ﺕﺎﻳﺎﻔﻧ ﺕﺍﻮﺒﻋ ﻞﻜﺷ ﻰﻠﻋ ﺎﻨﻫ ﺙﻮﻠﺘﻟﺍ ﻚﻟﺫ ﻂﻘﺴﻳﻭ .ﺙﻮﻠﺘﻟﺍ ﻦﻣ ﺓﺭﺎﺘﺨﻣ ﺔﻴﻤﻛ ﺎﻌﺑﺮﻣ 25 ﻦﻤﺿ ﺙﻮﻠﻣ ﻢﻟﺎﻋ ﻊﺑﺮﻣ ﻞﻛ ﺪﻘﻔﻳﻭ ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﻂﻘﺴﻳ ﺎﻬﻠﻤﻋ ﺀﺎﻨﺛﺃ .ﻞﺧﺍﺪﻟﺍ ﻰﻟﺇ ﺙﻮﻠﺘﻟﺍ ﺀﺎﻋﺪﺘﺳﻻ ﺔﻃﻮﺒﻀﻣ ﺔﻳﻮﺟ ﻢﻜﺤﺗ ﺓﺪﺣﻭ\n\n.ﻞﻣﺎﻛ ﻢﻟﺎﻋ ﻊﺑﺮﻣ ﻦﻣ ﺓﺪﺣﺍﻭ ﺔﻳﻮﺌﻣ ﺔﻄﻘﻧ ﻲﻫ ﺔﻄﻘﻧ ﻞﻛ .ﺎﻣﻮﻳ 15 ﻕﺮﻐﺘﺴﺗ ﺔﺌﻤﻟﺎﺑ ﻥﻭﺮﺸﻋ .ﺍﺪﺣﺍﻭ ﺎﻣﻮﻳ ﻕﺮﻐﺘﺴﻳ ﺔﺌﻤﻟﺎﺑ ﺪﺣﺍﻭ .ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺔﻋﺮﻗ ﺎﻬﻣﺪﺨﺘﺴﺗ ﻲﺘﻟﺍ ﺝﺍﻭﺯﻷﺍ ﺲﻔﻧ ﺎﻤﻫ ﺮﻄﻤﻟﺍ ﺓﺪﻣﻭ ﺔﻴﻤﻜﻟﺍ\n\n.ﺮﻄﻤﻟﺍ ﻒﻗﻮﺘﻳ ﺔﻜﺒﺸﻟﺍ ﺕﺮﺼﻗ ﺍﺫﺇﻭ .ﺮﻄﻤﻟﺍ ﻪﻴﻓ ﺮﻤﺘﺴﻳ ﻡﻮﻳ ﻞﻛ ﻦﻋ ،%20 ﺪﻨﻋ ﻁﺍﻭﻮﻠﻴﻛ 10ﻭ ،%1 ﺪﻨﻋ ﻁﺍﻭﻮﻠﻴﻛ 0.5 :ﺓﺪﺸﻟﺍ ﻚﻠﺗ ﺮﻴﻓﻮﺗ ﺔﻜﺒﺸﻟﺍ ﻞﺻﺍﻮﺗ ﻥﺃ ﺐﺠﻳ ﺮﻄﻤﻟﺍ ﺃﺪﺒﻳ ﻥﺃ ﺩﺮﺠﻤﺑﻭ .ﻡﺎﻳﺃ ﺔﺴﻤﺧ ﻞﻣﺎﻜﻟﺍ ﻦﺤﺸﻟﺍ ﻕﺮﻐﺘﺴﻳ ﺍﺬﻟ ،ﻡﻮﻳ-ﻁﺍﻭﻮﻠﻴﻛ 10 ﻰﻟﺇ %20 ﺔﺒﺴﻧ ﺝﺎﺘﺤﺗ .ﺓﺭﺎﺘﺨﻤﻟﺍ ﺓﺪﺸﻟﺍ ﻒﺜﻜﻤﻟﺍ ﻥﺰﺨﻳ ﻰﺘﺣ ﻁﺍﻭﻮﻠﻴﻛ 2 ﻰﺼﻗﺃ ﺪﺤﺑ ﻦﺤﺸﻟﺍ ﺐﺤﺴﻳ</PoluxKeeper_AttractorBuildingDesc>
+	<PoluxKeeper_AttractorBuildingDesc>.ﺔﻠﻠﺤﺘﻣ ﻪﺒﺷ ﺔﻣﺎﺳ ﺕﺎﻳﺎﻔﻧ ﺕﺍﻮﺒﻋ ﻞﻜﺷ ﻰﻠﻋ ﺎﻨﻫ ﺙﻮﻠﺘﻟﺍ ﻚﻟﺫ ﻂﻘﺴﻳﻭ .ﺙﻮﻠﺘﻟﺍ ﻦﻣ ﺓﺭﺎﺘﺨﻣ ﺔﻴﻤﻛ ﺎﻌﺑﺮﻣ 25 ﻦﻤﺿ ﺙﻮﻠﻣ ﻢﻟﺎﻋ ﻊﺑﺮﻣ ﻞﻛ ﺪﻘﻔﻳﻭ ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﻂﻘﺴﻳ ﺎﻬﻠﻤﻋ ﺀﺎﻨﺛﺃ .ﻞﺧﺍﺪﻟﺍ ﻰﻟﺇ ﺙﻮﻠﺘﻟﺍ ﺀﺎﻋﺪﺘﺳﻻ ﺔﻃﻮﺒﻀﻣ ﺔﻳﻮﺟ ﻢﻜﺤﺗ ﺓﺪﺣﻭ\n\n.ﻞﻣﺎﻛ ﻢﻟﺎﻋ ﻊﺑﺮﻣ ﻦﻣ ﺓﺪﺣﺍﻭ ﺔﻳﻮﺌﻣ ﺔﻄﻘﻧ ﻲﻫ ﺔﻄﻘﻧ ﻞﻛ .ﺎﻣﻮﻳ 15 ﻕﺮﻐﺘﺴﺗ ﺔﺌﻤﻟﺎﺑ ﻥﻭﺮﺸﻋ .ﺍﺪﺣﺍﻭ ﺎﻣﻮﻳ ﻕﺮﻐﺘﺴﻳ ﺔﺌﻤﻟﺎﺑ ﺪﺣﺍﻭ .ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺔﻋﺮﻗ ﺎﻬﻣﺪﺨﺘﺴﺗ ﻲﺘﻟﺍ ﺝﺍﻭﺯﻷﺍ ﺲﻔﻧ ﺎﻤﻫ ﺮﻄﻤﻟﺍ ﺓﺪﻣﻭ ﺔﻴﻤﻜﻟﺍ\n\n.ﺮﻄﻤﻟﺍ ﻒﻗﻮﺘﻳ ﺔﻜﺒﺸﻟﺍ ﺕﺮﺼﻗ ﺍﺫﺇﻭ .ﺮﻄﻤﻟﺍ ﻪﻴﻓ ﺮﻤﺘﺴﻳ ﻡﻮﻳ ﻞﻛ ﻦﻋ ،%20 ﺪﻨﻋ ﻁﺍﻭﻮﻠﻴﻛ 10ﻭ ،%1 ﺪﻨﻋ ﻁﺍﻭﻮﻠﻴﻛ 0.5 :ﺓﺪﺸﻟﺍ ﻚﻠﺗ ﺮﻴﻓﻮﺗ ﺔﻜﺒﺸﻟﺍ ﻞﺻﺍﻮﺗ ﻥﺃ ﺐﺠﻳ ﺮﻄﻤﻟﺍ ﺃﺪﺒﻳ ﻥﺃ ﺩﺮﺠﻤﺑﻭ .ﻦﺤﺸﻟﺍ ﺮﺒﻛﻷﺍ ﺾﺋﺎﻔﻟﺍ ﻉﺮﺴﻳ ﺍﺬﻟ ،ﻡﻮﻳ-ﻁﺍﻭﻮﻠﻴﻛ 10 ﻰﻟﺇ %20 ﺔﺒﺴﻧ ﺝﺎﺘﺤﺗ .ﺓﺭﺎﺘﺨﻤﻟﺍ ﺓﺪﺸﻟﺍ ﻒﺜﻜﻤﻟﺍ ﻥﺰﺨﻳ ﻰﺘﺣ ﺔﻀﺋﺎﻔﻟﺍ ﺔﻗﺎﻄﻟﺍ ﻞﻛ ﻦﺤﺸﻟﺍ ﺐﺤﺴﻳ</PoluxKeeper_AttractorBuildingDesc>
 	<PoluxKeeper_AttractorConditionLabel>ﺏﺬﺘﺠﻣ ﻡﺎﺳ ﺮﻄﻣ</PoluxKeeper_AttractorConditionLabel>
 	<PoluxKeeper_AttractorConditionDesc>.ﺔﻄﻳﺮﺨﻟﺍ ﻩﺬﻫ ﻰﻠﻋ ﺎﻣﺎﺳ ﺍﺮﻄﻣ ﺽﺮﻔﻳﻭ ﺎﻌﺑﺮﻣ 25 ﻦﻤﺿ ﻢﻟﺎﻌﻟﺍ ﺕﺎﻌﺑﺮﻣ ﻦﻣ ﺙﻮﻠﺘﻟﺍ ﺐﺤﺴﻳ ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺏﺫﺎﺟ</PoluxKeeper_AttractorConditionDesc>
 	<PoluxKeeper_AttractorEnded>.ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺏﺫﺎﺟ ﻒﻗﻮﺗ</PoluxKeeper_AttractorEnded>
