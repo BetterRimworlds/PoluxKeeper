@@ -11,6 +11,7 @@
 	<PoluxKeeper_ReadyToHarvest>已完全生长——可以收获</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>完全生长前无法收获</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>毒雨会带走每个相邻世界地块上 {0} 的污染</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainLetterLabel>毒雨</PoluxKeeper_ToxicRainLetterLabel>
 	<PoluxKeeper_ToxicRainLetter>毒雨正把与本地区相邻的世界地块上的污染冲刷下来，并倾泻到这里。\n\n已有 {0} 个有毒垃圾包落在露天。它们已经开始腐烂，雨水会将其彻底分解。分解后，它们会污染落地处的地面。\n\n相邻地块上等量的污染已被清除。\n\n任何不在屋顶下的人都会累积毒素，效果与有毒落尘相同。持续时间约为数天，与热浪或寒潮持续的时间相当。</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>清理记录尚不可用。</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} 个地块，{1} 个降至零，{2} 个地块单位</PoluxKeeper_CleanupSummary>

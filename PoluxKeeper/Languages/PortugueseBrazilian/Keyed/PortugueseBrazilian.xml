@@ -11,6 +11,7 @@
 	<PoluxKeeper_ReadyToHarvest>Totalmente crescido — pronto para colher</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>Não pode ser colhido até estar totalmente crescido</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>A chuva tóxica leva {0} da poluição de cada ladrilho do mundo vizinho</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainLetterLabel>Chuva tóxica</PoluxKeeper_ToxicRainLetterLabel>
 	<PoluxKeeper_ToxicRainLetter>A chuva tóxica está lavando a poluição dos ladrilhos do mundo que fazem fronteira com este e a depositando aqui.\n\n{0} pacotes de resíduos tóxicos caíram a céu aberto. Eles já estão se desfazendo, e a chuva vai acabar com eles. Quando se decompõem, poluem o solo onde caíram.\n\nA mesma quantidade de poluição foi removida desses ladrilhos vizinhos.\n\nQuem não estiver sob um teto sofre acúmulo tóxico, o mesmo envenenamento que a precipitação tóxica. Dura alguns dias, o mesmo período que uma onda de calor ou uma onda de frio.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>O registro de limpeza ainda não está disponível.</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} ladrilhos, {1} reduzidos a zero, {2} unidades de ladrilho</PoluxKeeper_CleanupSummary>

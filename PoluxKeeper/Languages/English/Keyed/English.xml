@@ -11,6 +11,7 @@
 	<PoluxKeeper_ReadyToHarvest>Fully grown - ready to harvest</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>Cannot be harvested until fully grown</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>Toxic rain takes {0} of the pollution on each neighboring world tile</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainLetterLabel>Toxic rain</PoluxKeeper_ToxicRainLetterLabel>
 	<PoluxKeeper_ToxicRainLetter>Toxic rain is washing pollution off the world tiles that border this one and dropping it here.\n\n{0} toxic wastepacks have landed in the open. They are already falling apart, and the rain will finish them. When they break down they pollute the ground they landed on.\n\nThe same amount of pollution was removed from those neighboring tiles.\n\nAnyone not under a roof takes toxic buildup, the same poisoning as toxic fallout. It lasts a few days, the same span as a heat wave or a cold snap.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>The cleanup record is not available yet.</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} tiles, {1} brought to zero, {2} tile-units</PoluxKeeper_CleanupSummary>

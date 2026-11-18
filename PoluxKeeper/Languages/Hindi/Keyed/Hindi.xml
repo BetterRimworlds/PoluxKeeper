@@ -11,6 +11,7 @@
 	<PoluxKeeper_ReadyToHarvest>पूरी तरह बढ़ा — कटाई के लिए तैयार</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>पूरी तरह बढ़ने तक कटाई नहीं हो सकती</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>विषैली वर्षा प्रत्येक पड़ोसी विश्व टाइल से {0} प्रदूषण हटाती है</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainLetterLabel>विषैली वर्षा</PoluxKeeper_ToxicRainLetterLabel>
 	<PoluxKeeper_ToxicRainLetter>विषैली वर्षा इसके साथ लगी विश्व टाइलों से प्रदूषण बहाकर यहाँ गिरा रही है।\n\n{0} विषैले कचरा पैकेट खुले में गिर चुके हैं। वे पहले से ही टूट रहे हैं, और वर्षा उन्हें पूरी तरह खत्म कर देगी। जब वे टूटते हैं तो जिस ज़मीन पर गिरे हैं उसे प्रदूषित करते हैं।\n\nउन पड़ोसी टाइलों से उतना ही प्रदूषण हटाया गया है।\n\nजो कोई छत के नीचे नहीं है, उसे विषैला संचय होगा — वही ज़हर जो विषैले अवपात से होता है। यह कुछ दिन रहता है, उतना ही जितना लू या शीत लहर चलती है।</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>सफ़ाई का रिकॉर्ड अभी उपलब्ध नहीं है।</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} टाइल, {1} शून्य तक, {2} टाइल-इकाई</PoluxKeeper_CleanupSummary>
