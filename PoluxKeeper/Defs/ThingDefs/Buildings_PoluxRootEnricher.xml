@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <ThingDef ParentName="BuildingBase">
+    <defName>PoluxRootEnricher</defName>
+    <label>polux root enricher</label>
+    <description>A porous mineral collar built around the base of a polux tree without disturbing its roots. Whenever the tree absorbs a unit of ground pollution, the enricher channels the neutralized nutrients outward into the surrounding terrain, rehabilitating soil at the rate of two fertilizer packs per unit of pollution.</description>
+    <thingClass>BetterRimworlds.PoluxKeeper.Building_PoluxRootEnricher</thingClass>
+    <graphicData>
+      <texPath>Things/Building/PoluxRootEnricher</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <drawSize>(1, 1)</drawSize>
+    </graphicData>
+    <size>(1, 1)</size>
+    <altitudeLayer>FloorEmplacement</altitudeLayer>
+    <passability>Standable</passability>
+    <clearBuildingArea>false</clearBuildingArea>
+    <rotatable>false</rotatable>
+    <selectable>true</selectable>
+    <tickerType>Normal</tickerType>
+    <terrainAffordanceNeeded>Light</terrainAffordanceNeeded>
+    <designationCategory>Misc</designationCategory>
+    <constructEffect>ConstructMetal</constructEffect>
+    <soundImpactDefault>BulletImpact_Metal</soundImpactDefault>
+    <drawerType>MapMeshOnly</drawerType>
+    <repairEffect>ConstructMetal</repairEffect>
+    <leaveResourcesWhenKilled>true</leaveResourcesWhenKilled>
+    <canOverlapZones>true</canOverlapZones>
+    <building>
+      <isEdifice>false</isEdifice>
+      <artificialForMeditationPurposes>false</artificialForMeditationPurposes>
+      <isInert>true</isInert>
+      <canConstructInCorner>false</canConstructInCorner>
+    </building>
+    <statBases>
+      <WorkToBuild>800</WorkToBuild>
+      <MaxHitPoints>120</MaxHitPoints>
+      <Flammability>0.5</Flammability>
+    </statBases>
+    <costList>
+      <Steel>40</Steel>
+      <ComponentIndustrial>1</ComponentIndustrial>
+    </costList>
+    <placeWorkers>
+      <li>BetterRimworlds.PoluxKeeper.PlaceWorker_PoluxRootEnricher</li>
+    </placeWorkers>
+  </ThingDef>
+
+</Defs>

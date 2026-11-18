@@ -76,4 +76,8 @@
 	<PoluxKeeper_AttractorConditionLabel>attracted toxic rain</PoluxKeeper_AttractorConditionLabel>
 	<PoluxKeeper_AttractorConditionDesc>The toxic rain attractor is pulling pollution in from world tiles within 25 tiles and forcing toxic rain over this map.</PoluxKeeper_AttractorConditionDesc>
 	<PoluxKeeper_AttractorEnded>The toxic rain attractor has stopped.</PoluxKeeper_AttractorEnded>
+	<PoluxKeeper_MustPlaceOnPoluxTree>Must be placed on the base of a polux tree.</PoluxKeeper_MustPlaceOnPoluxTree>
+	<PoluxKeeper_AlreadyHasRootEnricher>This polux tree already has a root enricher.</PoluxKeeper_AlreadyHasRootEnricher>
+	<PoluxKeeper_RootEnricherStatus>Pollution rehabilitated: {0} units ({1} fertilizer packs)</PoluxKeeper_RootEnricherStatus>
+	<PoluxKeeper_RootEnricherNoTree>Inactive: no polux tree on this cell.</PoluxKeeper_RootEnricherNoTree>
 </LanguageData>

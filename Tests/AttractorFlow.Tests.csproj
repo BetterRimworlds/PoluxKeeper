@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Source/AttractorFlow.cs" Link="AttractorFlow.cs" />
+    <Compile Include="../Source/FertilizerMath.cs" Link="FertilizerMath.cs" />
   </ItemGroup>
 </Project>

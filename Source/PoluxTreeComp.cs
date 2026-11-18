@@ -387,10 +387,13 @@ public sealed class PoluxTreeMapComponent : MapComponent
             interval++;
         }
 
+        int cellsPerPack = PoluxWasteUtility.CellsPerDissolution;
+        if (cellsPerPack <= 0)
+            cellsPerPack = 6;
+
         for (int i = 0; i < count; i++)
         {
-            // A wastepack pollutes roughly five cells; this is deliberately an estimate.
-            int wastepacks = Mathf.CeilToInt(pollutedCounts[i] / 5f);
+            int wastepacks = Mathf.CeilToInt(pollutedCounts[i] / (float)cellsPerPack);
             bool finishes = intervals[i] >= 0;
             string days = finishes
                 ? (intervals[i] * (float)intervalTicks / GenDate.TicksPerDay).ToString("0.0")

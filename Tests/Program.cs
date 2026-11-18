@@ -71,3 +71,96 @@ for (int day = 0; day < 8; day++)
 Equal(0.10f, total, "10% draw over eight days");
 Equal(0.40f, p[1], "Eight-day balance");
 Console.WriteLine("All attractor-flow assertions passed.");
+
+// FertilizerMath tests
+void Assert(bool cond, string msg)
+{
+    if (!cond) throw new Exception("Assertion failed: " + msg);
+}
+
+// 1. Multi-strike charge math
+Assert(!FertilizerChargeMath.ApplyHit(0, out int c1) && c1 == 1, "Strike 1 -> charge 1");
+Assert(!FertilizerChargeMath.ApplyHit(1, out int c2) && c2 == 2, "Strike 2 -> charge 2");
+Assert(FertilizerChargeMath.ApplyHit(2, out int c3) && c3 == 0, "Strike 3 -> transform & reset");
+
+// 2. Terrain eligibility and progression
+Assert(!FertilizerTerrainRules.CanConvert("SoilRich", true, false, false, false, false), "SoilRich not convertible");
+Assert(!FertilizerTerrainRules.CanConvert("Riverbank", true, false, false, false, false), "Riverbank not convertible");
+Assert(FertilizerTerrainRules.CanConvert("Granite_RoughHewn", false, false, false, false, false), "RoughHewn convertible even with natural=false");
+Assert(!FertilizerTerrainRules.CanConvert("Soil", true, false, false, false, true), "Mineable rock blocks");
+Assert(!FertilizerTerrainRules.CanConvert("WaterShallow", true, true, false, false, false), "Water blocks");
+Assert(!FertilizerTerrainRules.CanConvert("Bridge", false, false, true, false, false), "Foundation blocks");
+Assert(!FertilizerTerrainRules.CanConvert("WoodPlankFloor", false, false, false, true, false), "Floor blocks");
+
+Assert(FertilizerTerrainRules.TargetDefNameFor("SoftSand", null) == "Sand", "SoftSand -> Sand");
+Assert(FertilizerTerrainRules.TargetDefNameFor("Sand", null) == "Gravel", "Sand -> Gravel");
+Assert(FertilizerTerrainRules.TargetDefNameFor("Gravel", null) == "MossyTerrain", "Gravel -> MossyTerrain");
+Assert(FertilizerTerrainRules.TargetDefNameFor("MossyTerrain", null) == "Soil", "MossyTerrain -> Soil");
+Assert(FertilizerTerrainRules.TargetDefNameFor("Soil", null) == "SoilRich", "Soil -> SoilRich");
+Assert(FertilizerTerrainRules.TargetDefNameFor("MarshyTerrain", null) == "Gravel", "MarshyTerrain -> Gravel");
+Assert(FertilizerTerrainRules.TargetDefNameFor("Limestone_Rough", null) == "Gravel", "Rough -> Gravel");
+Assert(FertilizerTerrainRules.TargetDefNameFor("Mud", "Soil") == "Soil", "Mud driesTo Soil");
+
+// 3. BFS traversal through SoilRich + 2 packs per pollution unit (12 strikes across 6 cells)
+string[,] grid = new string[5, 5];
+int[,] charges = new int[5, 5];
+bool[,] rock = new bool[5, 5];
+for (int z = 0; z < 5; z++)
+    for (int x = 0; x < 5; x++)
+        grid[x, z] = "Sand";
+
+// Root at (0,0) is already SoilRich; wall of SoilRich at x=1; rock at (2,0)..(2,3) leaving gap at (2,4)
+grid[0, 0] = "SoilRich";
+for (int z = 0; z < 4; z++) rock[2, z] = true;
+
+int strikes = FertilizerSpreadMath.GrowMany(
+    0, 0, 5, 5,
+    FertilizerSpreadMath.CellsImprovedPerPack,
+    FertilizerSpreadMath.PacksPerPollutionUnit,
+    (x, z) => !rock[x, z] && !FertilizerTerrainRules.IsImproved(grid[x, z]),
+    (x, z) => !rock[x, z],
+    (x, z) => FertilizerTerrainRules.SpreadScore(x, z, 0.0, grid[x, z]),
+    (x, z) =>
+    {
+        if (FertilizerChargeMath.ApplyHit(charges[x, z], out int next))
+        {
+            charges[x, z] = 0;
+            grid[x, z] = FertilizerTerrainRules.TargetDefNameFor(grid[x, z], null);
+        }
+        else
+        {
+            charges[x, z] = next;
+        }
+    });
+
+Assert(strikes == 12, $"Expected 12 strikes for 2 packs, got {strikes}");
+Assert(charges[0, 1] == 2, "Closest convertible cell (0,1) should be struck once per pack = 2");
+Assert(charges[1, 0] == 2, "Cell (1,0) should be struck twice");
+
+// Verify a single SoftSand cell reaches SoilRich in 15 strikes (5 steps * 3 strikes)
+string[,] single = { { "SoftSand" } };
+int[,] singleCharge = { { 0 } };
+int totalSingleStrikes = 0;
+for (int i = 0; i < 15; i++)
+{
+    totalSingleStrikes += FertilizerSpreadMath.GrowMany(
+        0, 0, 1, 1, 6, 1,
+        (x, z) => !FertilizerTerrainRules.IsImproved(single[x, z]),
+        (x, z) => true,
+        (x, z) => FertilizerTerrainRules.SpreadScore(x, z, 0.0, single[x, z]),
+        (x, z) =>
+        {
+            if (FertilizerChargeMath.ApplyHit(singleCharge[x, z], out int next))
+            {
+                singleCharge[x, z] = 0;
+                single[x, z] = FertilizerTerrainRules.TargetDefNameFor(single[x, z], null);
+            }
+            else
+            {
+                singleCharge[x, z] = next;
+            }
+        });
+}
+Assert(totalSingleStrikes == 15, $"Expected 15 strikes to reach SoilRich, got {totalSingleStrikes}");
+Assert(single[0, 0] == "SoilRich", $"Expected SoilRich, got {single[0, 0]}");
+Console.WriteLine("All fertilizer-math assertions passed.");
