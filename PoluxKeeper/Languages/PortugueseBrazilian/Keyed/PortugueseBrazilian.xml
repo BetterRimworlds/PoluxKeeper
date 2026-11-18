@@ -50,7 +50,7 @@
 	<PoluxKeeper_AttractorIntensityLocked>A intensidade não pode ser alterada enquanto o atrator estiver funcionando.</PoluxKeeper_AttractorIntensityLocked>
 	<PoluxKeeper_AttractorSlider>{0}% durante {1} dias</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorCharge>Carregar</PoluxKeeper_AttractorCharge>
-	<PoluxKeeper_AttractorChargeDesc>Consome 2 kW até o capacitor armazenar {0} kW-dias, a carga para a intensidade selecionada. 20% precisa de 10 kW-dias.</PoluxKeeper_AttractorChargeDesc>
+	<PoluxKeeper_AttractorChargeDesc>Consome até 2 kW até o capacitor armazenar {0} kW-dias, a carga para a intensidade selecionada. 20% precisa de 10 kW-dias.</PoluxKeeper_AttractorChargeDesc>
 	<PoluxKeeper_AttractorStopCharge>Parar o carregamento</PoluxKeeper_AttractorStopCharge>
 	<PoluxKeeper_AttractorStopChargeDesc>Para de consumir energia. A carga já armazenada permanece no capacitor.</PoluxKeeper_AttractorStopChargeDesc>
 	<PoluxKeeper_AttractorAlreadyCharged>O capacitor já tem a carga para esta intensidade.</PoluxKeeper_AttractorAlreadyCharged>
@@ -67,12 +67,12 @@
 	<PoluxKeeper_AttractorLetterLabel>Atrator de chuva tóxica</PoluxKeeper_AttractorLetterLabel>
 	<PoluxKeeper_AttractorLetter>O atrator está atraindo poluição para cá.\n\nSerão retirados {0}% de cada um dos {3} ladrilhos do mundo poluídos em um raio de {2} ladrilhos. A chuva dura {1} dias. Os pacotes de resíduos caem pela tempestade, já quase desfeitos, sobre terreno aberto.\n\nQuem não estiver sob um teto sofre acúmulo tóxico, o mesmo envenenamento que a precipitação tóxica.</PoluxKeeper_AttractorLetter>
 	<PoluxKeeper_AttractorChargeReadout>Capacitor: {0} / {1} kW-dias</PoluxKeeper_AttractorChargeReadout>
-	<PoluxKeeper_AttractorCharging>Carregando a 2 kW.</PoluxKeeper_AttractorCharging>
+	<PoluxKeeper_AttractorCharging>Carregando a {0} kW.</PoluxKeeper_AttractorCharging>
 	<PoluxKeeper_AttractorReady>Carregado para {0}% ({1} dias).</PoluxKeeper_AttractorReady>
 	<PoluxKeeper_AttractorRunning>Retirando {0}% durante {1} dias ({2}% concluído) a {3} kW. Pacotes caídos: {4}.</PoluxKeeper_AttractorRunning>
 	<PoluxKeeper_AttractorWaiting>Esperando {0} kW.</PoluxKeeper_AttractorWaiting>
 	<PoluxKeeper_AttractorBuildingLabel>atrator de chuva tóxica</PoluxKeeper_AttractorBuildingLabel>
-	<PoluxKeeper_AttractorBuildingDesc>Um controlador meteorológico ajustado para atrair a poluição para cá. Enquanto funciona, cai chuva tóxica e cada ladrilho do mundo poluído em um raio de 25 ladrilhos perde a quantidade de poluição escolhida. Essa poluição cai aqui na forma de pacotes de resíduos tóxicos quase desfeitos.\n\nA quantidade e a duração da chuva seguem os mesmos pares que um sorteio de chuva tóxica. 1% dura 1 dia. 20% dura 15 dias. Cada ponto é um ponto percentual de um ladrilho do mundo inteiro.\n\nO carregamento consome 2 kW até o capacitor armazenar a intensidade selecionada. 20% precisa de 10 kW-dias, então a carga completa leva cinco dias. Depois que a chuva começa, a rede precisa continuar fornecendo essa intensidade: 0.5 kW a 1%, e 10 kW a 20%, por cada dia que a chuva durar. Se a rede não der conta, a chuva fica em pausa.</PoluxKeeper_AttractorBuildingDesc>
+	<PoluxKeeper_AttractorBuildingDesc>Um controlador meteorológico ajustado para atrair a poluição para cá. Enquanto funciona, cai chuva tóxica e cada ladrilho do mundo poluído em um raio de 25 ladrilhos perde a quantidade de poluição escolhida. Essa poluição cai aqui na forma de pacotes de resíduos tóxicos quase desfeitos.\n\nA quantidade e a duração da chuva seguem os mesmos pares que um sorteio de chuva tóxica. 1% dura 1 dia. 20% dura 15 dias. Cada ponto é um ponto percentual de um ladrilho do mundo inteiro.\n\nO carregamento consome até 2 kW até o capacitor armazenar a intensidade selecionada. 20% precisa de 10 kW-dias, então a carga completa leva cinco dias. Depois que a chuva começa, a rede precisa continuar fornecendo essa intensidade: 0.5 kW a 1%, e 10 kW a 20%, por cada dia que a chuva durar. Se a rede não der conta, a chuva fica em pausa.</PoluxKeeper_AttractorBuildingDesc>
 	<PoluxKeeper_AttractorConditionLabel>chuva tóxica atraída</PoluxKeeper_AttractorConditionLabel>
 	<PoluxKeeper_AttractorConditionDesc>O atrator de chuva tóxica está atraindo poluição dos ladrilhos do mundo em um raio de 25 ladrilhos e forçando chuva tóxica sobre este mapa.</PoluxKeeper_AttractorConditionDesc>
 	<PoluxKeeper_AttractorEnded>O atrator de chuva tóxica parou.</PoluxKeeper_AttractorEnded>

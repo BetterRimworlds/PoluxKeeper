@@ -21,15 +21,16 @@ namespace BetterRimworlds.PoluxKeeper;
 // A weather controller the colony operates. Charging follows the Stargate:
 // a capacitor has to fill before the machine will run, the grid draw is
 // written onto CompPowerTrader, and a grid that cannot cover the draw stops
-// the work without draining startup charge. Charging draws a flat 2,000 W.
+// the work without draining startup charge. Charging uses up to 2,000 W of surplus.
 // The selected intensity then draws up to 10,000 W while it runs.
 public class Building_ToxicRainAttractor : Building
 {
     public const int Radius = 25;
-    public const float ChargeWatts = 2000f;
+    public const float MaxChargeWatts = 2000f;
     public const float MaxRunWatts = 10000f;
 
     private const float TicksPerDay = 60000f;
+    private const float ChargeIntervalDays = GenTicks.TickRareInterval / TicksPerDay;
 
     private static Texture2D chargeIcon;
     private static Texture2D intensityIcon;
@@ -58,15 +59,14 @@ public class Building_ToxicRainAttractor : Building
         stopIcon = ContentFinder<Texture2D>.Get("UI/Designators/Cancel", false);
     }
 
-    private float ChargeStep => ChargeWatts * GenTicks.TickRareInterval / TicksPerDay;
-
     private float RunWatts => MaxRunWatts * percent / ToxicRainEvent.MaxPercent;
 
     private float RequiredWattDays => RunWatts; // One day's worth of running power.
 
     private bool Charged => storedWattDays >= RequiredWattDays - 0.01f;
 
-    private bool HasGridPower => power?.PowerNet != null && power.PowerOn;
+    private bool HasGridPower => Spawned && power?.PowerNet != null && power.PowerOn
+        && !Map.gameConditionManager.ElectricityDisabled(Map);
 
     private bool OnSurface => Map?.Tile.Valid == true && Map.Tile.Layer.IsRootSurface;
 
@@ -118,25 +118,17 @@ public class Building_ToxicRainAttractor : Building
         if (power == null)
             return;
 
-        float desiredWatts = 0f;
-        if (running)
-            desiredWatts = RunWatts;
-        else if (poweringUp && !Charged)
-            desiredWatts = ChargeWatts;
-
-        bool drawHeld = lastDrawWatts == desiredWatts;
-        bool supplied = drawHeld && HasGridPower;
-        lastDrawWatts = desiredWatts;
-        power.PowerOutput = -desiredWatts;
-
         if (running)
         {
+            bool drawHeld = lastDrawWatts == RunWatts;
+            SetDraw(RunWatts);
+
             // The grid answers the new draw on the next rare tick. Do not
             // treat that first tick as a shortfall.
             if (!drawHeld)
                 return;
 
-            if (!supplied)
+            if (!HasGridPower || power.PowerOutput >= 0f)
             {
                 HoldWeather();
                 return;
@@ -149,18 +141,37 @@ public class Building_ToxicRainAttractor : Building
             return;
         }
 
-        if (!poweringUp || Charged || !supplied)
-            return;
+        if (poweringUp && !Charged && HasGridPower)
+        {
+            // Credit the draw already held over the last interval, not the
+            // rate we're about to request. PowerOutput is zero when EMP-stunned.
+            float activeDraw = Mathf.Max(0f, -power.PowerOutput);
+            float previousDraw = Mathf.Min(activeDraw, lastDrawWatts);
+            storedWattDays = Mathf.Min(RequiredWattDays, storedWattDays + previousDraw * ChargeIntervalDays);
 
-        storedWattDays = Mathf.Min(RequiredWattDays, storedWattDays + ChargeStep);
+            if (!Charged)
+            {
+                // The net already subtracts our draw. Add it back to recover
+                // the spare generation, without budgeting any stored battery energy.
+                float surplus = power.PowerNet.CurrentEnergyGainRate() / CompPower.WattsToWattDaysPerTick + activeDraw;
+                float remaining = (RequiredWattDays - storedWattDays) / ChargeIntervalDays;
+                SetDraw(Mathf.Clamp(surplus, 0f, Mathf.Min(MaxChargeWatts, remaining)));
+                return;
+            }
+        }
 
         if (Charged)
         {
             storedWattDays = RequiredWattDays;
             poweringUp = false;
-            lastDrawWatts = 0f;
-            power.PowerOutput = 0f;
         }
+        SetDraw(0f);
+    }
+
+    private void SetDraw(float watts)
+    {
+        lastDrawWatts = watts;
+        power.PowerOutput = -watts;
     }
 
     public override string GetInspectString()
@@ -188,9 +199,10 @@ public class Building_ToxicRainAttractor : Building
         }
         else if (poweringUp)
         {
-            text += "\n" + (HasGridPower
-                ? "PoluxKeeper_AttractorCharging".Translate()
-                : "PoluxKeeper_AttractorWaiting".Translate(InKiloUnits(ChargeWatts)));
+            float draw = HasGridPower ? -power.PowerOutput : 0f;
+            text += "\n" + (draw > 0f
+                ? "PoluxKeeper_AttractorCharging".Translate(InKiloUnits(draw))
+                : "PoluxKeeper_AttractorWaitingForSurplus".Translate());
         }
         else if (Charged)
         {

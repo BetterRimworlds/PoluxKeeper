@@ -50,7 +50,7 @@
 	<PoluxKeeper_AttractorIntensityLocked>The intensity cannot change while the attractor is running.</PoluxKeeper_AttractorIntensityLocked>
 	<PoluxKeeper_AttractorSlider>{0}% over {1} days</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorCharge>Charge</PoluxKeeper_AttractorCharge>
-	<PoluxKeeper_AttractorChargeDesc>Draw 2 kW until the capacitor holds {0} kW-days, the startup charge for the selected intensity. Power outages pause charging without draining it.</PoluxKeeper_AttractorChargeDesc>
+	<PoluxKeeper_AttractorChargeDesc>Use up to 2 kW of spare generation until the capacitor holds {0} kW-days. If no power is available, charging pauses without losing progress.</PoluxKeeper_AttractorChargeDesc>
 	<PoluxKeeper_AttractorStopCharge>Stop charging</PoluxKeeper_AttractorStopCharge>
 	<PoluxKeeper_AttractorStopChargeDesc>Stop drawing power. The charge already stored stays in the capacitor.</PoluxKeeper_AttractorStopChargeDesc>
 	<PoluxKeeper_AttractorAlreadyCharged>The capacitor already holds this intensity.</PoluxKeeper_AttractorAlreadyCharged>
@@ -67,7 +67,8 @@
 	<PoluxKeeper_AttractorLetterLabel>Toxic rain attractor</PoluxKeeper_AttractorLetterLabel>
 	<PoluxKeeper_AttractorLetter>The attractor is calling pollution inward.\n\n{0}% will be taken off each of {3} polluted world tiles within {2} tiles. The rain lasts {1} days. Wastepacks land through the storm, already nearly broken, on open ground.\n\nAnyone not under a roof takes toxic buildup, the same poisoning as toxic fallout.</PoluxKeeper_AttractorLetter>
 	<PoluxKeeper_AttractorChargeReadout>Capacitor: {0} / {1} kW-days</PoluxKeeper_AttractorChargeReadout>
-	<PoluxKeeper_AttractorCharging>Charging at 2 kW.</PoluxKeeper_AttractorCharging>
+	<PoluxKeeper_AttractorCharging>Charging at {0} kW.</PoluxKeeper_AttractorCharging>
+	<PoluxKeeper_AttractorWaitingForSurplus>Waiting for spare grid power.</PoluxKeeper_AttractorWaitingForSurplus>
 	<PoluxKeeper_AttractorReady>Charged for {0}% ({1} days).</PoluxKeeper_AttractorReady>
 	<PoluxKeeper_AttractorRunning>Pulling {0}% over {1} days ({2}% done) at {3} kW. Wastepacks landed: {4}.</PoluxKeeper_AttractorRunning>
 	<PoluxKeeper_AttractorWaiting>Waiting for {0} kW.</PoluxKeeper_AttractorWaiting>
