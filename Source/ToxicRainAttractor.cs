@@ -52,13 +52,6 @@ public class Building_ToxicRainAttractor : Building
     private List<AttractorSource> sources = new List<AttractorSource>();
     private List<IntVec3> landingCells = new List<IntVec3>();
 
-    static Building_ToxicRainAttractor()
-    {
-        chargeIcon = ContentFinder<Texture2D>.Get("UI/Commands/DesirePower", false);
-        intensityIcon = ContentFinder<Texture2D>.Get("UI/Commands/SetTargetFuelLevel", false);
-        stopIcon = ContentFinder<Texture2D>.Get("UI/Designators/Cancel", false);
-    }
-
     private float RunWatts => MaxRunWatts * percent / ToxicRainEvent.MaxPercent;
 
     private float RequiredWattDays => RunWatts; // One day's worth of running power.
@@ -218,6 +211,11 @@ public class Building_ToxicRainAttractor : Building
     {
         foreach (Gizmo gizmo in base.GetGizmos())
             yield return gizmo;
+
+        // Save loading can construct buildings off-thread. Load textures only when building the UI.
+        chargeIcon ??= TexCommand.DesirePower;
+        intensityIcon ??= ContentFinder<Texture2D>.Get("UI/Commands/SetTargetFuelLevel");
+        stopIcon ??= ContentFinder<Texture2D>.Get("UI/Designators/Cancel");
 
         Command_Action intensity = new Command_Action();
         intensity.defaultLabel = "PoluxKeeper_AttractorIntensity".Translate(percent);
