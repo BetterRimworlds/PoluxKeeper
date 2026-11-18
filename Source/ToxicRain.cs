@@ -404,7 +404,6 @@ public sealed class ToxicRainMapComponent : MapComponent
     private int percentThisVisit;
     private int packsDroppedThisVisit;
     private bool attractorVisit;
-    private bool localVisit;
     private int attractorDurationTicks;
 
     public ToxicRainMapComponent(Map map) : base(map) { }
@@ -413,7 +412,6 @@ public sealed class ToxicRainMapComponent : MapComponent
     public int PercentThisVisit => percentThisVisit;
     public int PacksDroppedThisVisit => packsDroppedThisVisit;
     public bool AttractorVisit => attractorVisit;
-    public bool LocalVisit => localVisit;
     public int AttractorDurationTicks => attractorDurationTicks;
 
     public override void ExposeData()
@@ -423,8 +421,14 @@ public sealed class ToxicRainMapComponent : MapComponent
         Scribe_Values.Look(ref percentThisVisit, "percentThisVisit", 0);
         Scribe_Values.Look(ref packsDroppedThisVisit, "packsDroppedThisVisit", 0);
         Scribe_Values.Look(ref attractorVisit, "attractorVisit", false);
-        Scribe_Values.Look(ref localVisit, "localVisit", false);
         Scribe_Values.Look(ref attractorDurationTicks, "attractorDurationTicks", 0);
+        if (Scribe.mode == LoadSaveMode.LoadingVars)
+        {
+            bool legacyLocalVisit = false;
+            Scribe_Values.Look(ref legacyLocalVisit, "localVisit", false);
+            if (legacyLocalVisit)
+                attractorVisit = false;
+        }
     }
 
     public void BeginVisit(int percent)
@@ -432,7 +436,6 @@ public sealed class ToxicRainMapComponent : MapComponent
         visitStarted = true;
         percentThisVisit = percent;
         packsDroppedThisVisit = 0;
-        localVisit = false;
     }
 
     // The attractor owns this visit. Weather entry and the incident must not
@@ -443,16 +446,7 @@ public sealed class ToxicRainMapComponent : MapComponent
         percentThisVisit = percent;
         packsDroppedThisVisit = 0;
         attractorVisit = true;
-        localVisit = false;
         attractorDurationTicks = durationTicks;
-    }
-
-    // The local action also suppresses a second drop, but its rain uses the
-    // ordinary ToxicRain condition and keeps the selected intensity.
-    public void BeginLocalVisit(int percent, int durationTicks)
-    {
-        BeginAttractorVisit(percent, durationTicks);
-        localVisit = true;
     }
 
     public void SetAttractorRemaining(int ticks)
@@ -471,7 +465,6 @@ public sealed class ToxicRainMapComponent : MapComponent
         percentThisVisit = 0;
         packsDroppedThisVisit = 0;
         attractorVisit = false;
-        localVisit = false;
         attractorDurationTicks = 0;
     }
 }
@@ -578,13 +571,6 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
             // that starts during the cycle must not take the neighboring tiles.
             rainPercent = record.PercentThisVisit;
             packsDropped = 0;
-            if (record.LocalVisit)
-            {
-                // A local action is a normal toxic rain event whose amount and
-                // duration come from the attractor's selected intensity.
-                Duration = Mathf.Max(GenTicks.TickRareInterval * 2, record.AttractorDurationTicks);
-                return;
-            }
 
             GameConditionDef attractor = AttractorDef.Condition;
             Duration = attractor != null && def == attractor
