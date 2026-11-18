@@ -20,6 +20,7 @@
     <tickerType>Normal</tickerType>
     <terrainAffordanceNeeded>Light</terrainAffordanceNeeded>
     <designationCategory>Misc</designationCategory>
+    <drawStyleCategory>FilledRectangle</drawStyleCategory>
     <constructEffect>ConstructMetal</constructEffect>
     <soundImpactDefault>BulletImpact_Metal</soundImpactDefault>
     <drawerType>MapMeshOnly</drawerType>
