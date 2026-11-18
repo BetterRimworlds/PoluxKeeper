@@ -56,6 +56,9 @@
 	<PoluxKeeper_AttractorAlreadyCharged>電容器已儲存該強度所需的充能。</PoluxKeeper_AttractorAlreadyCharged>
 	<PoluxKeeper_AttractorStart>吸引毒雨</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorStartDesc>強制降下毒雨，並從 {3} 個地塊範圍內的受污染世界地塊上抽取 {0}%。毒雨持續 {1} 天，期間電網必須全程提供 {2} 千瓦。</PoluxKeeper_AttractorStartDesc>
+	<PoluxKeeper_AttractorLocalStart>本地毒雨</PoluxKeeper_AttractorLocalStart>
+	<PoluxKeeper_AttractorLocalStartDesc>僅使用與本地圖接壤的世界地塊強制降下毒雨。從每個受污染的相鄰地塊上抽取 {0}%。毒雨持續 {1} 天，期間電網必須全程提供 {2} 千瓦。</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalNoPollution>與本地圖接壤的世界地塊中沒有污染。</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>關閉</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>停止毒雨。已被帶到地圖上的污染會保留。電容器已耗盡。</PoluxKeeper_AttractorShutdownDesc>
 	<PoluxKeeper_AttractorNoPollution>25 個地塊範圍內沒有受污染的世界地塊。</PoluxKeeper_AttractorNoPollution>

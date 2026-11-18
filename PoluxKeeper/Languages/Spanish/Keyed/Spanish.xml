@@ -56,6 +56,9 @@
 	<PoluxKeeper_AttractorAlreadyCharged>El condensador ya tiene la carga de esta intensidad.</PoluxKeeper_AttractorAlreadyCharged>
 	<PoluxKeeper_AttractorStart>Atraer lluvia tóxica</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorStartDesc>Fuerza una lluvia tóxica y extrae un {0}% de las casillas del mundo contaminadas en un radio de {3} casillas. La lluvia dura {1} días y la red debe suministrar {2} kW todo el tiempo.</PoluxKeeper_AttractorStartDesc>
+	<PoluxKeeper_AttractorLocalStart>Lluvia tóxica local</PoluxKeeper_AttractorLocalStart>
+	<PoluxKeeper_AttractorLocalStartDesc>Fuerza una lluvia tóxica usando solo las casillas del mundo que bordean este mapa. Extrae un {0}% de cada vecina contaminada. La lluvia dura {1} días y la red debe suministrar {2} kW todo el tiempo.</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalNoPollution>Ninguna casilla del mundo contaminada bordea este mapa.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>Apagar</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>Detiene la lluvia. La contaminación ya traída al mapa permanece. El condensador se agota.</PoluxKeeper_AttractorShutdownDesc>
 	<PoluxKeeper_AttractorNoPollution>No hay casillas del mundo contaminadas en un radio de 25 casillas.</PoluxKeeper_AttractorNoPollution>

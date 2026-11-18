@@ -56,6 +56,9 @@
 	<PoluxKeeper_AttractorAlreadyCharged>The capacitor already holds this intensity.</PoluxKeeper_AttractorAlreadyCharged>
 	<PoluxKeeper_AttractorStart>Attract toxic rain</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorStartDesc>Force toxic rain and pull {0}% off polluted world tiles within {3} tiles. The rain lasts {1} days and the grid must supply {2} kW the whole time.</PoluxKeeper_AttractorStartDesc>
+	<PoluxKeeper_AttractorLocalStart>Local toxic rain</PoluxKeeper_AttractorLocalStart>
+	<PoluxKeeper_AttractorLocalStartDesc>Force toxic rain using only the world tiles that border this map. Pull {0}% off each polluted neighbor. The rain lasts {1} days and the grid must supply {2} kW the whole time.</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalNoPollution>No polluted world tiles border this map.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>Shut down</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>Stop the rain. Pollution already brought onto the map stays. The capacitor is spent.</PoluxKeeper_AttractorShutdownDesc>
 	<PoluxKeeper_AttractorNoPollution>No polluted world tiles within 25 tiles.</PoluxKeeper_AttractorNoPollution>

@@ -110,6 +110,10 @@ and no attractor rain, even if polluted tiles exist farther away. Only packs
 that fit on open ground are removed from those adjacent tiles. A final delivery
 can leave a day of rain after the powered transfer cycle finishes.
 
+The **Local toxic rain** action forces the same rain but draws only from the
+world tiles that border the map, without routing pollution in from farther
+away. It is disabled when none of those neighbors hold pollution.
+
 The world-map **Attractor pollution** toggle displays a transparent red trail.
 Tint strength reflects device-deposited pollution still present, not pre-existing
 pollution. Hover a tinted tile for its total pollution and device contribution.

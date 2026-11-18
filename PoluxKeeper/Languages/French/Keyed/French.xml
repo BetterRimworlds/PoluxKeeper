@@ -56,6 +56,9 @@
 	<PoluxKeeper_AttractorAlreadyCharged>Le condensateur dispose déjà de la charge pour cette intensité.</PoluxKeeper_AttractorAlreadyCharged>
 	<PoluxKeeper_AttractorStart>Attirer une pluie toxique</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorStartDesc>Force une pluie toxique et retire {0} % aux cases du monde polluées dans un rayon de {3} cases. La pluie dure {1} jours et le réseau doit fournir {2} kW pendant toute sa durée.</PoluxKeeper_AttractorStartDesc>
+	<PoluxKeeper_AttractorLocalStart>Pluie toxique locale</PoluxKeeper_AttractorLocalStart>
+	<PoluxKeeper_AttractorLocalStartDesc>Force une pluie toxique en utilisant uniquement les cases du monde qui bordent cette carte. Retire {0} % à chaque case voisine polluée. La pluie dure {1} jours et le réseau doit fournir {2} kW pendant toute sa durée.</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalNoPollution>Aucune case du monde polluée ne borde cette carte.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>Arrêter</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>Arrête la pluie. La pollution déjà amenée sur la carte reste. Le condensateur est vidé.</PoluxKeeper_AttractorShutdownDesc>
 	<PoluxKeeper_AttractorNoPollution>Aucune case du monde polluée dans un rayon de 25 cases.</PoluxKeeper_AttractorNoPollution>

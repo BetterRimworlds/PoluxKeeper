@@ -275,8 +275,45 @@ public class Building_ToxicRainAttractor : Building
         start.disabledReason = !OnSurface
             ? "PoluxKeeper_AttractorNotSurface".Translate()
             : "PoluxKeeper_AttractorNeedCharge".Translate();
-        start.action = StartCycle;
+        start.action = () => StartCycle(localOnly: false);
         yield return start;
+
+        Command_Action local = new Command_Action();
+        local.defaultLabel = "PoluxKeeper_AttractorLocalStart".Translate();
+        local.defaultDesc = "PoluxKeeper_AttractorLocalStartDesc".Translate(
+            percent,
+            ToxicRainEvent.DaysForPercent(percent).ToString("0.0"),
+            InKiloUnits(RunWatts));
+        local.icon = chargeIcon;
+        bool localPollution = HasLocalPollution();
+        local.Disabled = !Charged || !OnSurface || !localPollution;
+        local.disabledReason = !OnSurface
+            ? "PoluxKeeper_AttractorNotSurface".Translate()
+            : !localPollution
+                ? "PoluxKeeper_AttractorLocalNoPollution".Translate()
+                : "PoluxKeeper_AttractorNeedCharge".Translate();
+        local.action = () => StartCycle(localOnly: true);
+        yield return local;
+    }
+
+    // Only the world tiles that border this map, the same sources a natural
+    // toxic rain draws from.
+    private bool HasLocalPollution()
+    {
+        Map map = Map;
+        if (map?.Tile.Valid != true)
+            return false;
+
+        var neighbors = new List<PlanetTile>();
+        Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
+        for (int i = 0; i < neighbors.Count; i++)
+        {
+            Tile worldTile = Find.WorldGrid[neighbors[i]];
+            if (worldTile != null && worldTile.pollution > 0f)
+                return true;
+        }
+
+        return false;
     }
 
     private void OpenIntensity()
@@ -306,7 +343,7 @@ public class Building_ToxicRainAttractor : Building
             poweringUp = false;
     }
 
-    private void StartCycle()
+    private void StartCycle(bool localOnly)
     {
         Map map = Map;
         if (map == null || running)
@@ -324,32 +361,55 @@ public class Building_ToxicRainAttractor : Building
         sources.Clear();
         landingCells.Clear();
         float removal = ToxicRainEvent.RemovalFor(percent);
-        map.Tile.Layer.Filler.FloodFill(
-            map.Tile,
-            _ => true,
-            delegate(PlanetTile tile, int dist)
+        if (localOnly)
+        {
+            var neighbors = new List<PlanetTile>();
+            Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
+            for (int i = 0; i < neighbors.Count; i++)
             {
-                if (dist <= 0 || dist > Radius)
-                    return;
-
-                Tile worldTile = Find.WorldGrid[tile];
-                if (worldTile == null)
-                    return;
-
-                float budget = removal;
+                Tile worldTile = Find.WorldGrid[neighbors[i]];
+                if (worldTile == null || worldTile.pollution <= 0f)
+                    continue;
 
                 sources.Add(new AttractorSource
                 {
-                    tileId = tile.tileId,
-                    layerId = tile.Layer.LayerID,
-                    budget = budget
+                    tileId = neighbors[i].tileId,
+                    layerId = neighbors[i].Layer.LayerID,
+                    budget = removal
                 });
-            },
-            Find.WorldGrid.TilesNumWithinTraversalDistance(Radius));
+            }
+        }
+        else
+        {
+            map.Tile.Layer.Filler.FloodFill(
+                map.Tile,
+                _ => true,
+                delegate(PlanetTile tile, int dist)
+                {
+                    if (dist <= 0 || dist > Radius)
+                        return;
+
+                    Tile worldTile = Find.WorldGrid[tile];
+                    if (worldTile == null)
+                        return;
+
+                    float budget = removal;
+
+                    sources.Add(new AttractorSource
+                    {
+                        tileId = tile.tileId,
+                        layerId = tile.Layer.LayerID,
+                        budget = budget
+                    });
+                },
+                Find.WorldGrid.TilesNumWithinTraversalDistance(Radius));
+        }
 
         if (!sources.Exists(s => Find.WorldGrid[new PlanetTile(s.tileId, s.layerId)].pollution > 0f))
         {
-            Messages.Message("PoluxKeeper_AttractorNoPollution".Translate(), this, MessageTypeDefOf.RejectInput);
+            Messages.Message(localOnly
+                ? "PoluxKeeper_AttractorLocalNoPollution".Translate()
+                : "PoluxKeeper_AttractorNoPollution".Translate(), this, MessageTypeDefOf.RejectInput);
             return;
         }
 
