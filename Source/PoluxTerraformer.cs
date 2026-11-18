@@ -20,7 +20,7 @@ namespace BetterRimworlds.PoluxKeeper;
 
 public static class PoluxTerraformerUtility
 {
-    public const string BuildingDefName = "PoluxRootEnricher";
+    public const string BuildingDefName = "BRW_PoluxTerraformer";
 
     internal static bool IsTerraformer(BuildableDef def)
     {
