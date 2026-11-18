@@ -21,13 +21,13 @@ namespace BetterRimworlds.PoluxKeeper;
 // A weather controller the colony operates. Charging follows the Stargate:
 // a capacitor has to fill before the machine will run, the grid draw is
 // written onto CompPowerTrader, and a grid that cannot cover the draw stops
-// the work. Charging draws a flat 2,000 kW. The selected intensity then draws
-// up to 10,000 kW for every day it runs.
+// the work without draining startup charge. Charging draws a flat 2,000 W.
+// The selected intensity then draws up to 10,000 W while it runs.
 public class Building_ToxicRainAttractor : Building
 {
     public const int Radius = 25;
-    public const float ChargeKw = 2000f;
-    public const float MaxRunKw = 10000f;
+    public const float ChargeWatts = 2000f;
+    public const float MaxRunWatts = 10000f;
 
     private const float TicksPerDay = 60000f;
 
@@ -37,9 +37,8 @@ public class Building_ToxicRainAttractor : Building
 
     private CompPowerTrader power;
     private int percent = ToxicRainEvent.MinPercent;
-    private float storedKwDays;
-    private float requiredKwDays = MaxRunKw / ToxicRainEvent.MaxPercent;
-    private float lastDrawKw;
+    private float storedWattDays;
+    private float lastDrawWatts;
     private bool poweringUp;
     private bool running;
     private bool weatherHeld;
@@ -59,13 +58,20 @@ public class Building_ToxicRainAttractor : Building
         stopIcon = ContentFinder<Texture2D>.Get("UI/Designators/Cancel", false);
     }
 
-    private float ChargeStep => ChargeKw * GenTicks.TickRareInterval / TicksPerDay;
+    private float ChargeStep => ChargeWatts * GenTicks.TickRareInterval / TicksPerDay;
 
-    private float RunKw => MaxRunKw * percent / (float)ToxicRainEvent.MaxPercent;
+    private float RunWatts => MaxRunWatts * percent / ToxicRainEvent.MaxPercent;
 
-    private bool Charged => storedKwDays >= requiredKwDays - 0.01f;
+    private float RequiredWattDays => RunWatts; // One day's worth of running power.
+
+    private bool Charged => storedWattDays >= RequiredWattDays - 0.01f;
+
+    private bool HasGridPower => power?.PowerNet != null && power.PowerOn;
 
     private bool OnSurface => Map?.Tile.Valid == true && Map.Tile.Layer.IsRootSurface;
+
+    // The grid uses watts; translated readouts use kilowatts.
+    private static string InKiloUnits(float value) => (value / 1000f).ToString("0.###");
 
     public override void SpawnSetup(Map map, bool respawningAfterLoad)
     {
@@ -78,8 +84,8 @@ public class Building_ToxicRainAttractor : Building
     {
         base.ExposeData();
         Scribe_Values.Look(ref percent, "percent", ToxicRainEvent.MinPercent);
-        Scribe_Values.Look(ref storedKwDays, "storedKwDays", 0f);
-        Scribe_Values.Look(ref requiredKwDays, "requiredKwDays", MaxRunKw / ToxicRainEvent.MaxPercent);
+        // Reuse the old key and numeric scale so existing saves retain their charging progress.
+        Scribe_Values.Look(ref storedWattDays, "storedKwDays", 0f);
         Scribe_Values.Look(ref poweringUp, "poweringUp", false);
         Scribe_Values.Look(ref running, "running", false);
         Scribe_Values.Look(ref weatherHeld, "weatherHeld", false);
@@ -112,17 +118,16 @@ public class Building_ToxicRainAttractor : Building
         if (power == null)
             return;
 
-        float desiredKw = 0f;
+        float desiredWatts = 0f;
         if (running)
-            desiredKw = RunKw;
+            desiredWatts = RunWatts;
         else if (poweringUp && !Charged)
-            desiredKw = ChargeKw;
+            desiredWatts = ChargeWatts;
 
-        float previousDraw = lastDrawKw;
-        bool drawHeld = Mathf.Abs(previousDraw - desiredKw) < 1f;
-        bool supplied = desiredKw > 0f && drawHeld && power.PowerNet != null && power.PowerOn;
-        lastDrawKw = desiredKw;
-        power.PowerOutput = -desiredKw * 1000f;
+        bool drawHeld = lastDrawWatts == desiredWatts;
+        bool supplied = drawHeld && HasGridPower;
+        lastDrawWatts = desiredWatts;
+        power.PowerOutput = -desiredWatts;
 
         if (running)
         {
@@ -144,19 +149,16 @@ public class Building_ToxicRainAttractor : Building
             return;
         }
 
-        if (!poweringUp || Charged)
+        if (!poweringUp || Charged || !supplied)
             return;
 
-        if (supplied)
-            storedKwDays = Mathf.Min(requiredKwDays, storedKwDays + ChargeStep);
-        else if (!power.PowerOn && drawHeld && desiredKw > 0f)
-            storedKwDays = Mathf.Max(0f, storedKwDays - ChargeStep);
+        storedWattDays = Mathf.Min(RequiredWattDays, storedWattDays + ChargeStep);
 
         if (Charged)
         {
-            storedKwDays = requiredKwDays;
+            storedWattDays = RequiredWattDays;
             poweringUp = false;
-            lastDrawKw = 0f;
+            lastDrawWatts = 0f;
             power.PowerOutput = 0f;
         }
     }
@@ -168,8 +170,8 @@ public class Building_ToxicRainAttractor : Building
             text += "\n";
 
         text += "PoluxKeeper_AttractorChargeReadout".Translate(
-            storedKwDays.ToString("N0"),
-            requiredKwDays.ToString("N0"));
+            InKiloUnits(storedWattDays),
+            InKiloUnits(RequiredWattDays));
 
         if (running)
         {
@@ -179,14 +181,16 @@ public class Building_ToxicRainAttractor : Building
                 percent,
                 days.ToString("0.0"),
                 done.ToString("0"),
-                RunKw.ToString("N0"),
+                InKiloUnits(RunWatts),
                 packsThisCycle);
             if (weatherHeld)
-                text += "\n" + "PoluxKeeper_AttractorWaiting".Translate(RunKw.ToString("N0"));
+                text += "\n" + "PoluxKeeper_AttractorWaiting".Translate(InKiloUnits(RunWatts));
         }
         else if (poweringUp)
         {
-            text += "\n" + "PoluxKeeper_AttractorCharging".Translate();
+            text += "\n" + (HasGridPower
+                ? "PoluxKeeper_AttractorCharging".Translate()
+                : "PoluxKeeper_AttractorWaiting".Translate(InKiloUnits(ChargeWatts)));
         }
         else if (Charged)
         {
@@ -208,7 +212,7 @@ public class Building_ToxicRainAttractor : Building
         intensity.defaultDesc = "PoluxKeeper_AttractorFlowIntensityDesc".Translate(
             percent,
             ToxicRainEvent.DaysForPercent(percent).ToString("0.0"),
-            RunKw.ToString("N0"));
+            InKiloUnits(RunWatts));
         intensity.icon = intensityIcon;
         intensity.action = OpenIntensity;
         intensity.Disabled = running;
@@ -238,7 +242,7 @@ public class Building_ToxicRainAttractor : Building
         {
             charge.defaultLabel = "PoluxKeeper_AttractorCharge".Translate();
             charge.defaultDesc = "PoluxKeeper_AttractorChargeDesc".Translate(
-                requiredKwDays.ToString("N0"));
+                InKiloUnits(RequiredWattDays));
             charge.icon = chargeIcon;
             charge.Disabled = Charged;
             charge.disabledReason = "PoluxKeeper_AttractorAlreadyCharged".Translate();
@@ -251,7 +255,7 @@ public class Building_ToxicRainAttractor : Building
         start.defaultDesc = "PoluxKeeper_AttractorFlowStartDesc".Translate(
             percent,
             ToxicRainEvent.DaysForPercent(percent).ToString("0.0"),
-            RunKw.ToString("N0"),
+            InKiloUnits(RunWatts),
             Radius);
         start.icon = chargeIcon;
         start.Disabled = !Charged || !OnSurface;
@@ -283,9 +287,8 @@ public class Building_ToxicRainAttractor : Building
             return;
 
         percent = Mathf.Clamp(value, ToxicRainEvent.MinPercent, ToxicRainEvent.MaxPercent);
-        requiredKwDays = MaxRunKw * percent / (float)ToxicRainEvent.MaxPercent;
-        if (storedKwDays > requiredKwDays)
-            storedKwDays = requiredKwDays;
+        if (storedWattDays > RequiredWattDays)
+            storedWattDays = RequiredWattDays;
         if (Charged)
             poweringUp = false;
     }
@@ -350,7 +353,7 @@ public class Building_ToxicRainAttractor : Building
         weatherHeld = false;
         warnedPower = false;
         poweringUp = false;
-        storedKwDays = 0f;
+        storedWattDays = 0f;
 
         record.BeginAttractorVisit(percent, durationTicks);
         AttractorPollution.WarnSettlements(map.Tile, sources);
@@ -440,7 +443,7 @@ public class Building_ToxicRainAttractor : Building
             {
                 warnedPower = true;
                 Messages.Message(
-                    "PoluxKeeper_AttractorPowerLost".Translate(RunKw.ToString("N0")),
+                    "PoluxKeeper_AttractorPowerLost".Translate(InKiloUnits(RunWatts)),
                     this,
                     MessageTypeDefOf.NegativeEvent);
             }
@@ -461,8 +464,8 @@ public class Building_ToxicRainAttractor : Building
         running = false;
         weatherHeld = false;
         poweringUp = false;
-        storedKwDays = 0f;
-        lastDrawKw = 0f;
+        storedWattDays = 0f;
+        lastDrawWatts = 0f;
         if (power != null)
             power.PowerOutput = 0f;
 

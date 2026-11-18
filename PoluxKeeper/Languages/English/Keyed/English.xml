@@ -50,7 +50,7 @@
 	<PoluxKeeper_AttractorIntensityLocked>The intensity cannot change while the attractor is running.</PoluxKeeper_AttractorIntensityLocked>
 	<PoluxKeeper_AttractorSlider>{0}% over {1} days</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorCharge>Charge</PoluxKeeper_AttractorCharge>
-	<PoluxKeeper_AttractorChargeDesc>Draw 2,000 kW until the capacitor holds {0} kW-days, the charge for the selected intensity. 20% needs 10,000 kW-days.</PoluxKeeper_AttractorChargeDesc>
+	<PoluxKeeper_AttractorChargeDesc>Draw 2 kW until the capacitor holds {0} kW-days, the startup charge for the selected intensity. Power outages pause charging without draining it.</PoluxKeeper_AttractorChargeDesc>
 	<PoluxKeeper_AttractorStopCharge>Stop charging</PoluxKeeper_AttractorStopCharge>
 	<PoluxKeeper_AttractorStopChargeDesc>Stop drawing power. The charge already stored stays in the capacitor.</PoluxKeeper_AttractorStopChargeDesc>
 	<PoluxKeeper_AttractorAlreadyCharged>The capacitor already holds this intensity.</PoluxKeeper_AttractorAlreadyCharged>
@@ -67,12 +67,12 @@
 	<PoluxKeeper_AttractorLetterLabel>Toxic rain attractor</PoluxKeeper_AttractorLetterLabel>
 	<PoluxKeeper_AttractorLetter>The attractor is calling pollution inward.\n\n{0}% will be taken off each of {3} polluted world tiles within {2} tiles. The rain lasts {1} days. Wastepacks land through the storm, already nearly broken, on open ground.\n\nAnyone not under a roof takes toxic buildup, the same poisoning as toxic fallout.</PoluxKeeper_AttractorLetter>
 	<PoluxKeeper_AttractorChargeReadout>Capacitor: {0} / {1} kW-days</PoluxKeeper_AttractorChargeReadout>
-	<PoluxKeeper_AttractorCharging>Charging at 2,000 kW.</PoluxKeeper_AttractorCharging>
+	<PoluxKeeper_AttractorCharging>Charging at 2 kW.</PoluxKeeper_AttractorCharging>
 	<PoluxKeeper_AttractorReady>Charged for {0}% ({1} days).</PoluxKeeper_AttractorReady>
 	<PoluxKeeper_AttractorRunning>Pulling {0}% over {1} days ({2}% done) at {3} kW. Wastepacks landed: {4}.</PoluxKeeper_AttractorRunning>
 	<PoluxKeeper_AttractorWaiting>Waiting for {0} kW.</PoluxKeeper_AttractorWaiting>
 	<PoluxKeeper_AttractorBuildingLabel>toxic rain attractor</PoluxKeeper_AttractorBuildingLabel>
-	<PoluxKeeper_AttractorBuildingDesc>A weather controller tuned to call pollution inward. While it runs, toxic rain falls and every polluted world tile within 25 tiles loses a chosen amount of pollution. That pollution lands here as nearly broken toxic wastepacks.\n\nThe amount and the length of the rain are the same pairs a toxic rain roll uses. One percent takes 1 day. Twenty percent takes 15 days. Each point is one percentage point of a full world tile.\n\nCharging draws 2,000 kW until the capacitor holds the selected intensity. Twenty percent needs 10,000 kW-days, so the full charge takes five days. Once the rain starts, the grid has to keep supplying that intensity: 500 kW at 1%, and 10,000 kW at 20%, for every day the rain lasts. If the grid falls short, the rain pauses.</PoluxKeeper_AttractorBuildingDesc>
+	<PoluxKeeper_AttractorBuildingDesc>A weather controller tuned to call pollution inward. While it runs, toxic rain falls and every polluted world tile within 25 tiles loses a chosen amount of pollution. That pollution lands here as nearly broken toxic wastepacks.\n\nThe amount and the length of the rain are the same pairs a toxic rain roll uses. One percent takes 1 day. Twenty percent takes 15 days. Each point is one percentage point of a full world tile.\n\nCharging draws 2 kW until the capacitor holds the selected intensity. Twenty percent needs 10 kW-days, so the full charge takes five days. Once the rain starts, the grid has to keep supplying that intensity: 0.5 kW at 1%, and 10 kW at 20%, for every day the rain lasts. If the grid falls short, the rain pauses.</PoluxKeeper_AttractorBuildingDesc>
 	<PoluxKeeper_AttractorConditionLabel>attracted toxic rain</PoluxKeeper_AttractorConditionLabel>
 	<PoluxKeeper_AttractorConditionDesc>The toxic rain attractor is pulling pollution in from world tiles within 25 tiles and forcing toxic rain over this map.</PoluxKeeper_AttractorConditionDesc>
 	<PoluxKeeper_AttractorEnded>The toxic rain attractor has stopped.</PoluxKeeper_AttractorEnded>

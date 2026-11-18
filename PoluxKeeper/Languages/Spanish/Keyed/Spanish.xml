@@ -50,7 +50,7 @@
 	<PoluxKeeper_AttractorIntensityLocked>La intensidad no se puede cambiar mientras el atractor está en funcionamiento.</PoluxKeeper_AttractorIntensityLocked>
 	<PoluxKeeper_AttractorSlider>{0}% durante {1} días</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorCharge>Carga</PoluxKeeper_AttractorCharge>
-	<PoluxKeeper_AttractorChargeDesc>Consume 2.000 kW hasta que el condensador almacene {0} kW-días, la carga de la intensidad seleccionada. El 20% necesita 10.000 kW-días.</PoluxKeeper_AttractorChargeDesc>
+	<PoluxKeeper_AttractorChargeDesc>Consume 2 kW hasta que el condensador almacene {0} kW-días, la carga de la intensidad seleccionada. El 20% necesita 10 kW-días.</PoluxKeeper_AttractorChargeDesc>
 	<PoluxKeeper_AttractorStopCharge>Detener la carga</PoluxKeeper_AttractorStopCharge>
 	<PoluxKeeper_AttractorStopChargeDesc>Deja de consumir energía. La carga ya almacenada permanece en el condensador.</PoluxKeeper_AttractorStopChargeDesc>
 	<PoluxKeeper_AttractorAlreadyCharged>El condensador ya tiene la carga de esta intensidad.</PoluxKeeper_AttractorAlreadyCharged>
@@ -67,12 +67,12 @@
 	<PoluxKeeper_AttractorLetterLabel>Atractor de lluvia tóxica</PoluxKeeper_AttractorLetterLabel>
 	<PoluxKeeper_AttractorLetter>El atractor está atrayendo contaminación hacia aquí.\n\nSe extraerá un {0}% de cada una de las {3} casillas del mundo contaminadas en un radio de {2} casillas. La lluvia dura {1} días. Los paquetes de residuos caen a través de la tormenta, ya casi deshechos, sobre terreno despejado.\n\nCualquiera que no esté bajo techo sufre acumulación tóxica, la misma intoxicación que la lluvia tóxica.</PoluxKeeper_AttractorLetter>
 	<PoluxKeeper_AttractorChargeReadout>Condensador: {0} / {1} kW-días</PoluxKeeper_AttractorChargeReadout>
-	<PoluxKeeper_AttractorCharging>Cargando a 2.000 kW.</PoluxKeeper_AttractorCharging>
+	<PoluxKeeper_AttractorCharging>Cargando a 2 kW.</PoluxKeeper_AttractorCharging>
 	<PoluxKeeper_AttractorReady>Cargado para {0}% ({1} días).</PoluxKeeper_AttractorReady>
 	<PoluxKeeper_AttractorRunning>Extrayendo {0}% durante {1} días ({2}% completado) a {3} kW. Paquetes caídos: {4}.</PoluxKeeper_AttractorRunning>
 	<PoluxKeeper_AttractorWaiting>Esperando {0} kW.</PoluxKeeper_AttractorWaiting>
 	<PoluxKeeper_AttractorBuildingLabel>atractor de lluvia tóxica</PoluxKeeper_AttractorBuildingLabel>
-	<PoluxKeeper_AttractorBuildingDesc>Un controlador meteorológico sintonizado para atraer la contaminación hacia aquí. Mientras funciona, cae lluvia tóxica y cada casilla del mundo contaminada en un radio de 25 casillas pierde la cantidad de contaminación elegida. Esa contaminación cae aquí en forma de paquetes de residuos tóxicos casi deshechos.\n\nLa cantidad y la duración de la lluvia siguen las mismas parejas que usa una tirada de lluvia tóxica. El 1% dura 1 día. El 20% dura 15 días. Cada punto es un punto porcentual de una casilla del mundo completa.\n\nLa carga consume 2.000 kW hasta que el condensador almacena la intensidad seleccionada. El 20% necesita 10.000 kW-días, así que la carga completa tarda cinco días. Una vez que empieza la lluvia, la red tiene que seguir suministrando esa intensidad: 500 kW al 1%, y 10.000 kW al 20%, por cada día que dure la lluvia. Si la red no da abasto, la lluvia se pausa.</PoluxKeeper_AttractorBuildingDesc>
+	<PoluxKeeper_AttractorBuildingDesc>Un controlador meteorológico sintonizado para atraer la contaminación hacia aquí. Mientras funciona, cae lluvia tóxica y cada casilla del mundo contaminada en un radio de 25 casillas pierde la cantidad de contaminación elegida. Esa contaminación cae aquí en forma de paquetes de residuos tóxicos casi deshechos.\n\nLa cantidad y la duración de la lluvia siguen las mismas parejas que usa una tirada de lluvia tóxica. El 1% dura 1 día. El 20% dura 15 días. Cada punto es un punto porcentual de una casilla del mundo completa.\n\nLa carga consume 2 kW hasta que el condensador almacena la intensidad seleccionada. El 20% necesita 10 kW-días, así que la carga completa tarda cinco días. Una vez que empieza la lluvia, la red tiene que seguir suministrando esa intensidad: 0.5 kW al 1%, y 10 kW al 20%, por cada día que dure la lluvia. Si la red no da abasto, la lluvia se pausa.</PoluxKeeper_AttractorBuildingDesc>
 	<PoluxKeeper_AttractorConditionLabel>lluvia tóxica atraída</PoluxKeeper_AttractorConditionLabel>
 	<PoluxKeeper_AttractorConditionDesc>El atractor de lluvia tóxica está atrayendo contaminación de las casillas del mundo en un radio de 25 casillas y forzando lluvia tóxica sobre este mapa.</PoluxKeeper_AttractorConditionDesc>
 	<PoluxKeeper_AttractorEnded>El atractor de lluvia tóxica se ha detenido.</PoluxKeeper_AttractorEnded>

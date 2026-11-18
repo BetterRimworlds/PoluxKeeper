@@ -119,12 +119,12 @@ it reduces the tint; unrelated cleanup removes the attributed contribution first
 Run the dependency-free routing regression tests with
 `dotnet run --project Tests/AttractorFlow.Tests.csproj`.
 
-Charging draws 2,000 kW until the capacitor holds the selected intensity.
-The 20% intensity needs 10,000 kW-days, which is five days at the charge
+Charging draws 2 kW until the capacitor holds the selected intensity.
+The 20% intensity needs 10 kW-days, which is five days at the charge
 draw. Starting the rain spends that charge. For the whole run the grid must
-keep supplying the intensity: 500 kW at 1%, and 10,000 kW at 20%. A shortfall
-pauses the rain. Shutting the machine down spends the capacitor; pollution
-already on the map stays.
+keep supplying the intensity: 0.5 kW at 1%, and 10 kW at 20%. A power outage
+pauses charging or operation without losing progress. Shutting the machine
+down ends the run; pollution already on the map stays.
 
 ## Translations
 
