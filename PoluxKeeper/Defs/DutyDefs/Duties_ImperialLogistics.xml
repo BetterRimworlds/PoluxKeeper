@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <DutyDef MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialConstruct</defName>
+    <thinkNode Class="ThinkNode_Priority">
+      <subNodes>
+        <li Class="BetterRimworlds.PoluxKeeper.JobGiver_ImperialConstruct" />
+        <li Class="JobGiver_WanderNearDutyLocation">
+          <wanderRadius>8</wanderRadius>
+        </li>
+      </subNodes>
+    </thinkNode>
+  </DutyDef>
+
+</Defs>

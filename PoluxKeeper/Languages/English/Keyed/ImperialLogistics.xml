@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Eligibility rejections -->
+  <PoluxKeeper_ImperialReject_Biotech>Requires the Biotech DLC.</PoluxKeeper_ImperialReject_Biotech>
+  <PoluxKeeper_ImperialReject_Royalty>Requires the Royalty DLC.</PoluxKeeper_ImperialReject_Royalty>
+  <PoluxKeeper_ImperialReject_NoEmpire>No active Empire faction exists on this world.</PoluxKeeper_ImperialReject_NoEmpire>
+  <PoluxKeeper_ImperialReject_Hostile>Imperial logistics service is suspended while the Empire is hostile.</PoluxKeeper_ImperialReject_Hostile>
+  <PoluxKeeper_ImperialReject_Goodwill>Requires at least +{1} goodwill with the Empire (current: {0}).</PoluxKeeper_ImperialReject_Goodwill>
+  <PoluxKeeper_ImperialReject_NotSettlement>Must be placed on an active player settlement map.</PoluxKeeper_ImperialReject_NotSettlement>
+  <PoluxKeeper_ImperialReject_Limit>Only one facility or pending charter of this type is allowed per map.</PoluxKeeper_ImperialReject_Limit>
+  <PoluxKeeper_ImperialReject_Conflict>This settlement already has an Imperial logistics facility with the opposite role.</PoluxKeeper_ImperialReject_Conflict>
+  <PoluxKeeper_ImperialReject_Pollution>Dispatch charter requires strictly more than 50% ground pollution (current: {0}%, {1}/{2} cells).</PoluxKeeper_ImperialReject_Pollution>
+  <PoluxKeeper_ImperialReject_Location>Must be placed on an unroofed, accessible site.</PoluxKeeper_ImperialReject_Location>
+  <PoluxKeeper_ImperialReject_LandingZone>Receiving beacon requires at least 50 unroofed, clear cells in its 15x15 unloading zone.</PoluxKeeper_ImperialReject_LandingZone>
+
+  <!-- Construction marker -->
+  <PoluxKeeper_ImperialConst_State>Imperial construction state: {0}</PoluxKeeper_ImperialConst_State>
+  <PoluxKeeper_ImperialConst_Materials>Imperial materials delivered: {0}/{1} steel, {2}/{3} components</PoluxKeeper_ImperialConst_Materials>
+  <PoluxKeeper_ImperialConst_Progress>Construction progress: {0}%</PoluxKeeper_ImperialConst_Progress>
+  <PoluxKeeper_ImperialConst_ResupplyExhausted>Imperial resupply limit reached; click Retry Charter to request a new delivery.</PoluxKeeper_ImperialConst_ResupplyExhausted>
+  <PoluxKeeper_ImperialConst_CrewExhausted>Imperial engineering crew unavailable; click Retry Charter to request a new crew.</PoluxKeeper_ImperialConst_CrewExhausted>
+  <PoluxKeeper_ImperialGizmo_RetryCharter>Retry Imperial charter</PoluxKeeper_ImperialGizmo_RetryCharter>
+  <PoluxKeeper_ImperialGizmo_RetryCharterDesc>Request a fresh Imperial supply drop and engineering crew for this construction marker.</PoluxKeeper_ImperialGizmo_RetryCharterDesc>
+  <PoluxKeeper_ImperialGizmo_CancelCharter>Cancel Imperial charter</PoluxKeeper_ImperialGizmo_CancelCharter>
+  <PoluxKeeper_ImperialGizmo_CancelCharterDesc>Cancel this Imperial construction project and remove any unconsumed Imperial supplies. Yields no salvage.</PoluxKeeper_ImperialGizmo_CancelCharterDesc>
+  <PoluxKeeper_ImperialMsg_CharterAccepted>Imperial Logistics Charter accepted for {0}. Supplies and engineers are inbound.</PoluxKeeper_ImperialMsg_CharterAccepted>
+  <PoluxKeeper_ImperialMsg_CrewArrived>An Imperial engineering crew has arrived to build {0}.</PoluxKeeper_ImperialMsg_CrewArrived>
+  <PoluxKeeper_ImperialMsg_Commissioned>Imperial engineers have commissioned {0}.</PoluxKeeper_ImperialMsg_Commissioned>
+
+  <!-- Dispatch terminal -->
+  <PoluxKeeper_ImperialTerminal_State>Logistics state: {0}</PoluxKeeper_ImperialTerminal_State>
+  <PoluxKeeper_ImperialTerminal_Buffer>Buffered wastepacks: {0} / {1} launch threshold (max {2})</PoluxKeeper_ImperialTerminal_Buffer>
+  <PoluxKeeper_ImperialTerminal_Dest>Destination: {0}</PoluxKeeper_ImperialTerminal_Dest>
+  <PoluxKeeper_ImperialTerminal_NoDest>Unassigned</PoluxKeeper_ImperialTerminal_NoDest>
+  <PoluxKeeper_ImperialTerminal_ActiveShipments>Active outbound shipments: {0}</PoluxKeeper_ImperialTerminal_ActiveShipments>
+  <PoluxKeeper_ImperialTerminal_Blocked>Status note: {0}</PoluxKeeper_ImperialTerminal_Blocked>
+
+  <PoluxKeeper_ImperialGizmo_SelectDest>Select destination</PoluxKeeper_ImperialGizmo_SelectDest>
+  <PoluxKeeper_ImperialGizmo_SelectDestDesc>Choose a player settlement with a commissioned Imperial Waste Receiving Beacon on the world map.</PoluxKeeper_ImperialGizmo_SelectDestDesc>
+  <PoluxKeeper_ImperialGizmo_Threshold>Threshold: {0} packs</PoluxKeeper_ImperialGizmo_Threshold>
+  <PoluxKeeper_ImperialGizmo_ThresholdDesc>Automatically dispatch an Empire-funded waste shipment once buffered wastepacks reach this count ({0}–{1}).</PoluxKeeper_ImperialGizmo_ThresholdDesc>
+  <PoluxKeeper_ImperialGizmo_ThresholdOption>{0} wastepacks</PoluxKeeper_ImperialGizmo_ThresholdOption>
+  <PoluxKeeper_ImperialGizmo_PauseShipping>Pause shipping</PoluxKeeper_ImperialGizmo_PauseShipping>
+  <PoluxKeeper_ImperialGizmo_PauseShippingDesc>Pause automatic loading and departure of wastepack shipments.</PoluxKeeper_ImperialGizmo_PauseShippingDesc>
+  <PoluxKeeper_ImperialGizmo_LaunchNow>Launch eligible shipment</PoluxKeeper_ImperialGizmo_LaunchNow>
+  <PoluxKeeper_ImperialGizmo_LaunchNowDesc>Dispatch an Empire-funded wastepack shipment immediately ({0}–{1} packs).</PoluxKeeper_ImperialGizmo_LaunchNowDesc>
+  <PoluxKeeper_ImperialGizmo_ManageHolding>Holding shipments ({0})</PoluxKeeper_ImperialGizmo_ManageHolding>
+  <PoluxKeeper_ImperialGizmo_ManageHoldingDesc>Retry or reroute shipments currently holding in orbit.</PoluxKeeper_ImperialGizmo_ManageHoldingDesc>
+  <PoluxKeeper_ImperialGizmo_RetryEntry>Retry shipment #{0} ({1} packs)</PoluxKeeper_ImperialGizmo_RetryEntry>
+  <PoluxKeeper_ImperialGizmo_RerouteEntry>Reroute shipment #{0} ({1} packs)</PoluxKeeper_ImperialGizmo_RerouteEntry>
+
+  <PoluxKeeper_ImperialDest_Invalid>Select a different player settlement with a commissioned Imperial Waste Receiving Beacon.</PoluxKeeper_ImperialDest_Invalid>
+  <PoluxKeeper_ImperialDest_ValidLabel>Assign receiving hub: {0}</PoluxKeeper_ImperialDest_ValidLabel>
+  <PoluxKeeper_ImperialDest_InvalidLabel>No commissioned receiving beacon</PoluxKeeper_ImperialDest_InvalidLabel>
+  <PoluxKeeper_ImperialMsg_DestAssigned>Imperial waste dispatch destination assigned to {0}.</PoluxKeeper_ImperialMsg_DestAssigned>
+
+  <!-- Receiving beacon -->
+  <PoluxKeeper_ImperialBeacon_State>Receiving state: {0}</PoluxKeeper_ImperialBeacon_State>
+  <PoluxKeeper_ImperialBeacon_Capacity>Zone stock: {0} / {1} limit (available capacity: {2})</PoluxKeeper_ImperialBeacon_Capacity>
+  <PoluxKeeper_ImperialBeacon_PhysicalFree>Physical free space in unloading zone: {0} packs</PoluxKeeper_ImperialBeacon_PhysicalFree>
+  <PoluxKeeper_ImperialBeacon_Inbound>Reserved in-transit wastepacks: {0}</PoluxKeeper_ImperialBeacon_Inbound>
+  <PoluxKeeper_ImperialGizmo_ReceiveLimit>Acceptance limit: {0}</PoluxKeeper_ImperialGizmo_ReceiveLimit>
+  <PoluxKeeper_ImperialGizmo_ReceiveLimitDesc>Maximum wastepacks allowed in the unloading zone plus in-transit reservations before backpressure pauses further dispatches.</PoluxKeeper_ImperialGizmo_ReceiveLimitDesc>
+  <PoluxKeeper_ImperialGizmo_ReceiveLimitOption>{0} wastepacks</PoluxKeeper_ImperialGizmo_ReceiveLimitOption>
+  <PoluxKeeper_ImperialGizmo_PauseReceiving>Pause receiving</PoluxKeeper_ImperialGizmo_PauseReceiving>
+  <PoluxKeeper_ImperialGizmo_PauseReceivingDesc>Hold incoming deliveries and block new dispatches to this beacon.</PoluxKeeper_ImperialGizmo_PauseReceivingDesc>
+  <PoluxKeeper_ImperialGizmo_RetryInbound>Retry holding arrivals ({0})</PoluxKeeper_ImperialGizmo_RetryInbound>
+  <PoluxKeeper_ImperialGizmo_RetryInboundDesc>Attempt to unload holding Imperial freight shipments into this beacon's unloading zone now.</PoluxKeeper_ImperialGizmo_RetryInboundDesc>
+
+  <!-- Freight & Blocks / Holds -->
+  <PoluxKeeper_ImperialFreight_Cargo>Imperial waste freight #{1}: {0} toxic wastepacks</PoluxKeeper_ImperialFreight_Cargo>
+  <PoluxKeeper_ImperialFreight_Route>Route: {0} -> {1}</PoluxKeeper_ImperialFreight_Route>
+  <PoluxKeeper_ImperialFreight_ETA>Estimated arrival: {0}</PoluxKeeper_ImperialFreight_ETA>
+  <PoluxKeeper_ImperialFreight_Holding>Holding safely in transit: {0}</PoluxKeeper_ImperialFreight_Holding>
+  <PoluxKeeper_ImperialGizmo_RetryDelivery>Retry delivery now</PoluxKeeper_ImperialGizmo_RetryDelivery>
+  <PoluxKeeper_ImperialGizmo_RetryDeliveryDesc>Attempt to unload this holding wastepack shipment at its destination receiving beacon.</PoluxKeeper_ImperialGizmo_RetryDeliveryDesc>
+  <PoluxKeeper_ImperialGizmo_Reroute>Reroute shipment</PoluxKeeper_ImperialGizmo_Reroute>
+  <PoluxKeeper_ImperialGizmo_RerouteDesc>Redirect this holding shipment to another player settlement with a commissioned Imperial Waste Receiving Beacon.</PoluxKeeper_ImperialGizmo_RerouteDesc>
+
+  <PoluxKeeper_ImperialBlock_Unavailable>Terminal is unavailable.</PoluxKeeper_ImperialBlock_Unavailable>
+  <PoluxKeeper_ImperialBlock_Paused>Shipping is paused.</PoluxKeeper_ImperialBlock_Paused>
+  <PoluxKeeper_ImperialBlock_NoDestination>No valid commissioned receiving beacon assigned.</PoluxKeeper_ImperialBlock_NoDestination>
+  <PoluxKeeper_ImperialBlock_BelowMin>At least {1} wastepacks required to launch (buffered: {0}).</PoluxKeeper_ImperialBlock_BelowMin>
+  <PoluxKeeper_ImperialBlock_BelowThreshold>Waiting for threshold ({0}/{1} wastepacks).</PoluxKeeper_ImperialBlock_BelowThreshold>
+  <PoluxKeeper_ImperialBlock_DestFull>{0} cannot accept a shipment yet (available capacity: {1}).</PoluxKeeper_ImperialBlock_DestFull>
+  <PoluxKeeper_ImperialBlock_BufferMismatch>Unable to reserve buffered wastepacks.</PoluxKeeper_ImperialBlock_BufferMismatch>
+
+  <PoluxKeeper_ImperialHold_Full>Destination receiving limit reached.</PoluxKeeper_ImperialHold_Full>
+  <PoluxKeeper_ImperialHold_Blocked>Destination unloading zone is roofed or blocked.</PoluxKeeper_ImperialHold_Blocked>
+  <PoluxKeeper_ImperialHold_Unloaded>Destination settlement map is not currently loaded.</PoluxKeeper_ImperialHold_Unloaded>
+  <PoluxKeeper_ImperialHold_Destroyed>Destination settlement or receiving beacon was destroyed; reroute required.</PoluxKeeper_ImperialHold_Destroyed>
+  <PoluxKeeper_ImperialHold_Paused>Destination receiving beacon is paused.</PoluxKeeper_ImperialHold_Paused>
+  <PoluxKeeper_ImperialHold_Hostile>Imperial service suspended while the Empire is hostile.</PoluxKeeper_ImperialHold_Hostile>
+
+  <PoluxKeeper_ImperialMsg_Dispatched>Imperial freight dispatched {0} toxic wastepacks from {1} to {2}.</PoluxKeeper_ImperialMsg_Dispatched>
+  <PoluxKeeper_ImperialMsg_Delivered>Imperial freight unloaded {0} toxic wastepacks at {1}.</PoluxKeeper_ImperialMsg_Delivered>
+  <PoluxKeeper_ImperialMsg_Rerouted>Holding Imperial freight ({0} wastepacks) rerouted to {1}.</PoluxKeeper_ImperialMsg_Rerouted>
+</LanguageData>

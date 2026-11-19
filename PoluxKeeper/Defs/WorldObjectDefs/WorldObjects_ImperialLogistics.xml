@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <WorldObjectDef MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialWasteFreight</defName>
+    <label>imperial waste freight</label>
+    <description>An Empire-financed heavy freight flight transporting toxic wastepacks between player settlements.</description>
+    <worldObjectClass>BetterRimworlds.PoluxKeeper.WorldObject_ImperialWasteFreight</worldObjectClass>
+    <texture>World/WorldObjects/TravelingTransportPods</texture>
+    <useDynamicDrawer>true</useDynamicDrawer>
+    <expandingIcon>true</expandingIcon>
+    <expandingIconTexture>World/WorldObjects/Expanding/TravelingTransportPods</expandingIconTexture>
+    <expandingIconPriority>65</expandingIconPriority>
+    <canHaveFaction>true</canHaveFaction>
+    <selectable>true</selectable>
+    <validLaunchTarget>false</validLaunchTarget>
+  </WorldObjectDef>
+
+</Defs>

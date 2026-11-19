@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <!-- Temporary Imperial Construction Marker for the Waste Dispatch Terminal.
+       Placed in the Biotech tab at zero player cost; triggers an Empire-funded
+       supply drop and Imperial engineering crew to build the terminal. -->
+  <ThingDef ParentName="BuildingBase" MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialDispatchMarker</defName>
+    <label>imperial waste dispatch terminal</label>
+    <description>Request an Imperial Logistics Charter to construct an Empire-funded Waste Dispatch Terminal on this site.\n\nRequires Biotech and Royalty, a non-hostile Empire with at least +50 goodwill, and a colony map strictly more than 50% polluted. The Empire supplies all construction materials, engineers, freight vehicles, and fuel at no cost to your colony.\n\nOnce commissioned, colonists load toxic wastepacks (250–500 per shipment) for automatic inter-settlement transport to a commissioned Imperial Waste Receiving Beacon.</description>
+    <thingClass>BetterRimworlds.PoluxKeeper.Building_ImperialConstructionMarker</thingClass>
+    <graphicData>
+      <texPath>Things/Building/Misc/Shuttle</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <drawSize>(6,3)</drawSize>
+      <color>(120, 210, 255, 190)</color>
+    </graphicData>
+    <size>(5,3)</size>
+    <altitudeLayer>Building</altitudeLayer>
+    <passability>PassThroughOnly</passability>
+    <pathCost>14</pathCost>
+    <fillPercent>0.25</fillPercent>
+    <rotatable>false</rotatable>
+    <selectable>true</selectable>
+    <tickerType>Rare</tickerType>
+    <terrainAffordanceNeeded>Light</terrainAffordanceNeeded>
+    <designationCategory>Biotech</designationCategory>
+    <techLevel>Ultra</techLevel>
+    <drawerType>MapMeshAndRealTime</drawerType>
+    <leaveResourcesWhenKilled>false</leaveResourcesWhenKilled>
+    <resourcesFractionWhenDeconstructed>0</resourcesFractionWhenDeconstructed>
+    <canOverlapZones>false</canOverlapZones>
+    <clearBuildingArea>true</clearBuildingArea>
+    <statBases>
+      <WorkToBuild>1</WorkToBuild>
+      <MaxHitPoints>300</MaxHitPoints>
+      <Flammability>0</Flammability>
+    </statBases>
+    <placeWorkers>
+      <li>BetterRimworlds.PoluxKeeper.PlaceWorker_ImperialConstructionMarker</li>
+    </placeWorkers>
+  </ThingDef>
+
+  <!-- Temporary Imperial Construction Marker for the Waste Receiving Beacon. -->
+  <ThingDef ParentName="BuildingBase" MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialReceivingMarker</defName>
+    <label>imperial waste receiving beacon</label>
+    <description>Request an Imperial Logistics Charter to construct an Empire-funded Waste Receiving Beacon on this site.\n\nRequires Biotech and Royalty and a non-hostile Empire with at least +50 goodwill. No map pollution is required, making clean Polux groves ideal processing hubs.\n\nDefines a 15×15 reserved unloading zone for incoming Imperial wastepack shipments with configurable backpressure limits.</description>
+    <thingClass>BetterRimworlds.PoluxKeeper.Building_ImperialConstructionMarker</thingClass>
+    <graphicData>
+      <texPath>Things/Building/Misc/ShipLandingBeacon</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <color>(120, 255, 180, 190)</color>
+    </graphicData>
+    <size>(1,1)</size>
+    <altitudeLayer>Building</altitudeLayer>
+    <passability>PassThroughOnly</passability>
+    <pathCost>14</pathCost>
+    <fillPercent>0.15</fillPercent>
+    <rotatable>false</rotatable>
+    <selectable>true</selectable>
+    <tickerType>Rare</tickerType>
+    <terrainAffordanceNeeded>Light</terrainAffordanceNeeded>
+    <designationCategory>Biotech</designationCategory>
+    <techLevel>Ultra</techLevel>
+    <drawerType>MapMeshAndRealTime</drawerType>
+    <leaveResourcesWhenKilled>false</leaveResourcesWhenKilled>
+    <resourcesFractionWhenDeconstructed>0</resourcesFractionWhenDeconstructed>
+    <canOverlapZones>false</canOverlapZones>
+    <clearBuildingArea>true</clearBuildingArea>
+    <statBases>
+      <WorkToBuild>1</WorkToBuild>
+      <MaxHitPoints>200</MaxHitPoints>
+      <Flammability>0</Flammability>
+    </statBases>
+    <placeWorkers>
+      <li>BetterRimworlds.PoluxKeeper.PlaceWorker_ImperialConstructionMarker</li>
+    </placeWorkers>
+  </ThingDef>
+
+  <!-- Permanent commissioned Imperial Waste Dispatch Terminal (built only by Imperial engineers). -->
+  <ThingDef ParentName="BuildingBase" MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialDispatchTerminal</defName>
+    <label>imperial waste dispatch terminal</label>
+    <description>An Empire-financed heavy freight terminal dedicated exclusively to shipping toxic wastepacks between player settlements. Colonists haul wastepacks into its sealed 500-pack buffer; once the configured threshold (250–500 packs) is reached, Imperial logistics dispatches a fueled freight flight to the designated Imperial Waste Receiving Beacon at no cost to the colony.</description>
+    <thingClass>BetterRimworlds.PoluxKeeper.Building_ImperialDispatchTerminal</thingClass>
+    <graphicData>
+      <texPath>Things/Building/Misc/Shuttle</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <drawSize>(6,3)</drawSize>
+      <color>(215, 200, 155)</color>
+      <shadowData>
+        <volume>(4.1, 1.0, 1.8)</volume>
+        <offset>(0, 0, -0.1)</offset>
+      </shadowData>
+    </graphicData>
+    <size>(5,3)</size>
+    <altitudeLayer>Building</altitudeLayer>
+    <passability>PassThroughOnly</passability>
+    <pathCost>50</pathCost>
+    <fillPercent>0.75</fillPercent>
+    <castEdgeShadows>true</castEdgeShadows>
+    <rotatable>false</rotatable>
+    <selectable>true</selectable>
+    <tickerType>Rare</tickerType>
+    <terrainAffordanceNeeded>Light</terrainAffordanceNeeded>
+    <techLevel>Ultra</techLevel>
+    <drawerType>MapMeshAndRealTime</drawerType>
+    <repairEffect>ConstructMetal</repairEffect>
+    <soundImpactDefault>BulletImpact_Metal</soundImpactDefault>
+    <leaveResourcesWhenKilled>false</leaveResourcesWhenKilled>
+    <resourcesFractionWhenDeconstructed>0</resourcesFractionWhenDeconstructed>
+    <canOverlapZones>false</canOverlapZones>
+    <statBases>
+      <MaxHitPoints>1200</MaxHitPoints>
+      <Flammability>0</Flammability>
+    </statBases>
+  </ThingDef>
+
+  <!-- Permanent commissioned Imperial Waste Receiving Beacon (built only by Imperial engineers). -->
+  <ThingDef ParentName="BuildingBase" MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialReceivingBeacon</defName>
+    <label>imperial waste receiving beacon</label>
+    <description>An Empire-financed receiving beacon and intake manager for inter-settlement toxic wastepack shipments. Designates a 15×15 reserved unloading zone around itself and coordinates backpressure limits with Imperial dispatch terminals so incoming deliveries never overrun the settlement.</description>
+    <thingClass>BetterRimworlds.PoluxKeeper.Building_ImperialReceivingBeacon</thingClass>
+    <graphicData>
+      <texPath>Things/Building/Misc/ShipLandingBeacon</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <color>(235, 215, 130)</color>
+      <shadowData>
+        <volume>(0.3, 0.2, 0.3)</volume>
+        <offset>(0, 0, -0.1)</offset>
+      </shadowData>
+    </graphicData>
+    <size>(1,1)</size>
+    <altitudeLayer>Building</altitudeLayer>
+    <passability>PassThroughOnly</passability>
+    <pathCost>30</pathCost>
+    <fillPercent>0.2</fillPercent>
+    <rotatable>false</rotatable>
+    <selectable>true</selectable>
+    <tickerType>Rare</tickerType>
+    <terrainAffordanceNeeded>Light</terrainAffordanceNeeded>
+    <techLevel>Ultra</techLevel>
+    <drawerType>MapMeshAndRealTime</drawerType>
+    <repairEffect>ConstructMetal</repairEffect>
+    <soundImpactDefault>BulletImpact_Metal</soundImpactDefault>
+    <leaveResourcesWhenKilled>false</leaveResourcesWhenKilled>
+    <resourcesFractionWhenDeconstructed>0</resourcesFractionWhenDeconstructed>
+    <canOverlapZones>false</canOverlapZones>
+    <statBases>
+      <MaxHitPoints>450</MaxHitPoints>
+      <Flammability>0</Flammability>
+    </statBases>
+    <comps>
+      <li Class="CompProperties_Glower">
+        <glowRadius>3</glowRadius>
+        <glowColor>(164, 255, 138, 0)</glowColor>
+      </li>
+    </comps>
+  </ThingDef>
+
+</Defs>

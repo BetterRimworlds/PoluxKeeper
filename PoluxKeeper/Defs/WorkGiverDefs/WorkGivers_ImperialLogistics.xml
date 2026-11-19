@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <WorkGiverDef MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_LoadImperialDispatchTerminal</defName>
+    <label>load toxic wastepacks into imperial dispatch terminal</label>
+    <giverClass>BetterRimworlds.PoluxKeeper.WorkGiver_LoadImperialDispatchTerminal</giverClass>
+    <workType>Hauling</workType>
+    <priorityInType>45</priorityInType>
+    <verb>load</verb>
+    <gerund>loading</gerund>
+    <requiredCapacities>
+      <li>Manipulation</li>
+    </requiredCapacities>
+    <directOrderable>true</directOrderable>
+  </WorkGiverDef>
+
+</Defs>

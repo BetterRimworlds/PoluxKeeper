@@ -1,7 +1,9 @@
 # PoluxKeeper
 
-A small RimWorld 1.6 and 1.7 quality-of-life mod for inspecting and locating Polux trees.
-Requires Biotech. Harmony is not required.
+A RimWorld 1.6 and 1.7 planetary restoration and pollution-logistics mod built around
+Polux trees, the Polux Terraformer, Toxic Rain, the Toxic Rain Attractor, and
+Empire-financed inter-settlement **Imperial Waste Logistics**.
+Requires Biotech (and Royalty for the Toxic Rain Attractor and Imperial Waste Logistics).
 
 Select a Polux tree to see its existing vanilla growth percentage.
 While it is growing, the inspect pane also estimates the growing time remaining at
@@ -165,6 +167,83 @@ down ends the run; pollution already on the map stays.
 | **Weather behavior** | Forces toxic rain for the entire event duration. Disabled while the Toxic Rain Attractor is active. | Only holds `ToxicRainAttractor` weather when pollution actually lands on the map (`receivingPollution`); holds until the next dump (`TicksUntilNextDump`), plus one final `30,000–75,000` tick rain window after a final delivery. |
 | **World side effects & ledger** | Pulls directly off distance-1 tiles onto the map; all removals are recorded in `PlanetRestoration` and `RestorationMapComponent` (and clear any `AttractorDeposit` on those neighbors). | Also shifts pollution across `distance > 1` tiles (which can contaminate intervening settlements and updates `AttractorPollution.deposits` for the world overlay); `PlanetRestoration` and `RestorationMapComponent` only credit distance-1 tiles when pollution is pulled onto the map. |
 
+## Imperial Waste Logistics
+
+When **both Biotech and Royalty** are active, the Empire can finance and operate an
+inter-settlement toxic wastepack shipping network between your colonies. Without
+Royalty, the Biotech-only features of PoluxKeeper continue to load and operate unchanged.
+
+The core rule is simple: **the Empire supplies the materials, engineers, freight
+vehicles, and fuel; the player maintains the Polux groves and processing hubs.**
+Wastepacks remain real physical items at both origin and destination—nothing is
+auto-deleted, atomized, or duplicated, and shipping does not interfere with
+`ToxicRainCycle`, `AttractorPollution`, `PlanetRestoration`, or the Polux Terraformer.
+
+### Buildings and eligibility
+
+Both charters appear in the **Biotech** Architect tab as temporary **Imperial
+Construction Markers** (zero player resource cost):
+
+- **Imperial Waste Dispatch Terminal** (`PoluxKeeper_ImperialDispatchTerminal`)
+  - **Request eligibility**: Biotech + Royalty active, active non-hostile Empire with
+    **at least +50 goodwill**, active player settlement map, **strictly more than 50%
+    ground pollution** (`map.pollutionGrid.TotalPollution / map.Area > 0.5`, matching
+    `poluxgrove-stats`; e.g., 31,251 of 62,500 cells on a 250×250 map, not world-tile
+    pollution), and at most one Imperial logistics facility/marker per map.
+  - **After commissioning**: Cleaning the map below 50% or goodwill dipping from +50 to
+    +49 does **not** destroy or revoke the terminal. Only active Empire hostility (or a
+    missing/defeated Empire) safely suspends service until relations recover.
+- **Imperial Waste Receiving Beacon** (`PoluxKeeper_ImperialReceivingBeacon`)
+  - **Request eligibility**: Biotech + Royalty active, active non-hostile Empire with
+    **at least +50 goodwill**, active player settlement map with at least 50 clear
+    unroofed cells in its 15×15 unloading zone, and at most one Imperial logistics
+    facility/marker per map.
+  - **No pollution requirement**: Clean 0%-polluted Polux groves are ideal receiving hubs.
+  - Each settlement takes a single role (Dispatch **or** Receiving) to prevent automatic
+    cyclic re-export loops.
+
+### Empire-funded physical construction
+
+Placing either charter creates an **Imperial Construction Marker** reserving the site
+at zero player cost (`Requested` → `AwaitingSupplies` → `UnderConstruction` →
+`Commissioned`). The Empire drops the required steel and components via drop pods
+(marked forbidden to colonists) and dispatches two Imperial engineers
+(`Empire_Common_Laborer`) who physically haul the materials to the marker, construct
+the installation, commission it, and depart the map.
+
+- Commissioned facilities use player faction ownership with an explicit Imperial
+  provenance flag so colonists can haul to them and players can configure gizmos
+  without triggering faction hostility; deconstructing or canceling yields **zero
+  salvage** and cleans up unused Imperial supplies to prevent resource farming.
+- If supplies are destroyed or engineers are lost, bounded Imperial resupply and crew
+  replacement recover the project automatically; if limits are reached, the marker
+  enters `FailedRecoverable` with **Retry Imperial charter** and **Cancel Imperial
+  charter** gizmos.
+
+### Automated waste-only shipping and backpressure
+
+- **Wastepacks only**: Colonists automatically load toxic wastepacks into the dispatch
+  terminal's 500-pack buffer using the standard **Hauling** work type. All non-wastepack
+  items are rejected.
+- **One-time destination assignment**: Click **Select destination** to pick any other
+  player settlement with a commissioned **Imperial Waste Receiving Beacon** on the world
+  map. The destination persists across shipments and save/reload and is revalidated
+  before every launch.
+- **Batch size (250–500 packs)**: Configure the automatic launch threshold anywhere in
+  `250–500` (default `500`), or use **Launch eligible shipment** manually (always
+  enforcing the `250` minimum). Batches below 250 never depart; buffers above 500 ship
+  500 and keep the remainder buffered.
+- **Planet-wide Empire-funded flights**: No player chemfuel, steel, or component upkeep,
+  and no 70-tile vanilla shuttle cap. In-transit shipments appear on the world map as
+  **Imperial Waste Freight** objects with persistent exactly-once accounting.
+- **Receiving zone and backpressure**: Each Receiving Beacon reserves a 15×15 unloading
+  zone (up to 224 cells / 1,120 wastepacks) with a configurable acceptance limit
+  (default `1,000`). In-transit reservations prevent simultaneous origins from
+  overbooking one hub. If a destination becomes full, blocked, paused, unloaded, or
+  destroyed during flight, the shipment enters a visible **Holding** state with no
+  cargo loss or duplication and can be retried automatically or manually rerouted to
+  another commissioned beacon.
+
 ## Translations
 
 These languages are fully translated:
@@ -213,6 +292,8 @@ root. The default game installation is `/rimworld/1.6`.
 
 ```sh
 ./build.sh
+# Run all dependency-free regression tests (AttractorFlow, FertilizerMath, Imperial Waste Logistics):
+dotnet run --project Tests/AttractorFlow.Tests.csproj
 # Use a different RimWorld installation:
 RimWorldInstall=/path/to/RimWorld ./build.sh
 # Build and copy the mod into that installation's Mods directory:
@@ -246,5 +327,29 @@ updating the assembly.
 6. Try the Harvest order on an immature tree and confirm it is refused. On a fully
    grown tree, confirm Harvest is available outside any growing zone, destroys the
    tree, leaves a stump, and drops 0 to 3 seeds.
+
+### Imperial Waste Logistics walkthrough & verification
+
+1. Load a Biotech + Royalty save with two player settlements: Settlement A (>50% ground
+   pollution) and Settlement B (0% polluted Polux grove), with Empire goodwill at +50.
+2. Verify that at +49 goodwill or <=50% ground pollution, placing the **Imperial Waste
+   Dispatch Terminal** charter from the Biotech tab is rejected with the specific reason.
+3. Place the **Imperial Waste Receiving Beacon** charter on Settlement B (0% polluted)
+   and the **Imperial Waste Dispatch Terminal** charter on Settlement A (>50% polluted).
+   Confirm zero player materials are consumed, Imperial drop pods deliver steel and
+   components, Imperial engineers physically build and commission both facilities, and
+   the engineers depart the map.
+4. Select the commissioned Dispatch Terminal on Settlement A, click **Select destination**,
+   and pick Settlement B on the world map. Confirm non-player settlements, Settlement A
+   itself, and settlements without a commissioned beacon cannot be selected.
+5. Watch colonists automatically haul toxic wastepacks (only wastepacks) into the
+   terminal. Confirm 249 packs do not launch, 250–500 packs launch automatically at the
+   configured threshold, an **Imperial Waste Freight** object flies across the world map,
+   and the exact same pack count unloads as physical stacks inside Settlement B's 15×15
+   unloading zone.
+6. Test save/reload mid-construction and mid-flight, test filling or pausing Settlement B
+   so an inbound flight enters **Holding** without losing or duplicating packs, and test
+   making the Empire hostile to confirm service suspends safely without destroying
+   commissioned buildings.
 
 Part of the [Better Rimworlds](https://github.com/BetterRimworlds) collection.

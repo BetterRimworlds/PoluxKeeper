@@ -164,3 +164,129 @@ for (int i = 0; i < 15; i++)
 Assert(totalSingleStrikes == 15, $"Expected 15 strikes to reach SoilRich, got {totalSingleStrikes}");
 Assert(single[0, 0] == "SoilRich", $"Expected SoilRich, got {single[0, 0]}");
 Console.WriteLine("All fertilizer-math assertions passed.");
+
+// =========================================================================
+// Imperial Waste Logistics tests
+// =========================================================================
+
+// 1. Goodwill (+49 rejected, +50 accepted) and >50% ground pollution threshold
+Assert(
+    ImperialEligibility.CheckRequestEligibility(
+        ImperialFacilityRole.Dispatch, true, true, true, false, 49, true, 40000, 62500, false, false)
+    == EligibilityRejectionReason.InsufficientGoodwill,
+    "Goodwill +49 must be rejected");
+Assert(
+    ImperialEligibility.CheckRequestEligibility(
+        ImperialFacilityRole.Dispatch, true, true, true, false, 50, true, 31250, 62500, false, false)
+    == EligibilityRejectionReason.InsufficientMapPollution,
+    "Exactly 50% (31,250 / 62,500) must be rejected");
+Assert(
+    ImperialEligibility.CheckRequestEligibility(
+        ImperialFacilityRole.Dispatch, true, true, true, false, 50, true, 31251, 62500, false, false)
+    == EligibilityRejectionReason.None,
+    "Strictly >50% (31,251 / 62,500) at +50 goodwill must be accepted");
+
+// 2. Receiving beacon succeeds at 0% pollution; one-per-map & role-exclusivity enforced
+Assert(
+    ImperialEligibility.CheckRequestEligibility(
+        ImperialFacilityRole.Receiving, true, true, true, false, 50, true, 0, 62500, false, false)
+    == EligibilityRejectionReason.None,
+    "Receiving beacon succeeds on 0% polluted map");
+Assert(
+    ImperialEligibility.CheckRequestEligibility(
+        ImperialFacilityRole.Receiving, true, true, true, false, 50, true, 0, 62500, true, false)
+    == EligibilityRejectionReason.FacilityLimitReached,
+    "Second receiving beacon/marker on same map rejected");
+Assert(
+    ImperialEligibility.CheckRequestEligibility(
+        ImperialFacilityRole.Dispatch, true, true, true, false, 75, true, 50000, 62500, false, true)
+    == EligibilityRejectionReason.ConflictingRoleOnMap,
+    "Dispatch terminal rejected on map with receiving beacon (loop prevention)");
+Assert(
+    ImperialEligibility.CheckRequestEligibility(
+        ImperialFacilityRole.Dispatch, true, false, true, false, 75, true, 50000, 62500, false, false)
+    == EligibilityRejectionReason.RequiresRoyalty,
+    "Biotech-only without Royalty rejects Imperial charter cleanly");
+
+// 3. Operational service status after commissioning: cleaning <50% and goodwill +49 stay active; hostile suspends
+Assert(
+    ImperialEligibility.CheckOperationalServiceStatus(true, true, true, false)
+    == EligibilityRejectionReason.None,
+    "Commissioned terminal continues when non-hostile (independent of goodwill +49 or map pollution)");
+Assert(
+    ImperialEligibility.CheckOperationalServiceStatus(true, true, true, true)
+    == EligibilityRejectionReason.EmpireHostile,
+    "Hostile Empire suspends Imperial service safely");
+Assert(
+    ImperialEligibility.CheckOperationalServiceStatus(true, true, false, false)
+    == EligibilityRejectionReason.NoEmpireFaction,
+    "Missing Empire suspends Imperial service safely");
+
+// 4. Shipment batch sizing: 249 never departs, 250 departs, 500 departs, 501 -> 500 + 1 remainder
+Assert(ImperialShipmentRules.ComputeDispatchBatchSize(249, 250, 1000, false) == 0, "249 never departs (auto)");
+Assert(ImperialShipmentRules.ComputeDispatchBatchSize(249, 250, 1000, true) == 0, "249 never departs (manual)");
+Assert(ImperialShipmentRules.ComputeDispatchBatchSize(250, 250, 1000, false) == 250, "250 departs at 250 threshold");
+Assert(ImperialShipmentRules.ComputeDispatchBatchSize(250, 500, 1000, false) == 0, "250 waits for 500 auto threshold");
+Assert(ImperialShipmentRules.ComputeDispatchBatchSize(250, 500, 1000, true) == 250, "250 departs on manual launch");
+Assert(ImperialShipmentRules.ComputeDispatchBatchSize(375, 350, 1000, false) == 350, "Custom threshold 350 respected");
+Assert(ImperialShipmentRules.ComputeDispatchBatchSize(500, 500, 1000, false) == 500, "500 departs");
+int batchFrom501 = ImperialShipmentRules.ComputeDispatchBatchSize(501, 500, 1000, false);
+Assert(batchFrom501 == 500 && (501 - batchFrom501) == 1, "501 splits into 500 shipped + 1 buffered remainder");
+Assert(ImperialShipmentRules.ClampThreshold(100) == 250, "Threshold clamps minimum to 250");
+Assert(ImperialShipmentRules.ClampThreshold(900) == 500, "Threshold clamps maximum to 500");
+
+// 5. Destination validation & loop prevention
+Assert(ImperialEligibility.CanAssignDestination(1, 2, true, true, false), "Valid player receiving hub accepted");
+Assert(!ImperialEligibility.CanAssignDestination(1, 1, true, true, false), "Origin settlement rejected");
+Assert(!ImperialEligibility.CanAssignDestination(1, 2, false, true, false), "Non-player settlement rejected");
+Assert(!ImperialEligibility.CanAssignDestination(1, 2, true, false, false), "Settlement without commissioned beacon rejected");
+Assert(!ImperialEligibility.CanAssignDestination(1, 2, true, true, true), "Settlement with dispatch terminal rejected (no loops)");
+
+// 6. Simultaneous origins cannot overbook a single receiver + exact conservation + exactly-once delivery
+var ledger = new ImperialShipmentLedger();
+// Receiver settlement #2 has 200 packs in zone, limit 1000, physical free 800 -> 800 available
+var ship1 = ledger.TryReserveAndCreateShipment(10, 2, 500, 200, 1000, 800, 1000, 2000);
+Assert(ship1 != null && ship1.PackCount == 500, "Origin A reserves 500 packs");
+Assert(ledger.ReservedInTransitFor(2) == 500, "500 reserved for receiver #2");
+
+// Origin B tries to ship 400 simultaneously: only 300 capacity remains!
+var ship2Over = ledger.TryReserveAndCreateShipment(11, 2, 400, 200, 1000, 800, 1000, 2000);
+Assert(ship2Over == null, "Simultaneous Origin B cannot overbook receiver #2 with 400 packs");
+
+// Origin B ships 300 (fits exact remaining capacity 300)
+var ship2Fit = ledger.TryReserveAndCreateShipment(11, 2, 300, 200, 1000, 800, 1000, 2000);
+Assert(ship2Fit != null && ship2Fit.PackCount == 300, "Origin B fits exact remaining 300 capacity");
+Assert(ledger.ReservedInTransitFor(2) == 800, "Total reserved is 800");
+Assert(ledger.TotalActivePacks() == 800, "Total active packs conserved at 800");
+
+// 7. Save/reload ledger round-trip preserves IDs, states, and reservations
+var reloaded = new ImperialShipmentLedger();
+reloaded.LoadEntries(ledger.Entries, ledger.NextShipmentId);
+Assert(reloaded.ReservedInTransitFor(2) == 800, "Reloaded ledger preserves 800 reserved packs");
+Assert(reloaded.NextShipmentId == ledger.NextShipmentId, "Reloaded ledger preserves nextShipmentId");
+
+// 8. Exactly-once delivery: first TryMarkDelivered succeeds, second is rejected (no duplication)
+Assert(reloaded.TryMarkDelivered(ship1.ShipmentId), "First delivery succeeds");
+Assert(!reloaded.TryMarkDelivered(ship1.ShipmentId), "Duplicate delivery rejected");
+Assert(reloaded.ReservedInTransitFor(2) == 300, "Delivered shipment releases its 500 reservation");
+
+// 9. Holding on destination full/destroyed + rerouting to another commissioned beacon
+Assert(reloaded.TryMarkHolding(ship2Fit.ShipmentId, ImperialHoldReason.DestinationDestroyed, 0),
+    "Active shipment transitions to Holding when destination is destroyed");
+Assert(reloaded.TotalActivePacks() == 300, "Holding cargo remains 100% conserved");
+Assert(!reloaded.TryRerouteHolding(ship2Fit.ShipmentId, 11, true, true, false, 3000, 4000),
+    "Cannot reroute back to origin settlement");
+Assert(reloaded.TryRerouteHolding(ship2Fit.ShipmentId, 3, true, true, false, 3000, 4000),
+    "Reroute to valid commissioned receiving settlement #3 succeeds");
+Assert(reloaded.ReservedInTransitFor(2) == 0 && reloaded.ReservedInTransitFor(3) == 300,
+    "Reservation moves atomically from settlement #2 to #3");
+Assert(reloaded.TryMarkDelivered(ship2Fit.ShipmentId), "Rerouted shipment delivers cleanly");
+Assert(reloaded.TotalActivePacks() == 0, "All cargo accounted for after delivery");
+
+// 10. Planet-wide flight timing has no 70-tile cap
+Assert(ImperialShipmentRules.EstimateFlightTicks(0f) == ImperialLogisticsConstants.MinFlightTicks,
+    "Short flight respects minimum flight ticks");
+Assert(ImperialShipmentRules.EstimateFlightTicks(200f) == 24000,
+    "200-tile planet-wide flight computes smoothly without 70-tile cap");
+
+Console.WriteLine("All imperial-logistics assertions passed.");
