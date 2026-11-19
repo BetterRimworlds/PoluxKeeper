@@ -249,9 +249,10 @@ public class Building_PoluxRootEnricher : Building
         if (currentTicks > lastTicksUntilPump)
         {
             int packs = FertilizerSpreadMath.PacksPerPollutionUnit;
-            PoluxFertilizerSpread.Rehabilitate(Map, Position, packs);
+            int strikes = PoluxFertilizerSpread.Rehabilitate(Map, Position, packs);
             totalPollutionProcessed++;
-            totalPacksApplied += packs;
+            if (strikes > 0)
+                totalPacksApplied += packs;
         }
 
         lastTicksUntilPump = currentTicks;

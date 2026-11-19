@@ -164,48 +164,79 @@ for (int i = 0; i < 18; i++)
 Assert(totalSingleStrikes == 18, $"Expected 18 strikes to reach SoilRich, got {totalSingleStrikes}");
 Assert(single[0, 0] == "SoilRich", $"Expected SoilRich, got {single[0, 0]}");
 
-// The full rings form on previously terraformed ground, without affecting the exterior.
-const int center = 51;
-const int testSize = 2 * center + 1;
-string[,] rings = new string[testSize, testSize];
-int[,] ringCharges = new int[testSize, testSize];
-bool InSpreadArea(int x, int z) => FertilizerTerrainRules.IsWithinRadius(
-    x - center, z - center, FertilizerTerrainRules.MaxSpreadRadius);
-string RingTarget(int x, int z) => FertilizerTerrainRules.TargetDefNameFor(rings[x, z], null);
-for (int z = 0; z < testSize; z++)
-    for (int x = 0; x < testSize; x++)
-        rings[x, z] = InSpreadArea(x, z) ? "Gravel" : "Sand";
-rings[center + 40, center] = "SoilRich"; // Existing Rich Soil in the stony band stays intact.
-
+// 4. Infinite marching bands: thicker bands on poorer terrain, radiating past r=50 without hard caps.
 Assert(FertilizerTerrainRules.SpreadScore(45, 0, 0.0, "Gravel") >
        FertilizerTerrainRules.SpreadScore(10, 0, 0.0, "SoilRich"),
-    "Distant gravel should take priority over an inner rich soil upgrade");
-FertilizerSpreadMath.GrowMany(
-    center, center, testSize, testSize, FertilizerSpreadMath.CellsImprovedPerPack, 15000,
-    (x, z) => !FertilizerTerrainRules.IsImproved(rings[x, z]) &&
-        FertilizerTerrainRules.CanReachTarget(x - center, z - center, RingTarget(x, z)),
-    InSpreadArea,
-    (x, z) => FertilizerTerrainRules.SpreadScore(x - center, z - center, 0.0, RingTarget(x, z)),
-    (x, z) =>
+    "Distant Sand->Gravel should take priority over an inner Soil->SoilRich upgrade");
+Assert(FertilizerTerrainRules.SpreadScore(5, 0, 0.0, "Sand") >
+       FertilizerTerrainRules.SpreadScore(0, 0, 0.0, "Gravel"),
+    "SoftSand->Sand should take priority over Sand->Gravel within its 6-tile head start");
+
+const int stripLen = 120;
+string[] strip = new string[stripLen];
+int[] stripCharges = new int[stripLen];
+for (int x = 0; x < stripLen; x++)
+    strip[x] = "Sand";
+
+void RunStripUntil(Func<bool> done, int maxSteps = 5000)
+{
+    for (int step = 0; step < maxSteps && !done(); step++)
     {
-        if (FertilizerChargeMath.ApplyHit(ringCharges[x, z], out ringCharges[x, z]))
-            rings[x, z] = RingTarget(x, z);
-    });
-Assert(rings[center + 40, center] == "SoilRich", "Existing Rich Soil should not be downgraded");
-for (int z = 0; z < testSize; z++)
-    for (int x = 0; x < testSize; x++)
-    {
-        int dx = x - center, dz = z - center;
-        if (dx == 40 && dz == 0)
-            continue;
-        int d2 = dx * dx + dz * dz;
-        string expected = d2 <= 13 * 13 ? "SoilRich" :
-            d2 <= 18 * 18 ? "Soil" :
-            d2 <= 25 * 25 ? "MarshyTerrain" :
-            d2 <= 35 * 35 ? "MossyTerrain" :
-            d2 <= 50 * 50 ? "Gravel" : "Sand";
-        Assert(rings[x, z] == expected, $"Ring at ({dx}, {dz}): expected {expected}, got {rings[x, z]}");
+        FertilizerSpreadMath.GrowMany(
+            0, 0, stripLen, 1, 1, 1,
+            (x, _) => !FertilizerTerrainRules.IsImproved(strip[x]),
+            (_, _) => true,
+            (x, _) => FertilizerTerrainRules.SpreadScore(
+                x, 0, 0.0, FertilizerTerrainRules.TargetDefNameFor(strip[x], null)),
+            (x, _) =>
+            {
+                if (FertilizerChargeMath.ApplyHit(stripCharges[x], out stripCharges[x]))
+                    strip[x] = FertilizerTerrainRules.TargetDefNameFor(strip[x], null);
+            });
     }
+}
+
+// Snapshot 1: When Gravel reaches r=50, bands match the 50-tile rule of thumb (13 / 5 / 7 / 10 / 15).
+RunStripUntil(() => strip[50] == "Gravel");
+Assert(strip[50] == "Gravel", "Gravel front should reach r=50");
+for (int x = 0; x < stripLen; x++)
+{
+    string expected = x <= 12 ? "SoilRich" :
+        x <= 17 ? "Soil" :
+        x <= 24 ? "MarshyTerrain" :
+        x <= 34 ? "MossyTerrain" :
+        x <= 50 ? "Gravel" : "Sand";
+    // At the exact tick x=50 flips, tied E=56 cells (x=13, 18, 25, 35) may be at their prior or next tier depending on tie-break.
+    if (x == 13 || x == 18 || x == 25 || x == 35)
+        continue;
+    Assert(strip[x] == expected, $"r=50 snapshot at x={x}: expected {expected}, got {strip[x]}");
+}
+
+// Snapshot 2: Keep going past r=50 — bands continue marching outward to r=85 with identical thicknesses.
+RunStripUntil(() => strip[85] == "Gravel");
+Assert(strip[85] == "Gravel", "Gravel front should march past r=50 to r=85");
+for (int x = 0; x < stripLen; x++)
+{
+    string expected = x <= 47 ? "SoilRich" :
+        x <= 52 ? "Soil" :
+        x <= 59 ? "MarshyTerrain" :
+        x <= 69 ? "MossyTerrain" :
+        x <= 85 ? "Gravel" : "Sand";
+    if (x == 48 || x == 53 || x == 60 || x == 70)
+        continue;
+    Assert(strip[x] == expected, $"r=85 snapshot at x={x}: expected {expected}, got {strip[x]}");
+}
+
+// 5. Existing Rich Soil beyond r=50 acts as a passable frontier: outer Sand converts before frontier Soil.
+for (int x = 0; x < stripLen; x++)
+{
+    strip[x] = x <= 60 ? "SoilRich" : (x == 61 ? "Soil" : "Sand");
+    stripCharges[x] = 0;
+}
+RunStripUntil(() => strip[61] == "SoilRich");
+Assert(strip[61] == "SoilRich", "Frontier Soil at x=61 should eventually become SoilRich");
+Assert(strip[97] == "Gravel", "Sand 36 tiles past the Rich Soil frontier (x=97) should convert before x=61 finishes");
+Assert(strip[60] == "SoilRich", "Existing Rich Soil should never be downgraded");
 Console.WriteLine("All fertilizer-math assertions passed.");
 
 // =========================================================================

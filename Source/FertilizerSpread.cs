@@ -74,10 +74,8 @@ public static class PoluxFertilizerSpread
             map.Size.z,
             FertilizerSpreadMath.CellsImprovedPerPack,
             packs,
-            (x, z) => CanImprove(map, root, new IntVec3(x, 0, z)),
-            (x, z) => FertilizerTerrainRules.IsWithinRadius(
-                x - root.x, z - root.z, FertilizerTerrainRules.MaxSpreadRadius) &&
-                IsPassable(map, new IntVec3(x, 0, z)),
+            (x, z) => CanImprove(map, new IntVec3(x, 0, z)),
+            (x, z) => IsPassable(map, new IntVec3(x, 0, z)),
             (x, z) => Score(map, root, noise, new IntVec3(x, 0, z)),
             (x, z) => ApplyImprovement(map, new IntVec3(x, 0, z), chargeComp));
     }
@@ -93,7 +91,7 @@ public static class PoluxFertilizerSpread
         return edifice != null && edifice.def != null && edifice.def.mineable;
     }
 
-    public static bool CanImprove(Map map, IntVec3 root, IntVec3 cell)
+    public static bool CanImprove(Map map, IntVec3 cell)
     {
         if (map == null || !cell.InBounds(map))
             return false;
@@ -107,8 +105,7 @@ public static class PoluxFertilizerSpread
             terrain.IsWater,
             terrain.isFoundation,
             terrain.IsFloor,
-            HasMineableRock(map, cell)) &&
-            FertilizerTerrainRules.CanReachTarget(cell.x - root.x, cell.z - root.z, TargetFor(terrain));
+            HasMineableRock(map, cell));
     }
 
     public static bool IsPassable(Map map, IntVec3 cell)

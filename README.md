@@ -34,24 +34,28 @@ the tree and its roots.
 
 Whenever the tree absorbs one unit of ground pollution, the terraformer spreads
 two fertilizer packs outward from its base. Each pack improves up to six
-ground cells; three hits advance a cell by one stage. Sand progresses to stony
-soil, lichen-covered soil, marshy soil, regular soil, and finally rich soil.
-The spread follows connected, passable natural ground within 50 tiles and
-favors spreading lower grades before enriching the center.
+ground cells; three hits advance a cell by one stage. Soft sand progresses to
+sand, stony soil, lichen-covered soil, marshy soil, regular soil, and finally
+rich soil. Spread has **no maximum radius**—it flows through all connected,
+passable natural ground (including existing rich soil) and radiates outward so
+the closest, poorest terrain is upgraded first, with thicker bands for poorer
+terrain:
 
-| Terrain | Maximum distance from the tree | Band thickness |
+| Terrain | Distance at 50-tile reference snapshot | Band thickness |
 | --- | ---: | ---: |
 | Stony soil | 50 | 15 |
 | Lichen-covered soil | 35 | 10 |
 | Marshy soil | 25 | 7 |
 | Regular soil | 18 | 5 |
-| Rich soil | 13 | 13 (core radius) |
+| Rich soil | 13 | 13+ (grows continuously) |
 
-These are the bands on fully treated, open ground. Fertilizer does not
-downgrade existing terrain, and water, floors, foundations, and mineable rock
-can limit the spread. Select the terraformer to see how many pollution units and
-fertilizer packs it has processed. If the Polux tree is removed, the
-terraformer becomes inactive.
+As fertilizer continues to flow, all bands march outward past 50 tiles (or
+outward from the outer edge of existing rich soil) until every connected,
+passable natural tile is enriched. Fertilizer does not downgrade existing
+terrain, and water, floors, foundations, and mineable rock can limit the
+spread. Select the terraformer to see how many pollution units and fertilizer
+packs it has processed. If the Polux tree is removed, the terraformer becomes
+inactive.
 
 ## Harvesting
 

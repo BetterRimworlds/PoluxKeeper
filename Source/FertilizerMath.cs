@@ -35,7 +35,7 @@ public static class FertilizerChargeMath
 
 public static class FertilizerTerrainRules
 {
-    public const int MaxSpreadRadius = 50;
+    public const int ReferenceSpreadRadius = 50;
 
     public static bool IsImproved(string defName)
     {
@@ -82,7 +82,7 @@ public static class FertilizerTerrainRules
         }
     }
 
-    public static int TargetRadius(string targetDefName)
+    public static int ReferenceBandRadius(string targetDefName)
     {
         switch (targetDefName)
         {
@@ -91,24 +91,26 @@ public static class FertilizerTerrainRules
             case "Soil": return 18;
             case "SoilRich":
             case "Riverbank": return 13;
-            default: return MaxSpreadRadius;
+            default: return ReferenceSpreadRadius;
         }
     }
 
-    public static bool IsWithinRadius(int dx, int dz, int radius) =>
-        (long)dx * dx + (long)dz * dz <= (long)radius * radius;
-
-    public static bool CanReachTarget(int dx, int dz, string targetDefName) =>
-        IsWithinRadius(dx, dz, TargetRadius(targetDefName));
+    public static int BandPenalty(string targetDefName)
+    {
+        // Delay inner upgrades so outer grades radiate ahead with thicker bands
+        // (15 Gravel, 10 Mossy, 7 Marshy, 5 Soil) while Soft Sand gets a 6-tile
+        // head start over Gravel. Spread has no hard radius limit: once inner
+        // ground is Rich Soil, the bands keep marching outward across the map.
+        return targetDefName == "Sand"
+            ? 0
+            : 6 + ReferenceSpreadRadius - ReferenceBandRadius(targetDefName);
+    }
 
     public static double SpreadScore(int dx, int dz, double variation, string targetDefName)
     {
         double clamped = variation < 0.0 ? 0.0 : (variation > 1.0 ? 1.0 : variation);
         double distance = Math.Sqrt((double)dx * dx + (double)dz * dz) + clamped * 2.0;
-        // Delay the inner upgrades so outer grades spread first. Offset all
-        // upgrades except Sand to give Soft Sand a head start without negative scores.
-        int penalty = targetDefName == "Sand" ? 0 : 6 + MaxSpreadRadius - TargetRadius(targetDefName);
-        return 1.0 / (1.0 + distance + penalty);
+        return 1.0 / (1.0 + distance + BandPenalty(targetDefName));
     }
 }
 
