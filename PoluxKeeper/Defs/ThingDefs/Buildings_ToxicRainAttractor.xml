@@ -29,7 +29,7 @@
     <selectable>true</selectable>
     <tickerType>Rare</tickerType>
     <terrainAffordanceNeeded>Heavy</terrainAffordanceNeeded>
-    <designationCategory>Misc</designationCategory>
+    <designationCategory>Biotech</designationCategory>
     <techLevel>Ultra</techLevel>
     <constructEffect>ConstructMetal</constructEffect>
     <soundImpactDefault>BulletImpact_Metal</soundImpactDefault>

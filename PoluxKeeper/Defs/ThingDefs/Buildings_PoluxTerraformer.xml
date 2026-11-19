@@ -19,7 +19,7 @@
     <selectable>true</selectable>
     <tickerType>Normal</tickerType>
     <terrainAffordanceNeeded>Light</terrainAffordanceNeeded>
-    <designationCategory>Misc</designationCategory>
+    <designationCategory>Biotech</designationCategory>
     <drawStyleCategory>FilledRectangle</drawStyleCategory>
     <constructEffect>ConstructMetal</constructEffect>
     <soundImpactDefault>BulletImpact_Metal</soundImpactDefault>
