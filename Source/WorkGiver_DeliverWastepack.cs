@@ -5,8 +5,8 @@ using Verse.AI;
 namespace BetterRimworlds.PoluxKeeper;
 
 // Delivers exactly one toxic wastepack to a clear cell beside an opted-in
-// Polux tree. The tree itself is the scanned target; the actual work is the
-// normal Hauling work type.
+// Polux terraformer. The terraformer is the scanned target; the actual work is
+// the normal Hauling work type.
 public class WorkGiver_DeliverWastepack : WorkGiver_Scanner
 {
     private Pawn cachedPawn;
@@ -21,10 +21,10 @@ public class WorkGiver_DeliverWastepack : WorkGiver_Scanner
     {
         get
         {
-            ThingDef tree = PoluxWasteUtility.TreeDef;
-            if (tree == null)
+            ThingDef building = PoluxTerraformerUtility.BuildingDef;
+            if (building == null)
                 return ThingRequest.ForGroup(ThingRequestGroup.Undefined);
-            return ThingRequest.ForDef(tree);
+            return ThingRequest.ForDef(building);
         }
     }
 
@@ -40,8 +40,15 @@ public class WorkGiver_DeliverWastepack : WorkGiver_Scanner
 
     public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)
     {
-        if (forced || !(t is Plant plant) || plant.def != PoluxWasteUtility.TreeDef)
+        if (forced || !(t is Building_PoluxRootEnricher terraformer) ||
+            !terraformer.WasteAutomationEnabled || terraformer.WasteRuptureFailed)
             return false;
+
+        Plant plant = PoluxTerraformerUtility.FindPoluxTreeAt(
+            terraformer.Map, terraformer.Position);
+        if (plant == null)
+            return false;
+
         if (!TryFindDelivery(pawn, plant, out Thing pack, out IntVec3 cell))
             return false;
 
@@ -55,7 +62,13 @@ public class WorkGiver_DeliverWastepack : WorkGiver_Scanner
 
     public override Job JobOnThing(Pawn pawn, Thing t, bool forced = false)
     {
-        if (forced || !(t is Plant plant) || plant.def != PoluxWasteUtility.TreeDef)
+        if (forced || !(t is Building_PoluxRootEnricher terraformer) ||
+            !terraformer.WasteAutomationEnabled || terraformer.WasteRuptureFailed)
+            return null;
+
+        Plant plant = PoluxTerraformerUtility.FindPoluxTreeAt(
+            terraformer.Map, terraformer.Position);
+        if (plant == null)
             return null;
 
         Thing pack;

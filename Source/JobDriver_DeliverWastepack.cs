@@ -22,7 +22,10 @@ public class JobDriver_DeliverWastepack : JobDriver
     private Plant Tree => job.targetC.Thing as Plant;
     private Thing Pack => job.targetA.Thing;
     private IntVec3 Cell => job.targetB.Cell;
-    private CompPoluxTree TreeComp => Tree?.GetComp<CompPoluxTree>();
+    private Building_PoluxRootEnricher Terraformer =>
+        Tree != null && Tree.Spawned && Tree.Map != null
+            ? PoluxTerraformerUtility.FindTerraformerAt(Tree.Map, Tree.Position)
+            : null;
     private PoluxWasteCoordinator Coordinator =>
         PoluxWasteUtility.CoordinatorFor(pawn?.Map);
 
@@ -267,10 +270,10 @@ public class JobDriver_DeliverWastepack : JobDriver
             return JobCondition.Incompletable;
 
         Plant tree = Tree;
-        CompPoluxTree comp = TreeComp;
+        Building_PoluxRootEnricher terraformer = Terraformer;
         if (tree == null || tree.Destroyed || !tree.Spawned ||
-            comp == null || !comp.WasteAutomationEnabled ||
-            comp.WasteRuptureFailed)
+            terraformer == null || !terraformer.WasteAutomationEnabled ||
+            terraformer.WasteRuptureFailed)
             return JobCondition.Incompletable;
 
         if (!Cell.InAllowedArea(pawn))
@@ -305,10 +308,10 @@ public class JobDriver_DeliverWastepack : JobDriver
             return false;
 
         Plant tree = Tree;
-        CompPoluxTree comp = TreeComp;
+        Building_PoluxRootEnricher terraformer = Terraformer;
         if (tree == null || tree.Destroyed || !tree.Spawned ||
-            comp == null || !comp.WasteAutomationEnabled ||
-            comp.WasteRuptureFailed)
+            terraformer == null || !terraformer.WasteAutomationEnabled ||
+            terraformer.WasteRuptureFailed)
             return false;
 
         PoluxWasteCoordinator coordinator = Coordinator;

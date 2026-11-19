@@ -22,6 +22,11 @@ public static class PoluxTerraformerUtility
 {
     public const string BuildingDefName = "BRW_PoluxTerraformer";
 
+    private static ThingDef buildingDef;
+
+    public static ThingDef BuildingDef =>
+        buildingDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(BuildingDefName);
+
     internal static bool IsTerraformer(BuildableDef def)
     {
         return def is ThingDef thingDef && (thingDef.entityDefToBuild ?? thingDef).defName == BuildingDefName;
@@ -41,6 +46,42 @@ public static class PoluxTerraformerUtility
                 return plant;
         }
         return null;
+    }
+
+    public static Building_PoluxRootEnricher FindTerraformerAt(Map map, IntVec3 cell)
+    {
+        if (map == null || !cell.InBounds(map))
+            return null;
+
+        List<Thing> things = map.thingGrid.ThingsListAtFast(cell);
+        for (int i = 0; i < things.Count; i++)
+        {
+            if (things[i] is Building_PoluxRootEnricher terraformer && !terraformer.Destroyed)
+                return terraformer;
+        }
+        return null;
+    }
+
+    public static int CountOverlappingOtherPoluxTrees(Map map, IntVec3 cell)
+    {
+        ThingDef treeDef = PoluxWasteUtility.TreeDef;
+        if (map == null || treeDef == null || !cell.InBounds(map))
+            return 0;
+
+        int overlapping = 0;
+        List<Thing> trees = map.listerThings.ThingsOfDef(treeDef);
+        for (int i = 0; i < trees.Count; i++)
+        {
+            if (trees[i] is not Plant plant || plant.Destroyed || !plant.Spawned)
+                continue;
+            if (plant.Position == cell)
+                continue;
+
+            CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(plant);
+            if (props != null && props.radius > 0f && plant.Position.DistanceTo(cell) <= props.radius)
+                overlapping++;
+        }
+        return overlapping;
     }
 
     public static bool HasTerraformerAt(Map map, IntVec3 cell, Thing thingToIgnore)
@@ -126,6 +167,58 @@ public class Building_PoluxRootEnricher : Building
     private int lastTicksUntilPump = -1;
     private int totalPollutionProcessed;
     private int totalPacksApplied;
+    private bool wasteAutomationEnabled;
+    private bool wasteRuptureFailed;
+
+    public bool WasteAutomationEnabled => wasteAutomationEnabled;
+
+    public bool WasteRuptureFailed => wasteRuptureFailed;
+
+    public void SetWasteAutomationEnabled(bool enabled)
+    {
+        if (wasteAutomationEnabled == enabled)
+            return;
+
+        wasteAutomationEnabled = enabled;
+        wasteRuptureFailed = false;
+
+        if (Spawned && Map != null)
+        {
+            Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
+            Map.GetComponent<PoluxTreeMapComponent>()?.Waste.NotifyAutomationChanged(tree);
+        }
+    }
+
+    internal void NotifyRupture(bool pollutionIncreased)
+    {
+        wasteRuptureFailed = !pollutionIncreased;
+    }
+
+    public override void SpawnSetup(Map map, bool respawningAfterLoad)
+    {
+        base.SpawnSetup(map, respawningAfterLoad);
+        if (!respawningAfterLoad)
+        {
+            wasteAutomationEnabled =
+                PoluxTerraformerUtility.CountOverlappingOtherPoluxTrees(map, Position) >= 2;
+            wasteRuptureFailed = false;
+        }
+
+        Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(map, Position);
+        map.GetComponent<PoluxTreeMapComponent>()?.Waste.NotifyAutomationChanged(tree);
+    }
+
+    public override void DeSpawn(DestroyMode mode = DestroyMode.Vanish)
+    {
+        Map map = Map;
+        IntVec3 pos = Position;
+        base.DeSpawn(mode);
+        if (map != null)
+        {
+            Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(map, pos);
+            map.GetComponent<PoluxTreeMapComponent>()?.Waste.NotifyAutomationChanged(tree);
+        }
+    }
 
     protected override void Tick()
     {
@@ -167,11 +260,53 @@ public class Building_PoluxRootEnricher : Building
     public override string GetInspectString()
     {
         string baseText = base.GetInspectString();
-        string status = Spawned && Map != null && PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position) != null
+        Plant tree = Spawned && Map != null ? PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position) : null;
+        string status = tree != null
             ? "PoluxKeeper_TerraformerStatus".Translate(totalPollutionProcessed, totalPacksApplied)
             : "PoluxKeeper_TerraformerNoTree".Translate();
 
-        return string.IsNullOrEmpty(baseText) ? status : baseText + "\n" + status;
+        string result = string.IsNullOrEmpty(baseText) ? status : baseText + "\n" + status;
+
+#if RIMWORLD16 || RIMWORLD17
+        if (Spawned && Map != null && tree != null &&
+            PoluxWasteUtility.FeatureAvailable(Map))
+        {
+            PoluxWasteCoordinator coordinator =
+                PoluxWasteUtility.CoordinatorFor(Map);
+            if (coordinator != null)
+            {
+                PoluxWasteStatus wasteStatus = coordinator.GetStatus(tree);
+                result += "\n" + PoluxWasteUtility.StatusKey(wasteStatus).Translate();
+            }
+        }
+#endif
+
+        return result;
+    }
+
+    public override IEnumerable<Gizmo> GetGizmos()
+    {
+        foreach (Gizmo gizmo in base.GetGizmos())
+            yield return gizmo;
+
+#if RIMWORLD16 || RIMWORLD17
+        if (Spawned && Map != null && PoluxWasteUtility.FeatureAvailable(Map))
+        {
+            Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
+            if (tree != null && PoluxWasteUtility.PumpProps(tree) != null)
+            {
+                yield return new Command_Toggle
+                {
+                    defaultLabel = "PoluxKeeper_WasteAutomation".Translate(),
+                    defaultDesc = "PoluxKeeper_WasteAutomationDesc".Translate(),
+                    groupable = false,
+                    icon = PoluxWasteUtility.WastepackDef?.uiIcon ?? TexButton.OpenInspector,
+                    isActive = () => wasteAutomationEnabled,
+                    toggleAction = () => SetWasteAutomationEnabled(!wasteAutomationEnabled)
+                };
+            }
+        }
+#endif
     }
 
     public override void ExposeData()
@@ -181,5 +316,7 @@ public class Building_PoluxRootEnricher : Building
         Scribe_Values.Look(ref lastTicksUntilPump, "lastTicksUntilPump", -1);
         Scribe_Values.Look(ref totalPollutionProcessed, "totalPollutionProcessed", 0);
         Scribe_Values.Look(ref totalPacksApplied, "totalPacksApplied", 0);
+        Scribe_Values.Look(ref wasteAutomationEnabled, "poluxWasteAutomation", false);
+        Scribe_Values.Look(ref wasteRuptureFailed, "poluxWasteRuptureFailed", false);
     }
 }

@@ -23,12 +23,6 @@ public sealed class CompPoluxTree : ThingComp
     // protect the tree again after that point.
     private bool harvestUnlocked;
 
-    // Per tree, on by default for both existing and new saves. A player can
-    // switch individual trees off; that choice is persisted. The failure flag
-    // is durable safety state for the automated wastepack cycle.
-    private bool wasteAutomationEnabled = true;
-    private bool wasteRuptureFailed;
-
     public override void PostSpawnSetup(bool respawningAfterLoad)
     {
         base.PostSpawnSetup(respawningAfterLoad);
@@ -40,30 +34,6 @@ public sealed class CompPoluxTree : ThingComp
     {
         base.PostExposeData();
         Scribe_Values.Look(ref harvestUnlocked, "poluxHarvestUnlocked", false);
-        Scribe_Values.Look(ref wasteAutomationEnabled, "poluxWasteAutomation", true);
-        Scribe_Values.Look(ref wasteRuptureFailed, "poluxWasteRuptureFailed", false);
-    }
-
-    public bool WasteAutomationEnabled => wasteAutomationEnabled;
-
-    public bool WasteRuptureFailed => wasteRuptureFailed;
-
-    public void SetWasteAutomationEnabled(bool enabled)
-    {
-        if (wasteAutomationEnabled == enabled)
-            return;
-
-        wasteAutomationEnabled = enabled;
-        wasteRuptureFailed = false;
-
-        if (parent.Spawned && parent.Map != null)
-            parent.Map.GetComponent<PoluxTreeMapComponent>()?.Waste
-                .NotifyAutomationChanged(Plant);
-    }
-
-    internal void NotifyRupture(bool pollutionIncreased)
-    {
-        wasteRuptureFailed = !pollutionIncreased;
     }
 
     public override void CompTick()
@@ -130,19 +100,6 @@ public sealed class CompPoluxTree : ThingComp
             }
         }
 #endif
-#if RIMWORLD16 || RIMWORLD17
-        if (Plant.Spawned && Plant.Map != null &&
-            PoluxWasteUtility.FeatureAvailable(Plant.Map))
-        {
-            PoluxWasteCoordinator coordinator =
-                PoluxWasteUtility.CoordinatorFor(Plant.Map);
-            if (coordinator != null)
-            {
-                PoluxWasteStatus status = coordinator.GetStatus(Plant);
-                result += "\n" + PoluxWasteUtility.StatusKey(status).Translate();
-            }
-        }
-#endif
         if (Plant.LifeStage == PlantLifeStage.Mature)
             result += "\n" + "PoluxKeeper_ReadyToHarvest".Translate();
         else
@@ -183,22 +140,6 @@ public sealed class CompPoluxTree : ThingComp
             icon = TexButton.OpenInspector,
             action = FindNextTree
         };
-#if RIMWORLD16 || RIMWORLD17
-        if (Plant.Spawned && Plant.Map != null &&
-            PoluxWasteUtility.FeatureAvailable(Plant.Map) &&
-            PoluxWasteUtility.PumpProps(Plant) != null)
-        {
-            yield return new Command_Toggle
-            {
-                defaultLabel = "PoluxKeeper_WasteAutomation".Translate(),
-                defaultDesc = "PoluxKeeper_WasteAutomationDesc".Translate(),
-                groupable = false,
-                icon = PoluxWasteUtility.WastepackDef?.uiIcon ?? TexButton.OpenInspector,
-                isActive = () => wasteAutomationEnabled,
-                toggleAction = () => SetWasteAutomationEnabled(!wasteAutomationEnabled)
-            };
-        }
-#endif
     }
 
     private void FindNextTree()

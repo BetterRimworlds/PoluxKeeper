@@ -17,9 +17,9 @@ public sealed class PoluxWasteClaim
     public bool Delivered;
 }
 
-// Map-level owner for in-flight deliveries. The per-tree opt-in flag lives on
-// CompPoluxTree; this class only keeps transient claims and a short-lived
-// readiness cache. Claims are rebuilt from live jobs after a load.
+// Map-level owner for in-flight deliveries. The per-building opt-in flag lives
+// on Building_PoluxRootEnricher; this class only keeps transient claims and a
+// short-lived readiness cache. Claims are rebuilt from live jobs after a load.
 public sealed class PoluxWasteCoordinator
 {
     // Keep at most two packs of pollution queued. The tree is never idle
@@ -95,15 +95,17 @@ public sealed class PoluxWasteCoordinator
 
     public void NotifyAutomationChanged(Plant tree)
     {
+        hasEnabledTreeCache = null;
         if (tree == null)
             return;
-        hasEnabledTreeCache = null;
         readiness.Remove(tree.thingIDNumber);
         if (!claims.TryGetValue(tree.thingIDNumber, out PoluxWasteClaim claim))
             return;
 
-        CompPoluxTree comp = tree.GetComp<CompPoluxTree>();
-        if (comp != null && !comp.WasteAutomationEnabled && !IsLiveJob(claim))
+        Building_PoluxRootEnricher terraformer =
+            PoluxTerraformerUtility.FindTerraformerAt(map, tree.Position);
+        if ((terraformer == null || !terraformer.WasteAutomationEnabled) &&
+            !IsLiveJob(claim))
             RemoveClaim(claim);
     }
 
@@ -120,8 +122,9 @@ public sealed class PoluxWasteCoordinator
 
         foreach (Plant tree in owner.LiveTrees())
         {
-            CompPoluxTree comp = tree.GetComp<CompPoluxTree>();
-            if (comp != null && comp.WasteAutomationEnabled)
+            Building_PoluxRootEnricher terraformer =
+                PoluxTerraformerUtility.FindTerraformerAt(map, tree.Position);
+            if (terraformer != null && terraformer.WasteAutomationEnabled)
             {
                 hasEnabledTreeCache = true;
                 return true;
@@ -140,10 +143,11 @@ public sealed class PoluxWasteCoordinator
 
         EnsureRebuilt();
 
-        CompPoluxTree comp = tree.GetComp<CompPoluxTree>();
-        if (comp == null || !comp.WasteAutomationEnabled)
+        Building_PoluxRootEnricher terraformer =
+            PoluxTerraformerUtility.FindTerraformerAt(map, tree.Position);
+        if (terraformer == null || !terraformer.WasteAutomationEnabled)
             return PoluxWasteStatus.Off;
-        if (comp.WasteRuptureFailed)
+        if (terraformer.WasteRuptureFailed)
             return PoluxWasteStatus.Failed;
         if (claims.ContainsKey(tree.thingIDNumber))
             return PoluxWasteStatus.Delivering;
@@ -183,8 +187,10 @@ public sealed class PoluxWasteCoordinator
         if (!PoluxWasteUtility.FeatureAvailable(map))
             return false;
 
-        CompPoluxTree comp = tree.GetComp<CompPoluxTree>();
-        if (comp == null || !comp.WasteAutomationEnabled || comp.WasteRuptureFailed)
+        Building_PoluxRootEnricher terraformer =
+            PoluxTerraformerUtility.FindTerraformerAt(map, tree.Position);
+        if (terraformer == null || !terraformer.WasteAutomationEnabled ||
+            terraformer.WasteRuptureFailed)
             return false;
 
         CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
@@ -375,8 +381,9 @@ public sealed class PoluxWasteCoordinator
         if (!success || claim.Tree == null || claim.Tree.Destroyed)
             return;
 
-        CompPoluxTree comp = claim.Tree.GetComp<CompPoluxTree>();
-        comp?.NotifyRupture(pollutionIncreased);
+        Building_PoluxRootEnricher terraformer =
+            PoluxTerraformerUtility.FindTerraformerAt(map, claim.Tree.Position);
+        terraformer?.NotifyRupture(pollutionIncreased);
         sourceCacheTick = -1;
     }
 
