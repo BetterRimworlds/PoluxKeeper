@@ -159,12 +159,14 @@ it reduces the tint; unrelated cleanup removes the attributed contribution first
 Run the dependency-free routing regression tests with
 `dotnet run --project Tests/AttractorFlow.Tests.csproj`.
 
-Charging uses all spare grid generation until the capacitor holds
-the startup charge. The 20% setting needs 10 kW-days, so a larger surplus
-fills the charge faster. Starting the rain spends that charge. The grid must
-keep supplying the running draw: 0.5 kW at 1%, and 10 kW at 20%. A power outage
-pauses charging or operation without losing progress. Shutting the machine
-down ends the run; pollution already on the map stays.
+Setting the intensity starts charging. Spare grid generation fills the
+capacitor to that intensity. The 20% setting needs 10 kW-days, so a larger
+surplus fills the charge faster. Starting the rain spends that charge. After
+the storm stops, the capacitor recharges to 2 kW-days on its own. Set the
+intensity again to charge a stronger storm. The grid must keep supplying the
+running draw: 0.5 kW at 1%, and 10 kW at 20%. A power outage pauses charging
+or operation without losing progress. Shutting the machine down ends the run;
+pollution already on the map stays, and the capacitor starts its default recharge.
 
 ### Toxic rain vs. toxic rain attractor
 

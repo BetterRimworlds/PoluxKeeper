@@ -18,17 +18,20 @@ using Verse;
 
 namespace BetterRimworlds.PoluxKeeper;
 
-// A weather controller the colony operates. Charging follows the Stargate:
-// a capacitor has to fill before the machine will run, the grid draw is
-// written onto CompPowerTrader, and a grid that cannot cover the draw stops
-// the work without draining startup charge. Charging takes every spare watt of
-// grid generation, like the Stargate's charge-speed scaling, so a larger grid
-// fills the capacitor faster. The selected intensity then draws up to 10,000 W
-// while it runs.
+// A weather controller the colony operates. The capacitor has to fill before
+// the machine will run, and the grid draw is written onto CompPowerTrader.
+// Setting the intensity starts charging toward that intensity. Charging takes
+// every spare watt of grid generation, so a larger grid fills the capacitor
+// faster. After the storm stops, the capacitor recharges to 2,000 watt-days
+// on its own. The selected intensity then draws up to 10,000 W while it runs.
+// A grid that cannot cover the draw pauses the work without draining charge.
 public class Building_ToxicRainAttractor : Building
 {
     public const int Radius = 25;
     public const float MaxRunWatts = 10000f;
+
+    // Post-storm recharge, in watt-days. The readout shows this as 2 kW-days.
+    public const float DefaultChargeWattDays = 2000f;
 
     private const float TicksPerDay = 60000f;
     private const float ChargeIntervalDays = GenTicks.TickRareInterval / TicksPerDay;
@@ -40,8 +43,10 @@ public class Building_ToxicRainAttractor : Building
     private CompPowerTrader power;
     private int percent = ToxicRainEvent.MinPercent;
     private float storedWattDays;
+    private float chargeTargetWattDays;
     private float lastDrawWatts;
     private bool poweringUp;
+    private bool rechargePending;
     private bool running;
     private bool weatherHeld;
     private bool warnedPower;
@@ -51,7 +56,11 @@ public class Building_ToxicRainAttractor : Building
 
     private float RequiredWattDays => RunWatts; // One day's worth of running power.
 
-    private bool Charged => storedWattDays >= RequiredWattDays - 0.01f;
+    private bool Meets(float target) => storedWattDays >= target - 0.01f;
+
+    private bool Charged => Meets(RequiredWattDays);
+
+    private bool TargetMet => Meets(chargeTargetWattDays);
 
     private bool HasGridPower => Spawned && power?.PowerNet != null && power.PowerOn
         && !Map.gameConditionManager.ElectricityDisabled(Map);
@@ -65,7 +74,7 @@ public class Building_ToxicRainAttractor : Building
     {
         base.SpawnSetup(map, respawningAfterLoad);
         power = GetComp<CompPowerTrader>();
-        ApplyPercent(percent);
+        percent = Mathf.Clamp(percent, ToxicRainEvent.MinPercent, ToxicRainEvent.MaxPercent);
     }
 
     public override void ExposeData()
@@ -74,7 +83,9 @@ public class Building_ToxicRainAttractor : Building
         Scribe_Values.Look(ref percent, "percent", ToxicRainEvent.MinPercent);
         // Reuse the old key and numeric scale so existing saves retain their charging progress.
         Scribe_Values.Look(ref storedWattDays, "storedKwDays", 0f);
+        Scribe_Values.Look(ref chargeTargetWattDays, "chargeTargetWattDays", 0f);
         Scribe_Values.Look(ref poweringUp, "poweringUp", false);
+        Scribe_Values.Look(ref rechargePending, "rechargePending", false);
         Scribe_Values.Look(ref running, "running", false);
         Scribe_Values.Look(ref weatherHeld, "weatherHeld", false);
         cycle.percent = percent;
@@ -98,13 +109,17 @@ public class Building_ToxicRainAttractor : Building
             cycle.radius = Radius;
             if (running && !cycle.Active)
                 running = false;
+            // Saves from before automatic charging stored no target. Keep filling
+            // toward the intensity those saves were already charging for.
+            if (poweringUp && chargeTargetWattDays <= 0f)
+                chargeTargetWattDays = RequiredWattDays;
         }
     }
 
     public override void Destroy(DestroyMode mode)
     {
         if (Spawned)
-            StopCycle();
+            StopCycle(keepFinalRain: false, recharge: false);
         base.Destroy(mode);
     }
 
@@ -137,30 +152,43 @@ public class Building_ToxicRainAttractor : Building
             return;
         }
 
-        if (poweringUp && !Charged && HasGridPower)
+        // Local toxic rain spends the capacitor when it starts. Refill only
+        // once that storm has left the map.
+        if (rechargePending)
+        {
+            if (IsLocalRainActive(Map))
+            {
+                SetDraw(0f);
+                return;
+            }
+
+            BeginDefaultRecharge();
+        }
+
+        if (poweringUp && chargeTargetWattDays > 0f && !TargetMet && HasGridPower)
         {
             // Credit the draw already held over the last interval, not the
             // rate we're about to request. PowerOutput is zero when EMP-stunned.
             float activeDraw = Mathf.Max(0f, -power.PowerOutput);
             float previousDraw = Mathf.Min(activeDraw, lastDrawWatts);
-            storedWattDays = Mathf.Min(RequiredWattDays, storedWattDays + previousDraw * ChargeIntervalDays);
+            storedWattDays = Mathf.Min(chargeTargetWattDays, storedWattDays + previousDraw * ChargeIntervalDays);
 
-            if (!Charged)
+            if (!TargetMet)
             {
                 // The net already subtracts our draw. Add it back to recover
                 // the spare generation, without budgeting any stored battery
                 // energy. Drawing the whole surplus makes the charge rate scale
                 // with the grid instead of sitting on a fixed 2,000 W cap.
                 float surplus = power.PowerNet.CurrentEnergyGainRate() / CompPower.WattsToWattDaysPerTick + activeDraw;
-                float remaining = (RequiredWattDays - storedWattDays) / ChargeIntervalDays;
+                float remaining = (chargeTargetWattDays - storedWattDays) / ChargeIntervalDays;
                 SetDraw(Mathf.Clamp(surplus, 0f, remaining));
                 return;
             }
         }
 
-        if (Charged)
+        if (poweringUp && TargetMet)
         {
-            storedWattDays = RequiredWattDays;
+            storedWattDays = chargeTargetWattDays;
             poweringUp = false;
         }
         SetDraw(0f);
@@ -178,9 +206,10 @@ public class Building_ToxicRainAttractor : Building
         if (!text.NullOrEmpty())
             text += "\n";
 
+        float shownTarget = poweringUp ? chargeTargetWattDays : RequiredWattDays;
         text += "PoluxKeeper_AttractorChargeReadout".Translate(
             InKiloUnits(storedWattDays),
-            InKiloUnits(RequiredWattDays));
+            InKiloUnits(shownTarget));
 
         if (running)
         {
@@ -207,6 +236,10 @@ public class Building_ToxicRainAttractor : Building
             text += "\n" + "PoluxKeeper_AttractorReady".Translate(
                 percent,
                 ToxicRainEvent.DaysForPercent(percent).ToString("0.0"));
+        }
+        else if (Meets(DefaultChargeWattDays))
+        {
+            text += "\n" + "PoluxKeeper_AttractorDefaultCharge".Translate(percent);
         }
 
         return text;
@@ -244,26 +277,6 @@ public class Building_ToxicRainAttractor : Building
             yield return stop;
             yield break;
         }
-
-        Command_Action charge = new Command_Action();
-        if (poweringUp && !Charged)
-        {
-            charge.defaultLabel = "PoluxKeeper_AttractorStopCharge".Translate();
-            charge.defaultDesc = "PoluxKeeper_AttractorStopChargeDesc".Translate();
-            charge.icon = stopIcon;
-            charge.action = () => poweringUp = false;
-        }
-        else
-        {
-            charge.defaultLabel = "PoluxKeeper_AttractorCharge".Translate();
-            charge.defaultDesc = "PoluxKeeper_AttractorChargeDesc".Translate(
-                InKiloUnits(RequiredWattDays));
-            charge.icon = chargeIcon;
-            charge.Disabled = Charged;
-            charge.disabledReason = "PoluxKeeper_AttractorAlreadyCharged".Translate();
-            charge.action = () => poweringUp = true;
-        }
-        yield return charge;
 
         Command_Action start = new Command_Action();
         start.defaultLabel = "PoluxKeeper_AttractorStart".Translate();
@@ -357,10 +370,34 @@ public class Building_ToxicRainAttractor : Building
             return;
 
         percent = Mathf.Clamp(value, ToxicRainEvent.MinPercent, ToxicRainEvent.MaxPercent);
-        if (storedWattDays > RequiredWattDays)
-            storedWattDays = RequiredWattDays;
-        if (Charged)
-            poweringUp = false;
+        // Choosing an intensity is the charge command. A storm that is still
+        // waiting to end should not overwrite this target with the default.
+        rechargePending = false;
+        SetChargeTarget(RequiredWattDays);
+    }
+
+    private void SetChargeTarget(float target)
+    {
+        chargeTargetWattDays = Mathf.Max(0f, target);
+        if (storedWattDays > chargeTargetWattDays)
+            storedWattDays = chargeTargetWattDays;
+        poweringUp = chargeTargetWattDays > 0f && !TargetMet;
+    }
+
+    // After a storm the capacitor refills to 2,000 watt-days without another
+    // intensity choice. A stronger storm still waits for the player to set
+    // the intensity, which raises the target to that setting.
+    private void BeginDefaultRecharge()
+    {
+        rechargePending = false;
+        if (!Spawned)
+            return;
+
+        storedWattDays = 0f;
+        lastDrawWatts = 0f;
+        if (power != null)
+            power.PowerOutput = 0f;
+        SetChargeTarget(DefaultChargeWattDays);
     }
 
     private void StartLocalRain()
@@ -413,6 +450,11 @@ public class Building_ToxicRainAttractor : Building
 
         poweringUp = false;
         storedWattDays = 0f;
+        chargeTargetWattDays = 0f;
+        lastDrawWatts = 0f;
+        if (power != null)
+            power.PowerOutput = 0f;
+        rechargePending = true;
 
         Find.LetterStack.ReceiveLetter(
             "PoluxKeeper_ToxicRainLetterLabel".Translate(),
@@ -454,6 +496,8 @@ public class Building_ToxicRainAttractor : Building
         warnedPower = false;
         poweringUp = false;
         storedWattDays = 0f;
+        chargeTargetWattDays = 0f;
+        rechargePending = true;
 
         record.BeginAttractorVisit(percent, cycle.durationTicks);
         AttractorPollution.WarnSettlements(map.Tile, cycle.sources);
@@ -547,15 +591,18 @@ public class Building_ToxicRainAttractor : Building
         EnsureWeather();
     }
 
-    private void StopCycle() => StopCycle(false);
+    private void StopCycle() => StopCycle(keepFinalRain: false);
 
-    private void StopCycle(bool keepFinalRain)
+    private void StopCycle(bool keepFinalRain) => StopCycle(keepFinalRain, recharge: true);
+
+    private void StopCycle(bool keepFinalRain, bool recharge)
     {
         bool wasRunning = running;
         running = false;
         weatherHeld = false;
         poweringUp = false;
         storedWattDays = 0f;
+        chargeTargetWattDays = 0f;
         lastDrawWatts = 0f;
         if (power != null)
             power.PowerOutput = 0f;
@@ -567,6 +614,9 @@ public class Building_ToxicRainAttractor : Building
         Map?.GetComponent<ToxicRainMapComponent>()?.EndVisit();
         if (!keepFinalRain)
             ReleaseWeather(announce: wasRunning);
+
+        if (recharge && wasRunning)
+            BeginDefaultRecharge();
     }
 
     private void ReleaseWeather(bool announce)
