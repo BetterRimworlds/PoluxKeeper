@@ -349,8 +349,8 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
         }
     );
     println!(
-        "  Age               {} days{}",
-        format_n(map.map_age_days(), 1),
+        "  Age               {}{}",
+        format_duration(map.map_age_days(), 1),
         if map.generation_tick > 0 {
             format!(
                 " (founded tick {})",
@@ -466,14 +466,12 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
         reach_pct_text
     );
     if map.eta_reachable_days() >= 0.0 {
-        println!(
-            "    ETA (reachable) {} days at the theoretical rate",
-            if map.eta_reachable_days() < 1.0 {
-                "<1".to_string()
-            } else {
-                format_n(map.eta_reachable_days(), 0)
-            }
-        );
+        let eta = if map.eta_reachable_days() < 1.0 {
+            "<1 day".to_string()
+        } else {
+            format_duration(map.eta_reachable_days(), 0)
+        };
+        println!("    ETA (reachable) {eta} at the theoretical rate");
     }
 
     println!();
@@ -486,7 +484,7 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
 
     if options.show_trees && !map.trees.is_empty() {
         println!();
-        println!("  trees (x, z, growth, age days, cells cleaned):");
+        println!("  trees (x, z, growth, age, cells cleaned):");
         let mut trees: Vec<&PoluxTree> = map.trees.iter().collect();
         trees.sort_by(|a, b| {
             b.pumps.cmp(&a.pumps).then_with(|| {
@@ -502,11 +500,11 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
                 0.0
             };
             println!(
-                "    ({:>3},{:>3})  {:>5}%  {:>6}d  {:>5}",
+                "    ({:>3},{:>3})  {:>5}%  {:>12}  {:>5}",
                 tree.x,
                 tree.z,
                 format_n(tree.growth * 100.0, 0),
-                format_n(age_days, 1),
+                format_duration_compact(age_days, 1),
                 format_n(tree.pumps as f64, 0)
             );
         }
@@ -923,6 +921,61 @@ fn rounded(value: f64, digits: i32) -> Value {
     }
 }
 
+fn split_duration(days: f64, day_digits: usize) -> (i64, i64, f64) {
+    let scale = 10_i64.pow(day_digits as u32);
+    let total_units = if days.is_finite() && days > 0.0 {
+        (days * scale as f64).round_ties_even() as i64
+    } else {
+        0
+    };
+    let units_per_quadrum = 15 * scale;
+    let units_per_year = 60 * scale;
+
+    let years = total_units / units_per_year;
+    let rem = total_units % units_per_year;
+    let quadrums = rem / units_per_quadrum;
+    let day_units = rem % units_per_quadrum;
+
+    (years, quadrums, day_units as f64 / scale as f64)
+}
+
+fn format_duration(days: f64, day_digits: usize) -> String {
+    let (years, quadrums, rem_days) = split_duration(days, day_digits);
+    let mut parts = Vec::new();
+    if years > 0 {
+        let unit = if years == 1 { "year" } else { "years" };
+        parts.push(format!("{} {unit}", format_n(years as f64, 0)));
+    }
+    if quadrums > 0 {
+        let unit = if quadrums == 1 { "quadrum" } else { "quadrums" };
+        parts.push(format!("{quadrums} {unit}"));
+    }
+    if rem_days > 0.0 || parts.is_empty() {
+        let unit = if day_digits == 0 && rem_days == 1.0 {
+            "day"
+        } else {
+            "days"
+        };
+        parts.push(format!("{} {unit}", format_n(rem_days, day_digits)));
+    }
+    parts.join(", ")
+}
+
+fn format_duration_compact(days: f64, day_digits: usize) -> String {
+    let (years, quadrums, rem_days) = split_duration(days, day_digits);
+    let mut parts = Vec::new();
+    if years > 0 {
+        parts.push(format!("{}y", format_n(years as f64, 0)));
+    }
+    if quadrums > 0 {
+        parts.push(format!("{quadrums}q"));
+    }
+    if rem_days > 0.0 || parts.is_empty() {
+        parts.push(format!("{}d", format_n(rem_days, day_digits)));
+    }
+    parts.join(" ")
+}
+
 fn format_n(value: f64, digits: usize) -> String {
     if !value.is_finite() {
         return value.to_string();
@@ -978,4 +1031,47 @@ fn group_digits(digits: &str) -> String {
         grouped.push(ch);
     }
     grouped
+}
+
+#[cfg(test)]
+mod duration_tests {
+    use super::{format_duration, format_duration_compact};
+
+    #[test]
+    fn formats_years_quadrums_and_days() {
+        assert_eq!(format_duration(0.0, 1), "0.0 days");
+        assert_eq!(format_duration(0.0, 0), "0 days");
+        assert_eq!(format_duration(-3.5, 1), "0.0 days");
+        assert_eq!(format_duration(1.0, 0), "1 day");
+        assert_eq!(format_duration(1.0, 1), "1.0 days");
+        assert_eq!(format_duration(14.9, 1), "14.9 days");
+        assert_eq!(format_duration(15.0, 1), "1 quadrum");
+        assert_eq!(format_duration(18.3, 1), "1 quadrum, 3.3 days");
+        assert_eq!(format_duration(30.0, 0), "2 quadrums");
+        assert_eq!(format_duration(60.0, 1), "1 year");
+        assert_eq!(format_duration(61.0, 0), "1 year, 1 day");
+        assert_eq!(format_duration(75.0, 0), "1 year, 1 quadrum");
+        assert_eq!(format_duration(137.4, 1), "2 years, 1 quadrum, 2.4 days");
+        assert_eq!(format_duration(60_000.0, 0), "1,000 years");
+    }
+
+    #[test]
+    fn rolls_over_rounded_days_into_quadrums_and_years() {
+        assert_eq!(format_duration(14.96, 1), "1 quadrum");
+        assert_eq!(format_duration(59.96, 1), "1 year");
+        assert_eq!(format_duration(59.6, 0), "1 year");
+        assert_eq!(format_duration_compact(14.96, 1), "1q");
+        assert_eq!(format_duration_compact(59.96, 1), "1y");
+    }
+
+    #[test]
+    fn formats_compact_durations_for_tree_table() {
+        assert_eq!(format_duration_compact(0.0, 1), "0.0d");
+        assert_eq!(format_duration_compact(4.5, 1), "4.5d");
+        assert_eq!(format_duration_compact(15.0, 1), "1q");
+        assert_eq!(format_duration_compact(18.3, 1), "1q 3.3d");
+        assert_eq!(format_duration_compact(60.0, 1), "1y");
+        assert_eq!(format_duration_compact(65.2, 1), "1y 5.2d");
+        assert_eq!(format_duration_compact(137.4, 1), "2y 1q 2.4d");
+    }
 }
