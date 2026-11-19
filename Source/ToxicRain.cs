@@ -461,6 +461,8 @@ public sealed class ToxicRainCycle : IExposable
             receivingPollution = packsAdded > 0;
             packsThisCycle += packsAdded;
             dumped = true;
+            if (!AttractorPollution.HasPollutedSource(sources))
+                finished = true;
             nextDumpIntervalTicks = finished
                 ? 0
                 : ToxicRainEvent.RollDumpIntervalTicks(durationTicks - transferredTicks);
@@ -574,14 +576,14 @@ public sealed class ToxicRainMapComponent : MapComponent
         lastNormalTick = -1;
     }
 
-    public void AdvanceNormalCycle(int ticks)
+    public bool AdvanceNormalCycle(int ticks)
     {
         if (!NormalCycleActive)
-            return;
+            return false;
 
         int now = Find.TickManager?.TicksGame ?? -1;
         if (now >= 0 && now == lastNormalTick)
-            return;
+            return false;
         lastNormalTick = now;
 
         normalCycle.Step(map, ticks, out bool dumped, out _, out bool finished);
@@ -589,6 +591,7 @@ public sealed class ToxicRainMapComponent : MapComponent
             packsDroppedThisVisit = normalCycle.packsThisCycle;
         if (finished)
             normalCycle.Clear();
+        return finished;
     }
 
     public void SetAttractorRemaining(int ticks)
@@ -762,8 +765,10 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
         ToxicRainMapComponent record = map?.GetComponent<ToxicRainMapComponent>();
         if (record != null && record.NormalCycleActive)
         {
-            record.AdvanceNormalCycle(1);
+            bool cycleFinished = record.AdvanceNormalCycle(1);
             packsDropped = record.PacksDroppedThisVisit;
+            if (cycleFinished && TicksPassed < Duration)
+                Duration = TicksPassed;
         }
 
         if (Find.TickManager.TicksGame % ToxicUtility.CheckInterval != 0)

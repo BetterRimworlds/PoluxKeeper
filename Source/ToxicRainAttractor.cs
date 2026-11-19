@@ -315,22 +315,25 @@ public class Building_ToxicRainAttractor : Building
 
     // Only the world tiles that border this map, the same sources a natural
     // toxic rain draws from.
-    private bool HasLocalPollution()
+    private bool HasLocalPollution() => MaxLocalPollution() > 0f;
+
+    private float MaxLocalPollution()
     {
         Map map = Map;
         if (map?.Tile.Valid != true)
-            return false;
+            return 0f;
 
+        float max = 0f;
         var neighbors = new List<PlanetTile>();
         Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
         for (int i = 0; i < neighbors.Count; i++)
         {
             Tile worldTile = Find.WorldGrid[neighbors[i]];
-            if (worldTile != null && worldTile.pollution > 0f)
-                return true;
+            if (worldTile != null && worldTile.pollution > max)
+                max = worldTile.pollution;
         }
 
-        return false;
+        return max;
     }
 
     private void OpenIntensity()
@@ -380,7 +383,8 @@ public class Building_ToxicRainAttractor : Building
             Messages.Message("PoluxKeeper_AttractorLocalActive".Translate(), this, MessageTypeDefOf.RejectInput);
             return;
         }
-        if (!HasLocalPollution())
+        float maxPollution = MaxLocalPollution();
+        if (maxPollution <= 0f)
         {
             Messages.Message("PoluxKeeper_AttractorLocalNoPollution".Translate(), this, MessageTypeDefOf.RejectInput);
             return;
@@ -393,9 +397,10 @@ public class Building_ToxicRainAttractor : Building
         if (PoluxKeeperDefOf.ToxicRain == null)
             return;
 
+        int neededPercent = Mathf.Max(ToxicRainEvent.MinPercent, Mathf.CeilToInt(maxPollution * 100f));
         GameCondition_ToxicRain condition = (GameCondition_ToxicRain)GameConditionMaker.MakeCondition(
             PoluxKeeperDefOf.ToxicRain);
-        condition.rainPercent = percent;
+        condition.rainPercent = Mathf.Min(percent, neededPercent);
         map.gameConditionManager.RegisterCondition(condition);
 
         if (!condition.HasActiveCycle)
