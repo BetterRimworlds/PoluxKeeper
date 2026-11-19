@@ -35,7 +35,7 @@ public static class FertilizerChargeMath
 
 public static class FertilizerTerrainRules
 {
-    public const int ReferenceSpreadRadius = 92;
+    public const int ReferenceSpreadRadius = 87;
 
     public static bool IsImproved(string defName)
     {
@@ -86,11 +86,11 @@ public static class FertilizerTerrainRules
     {
         switch (targetDefName)
         {
-            case "MossyTerrain": return 62;
-            case "MarshyTerrain": return 42;
-            case "Soil": return 28;
+            case "MossyTerrain": return 57;
+            case "MarshyTerrain": return 37;
+            case "Soil": return 23;
             case "SoilRich":
-            case "Riverbank": return 13;
+            case "Riverbank": return 8;
             default: return ReferenceSpreadRadius;
         }
     }
@@ -98,9 +98,10 @@ public static class FertilizerTerrainRules
     public static int BandPenalty(string targetDefName)
     {
         // Delay inner upgrades so outer grades radiate ahead with thicker bands
-        // (30 Gravel, 20 Mossy, 14 Marshy, 15 Soil) while Soft Sand gets a 6-tile
-        // head start over Gravel. Spread has no hard radius limit: once inner
-        // ground is Rich Soil, the bands keep marching outward across the map.
+        // (30 Gravel, 20 Mossy, 14 Marshy, 15 Soil) around a smaller 8-tile Rich
+        // core while Soft Sand gets a 6-tile head start over Gravel. Spread has no
+        // hard radius limit: once inner ground is Rich Soil, the bands keep
+        // marching outward across the map.
         return targetDefName == "Sand"
             ? 0
             : 6 + ReferenceSpreadRadius - ReferenceBandRadius(targetDefName);

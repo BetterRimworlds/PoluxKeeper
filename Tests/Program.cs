@@ -164,7 +164,7 @@ for (int i = 0; i < 18; i++)
 Assert(totalSingleStrikes == 18, $"Expected 18 strikes to reach SoilRich, got {totalSingleStrikes}");
 Assert(single[0, 0] == "SoilRich", $"Expected SoilRich, got {single[0, 0]}");
 
-// 4. Infinite marching bands: thicker bands on poorer terrain, radiating past r=92 without hard caps.
+// 4. Infinite marching bands: thicker bands on poorer terrain, radiating past r=87 without hard caps.
 Assert(FertilizerTerrainRules.SpreadScore(45, 0, 0.0, "Gravel") >
        FertilizerTerrainRules.SpreadScore(10, 0, 0.0, "SoilRich"),
     "Distant Sand->Gravel should take priority over an inner Soil->SoilRich upgrade");
@@ -196,38 +196,38 @@ void RunStripUntil(Func<bool> done, int maxSteps = 5000)
     }
 }
 
-// Snapshot 1: When Gravel reaches r=92, bands match the reference rule of thumb (13 / 15 / 14 / 20 / 30).
-RunStripUntil(() => strip[92] == "Gravel");
-Assert(strip[92] == "Gravel", "Gravel front should reach r=92");
+// Snapshot 1: When Gravel reaches r=87, bands match the reference rule of thumb (8 / 15 / 14 / 20 / 30).
+RunStripUntil(() => strip[87] == "Gravel");
+Assert(strip[87] == "Gravel", "Gravel front should reach r=87");
 for (int x = 0; x < stripLen; x++)
 {
-    string expected = x <= 12 ? "SoilRich" :
-        x <= 27 ? "Soil" :
-        x <= 41 ? "MarshyTerrain" :
-        x <= 61 ? "MossyTerrain" :
-        x <= 91 ? "Gravel" : "Sand";
-    // At the exact tick x=92 flips, tied E=98 cells (x=13, 28, 42, 62, 92) may be at their prior or next tier depending on tie-break.
-    if (x == 13 || x == 28 || x == 42 || x == 62 || x == 92)
+    string expected = x <= 7 ? "SoilRich" :
+        x <= 22 ? "Soil" :
+        x <= 36 ? "MarshyTerrain" :
+        x <= 56 ? "MossyTerrain" :
+        x <= 86 ? "Gravel" : "Sand";
+    // At the exact tick x=87 flips, tied E=93 cells (x=8, 23, 37, 57, 87) may be at their prior or next tier depending on tie-break.
+    if (x == 8 || x == 23 || x == 37 || x == 57 || x == 87)
         continue;
-    Assert(strip[x] == expected, $"r=92 snapshot at x={x}: expected {expected}, got {strip[x]}");
+    Assert(strip[x] == expected, $"r=87 snapshot at x={x}: expected {expected}, got {strip[x]}");
 }
 
-// Snapshot 2: Keep going past r=92 — bands continue marching outward to r=127 with identical thicknesses.
-RunStripUntil(() => strip[127] == "Gravel");
-Assert(strip[127] == "Gravel", "Gravel front should march past r=92 to r=127");
+// Snapshot 2: Keep going past r=87 — bands continue marching outward to r=122 with identical thicknesses.
+RunStripUntil(() => strip[122] == "Gravel");
+Assert(strip[122] == "Gravel", "Gravel front should march past r=87 to r=122");
 for (int x = 0; x < stripLen; x++)
 {
-    string expected = x <= 47 ? "SoilRich" :
-        x <= 62 ? "Soil" :
-        x <= 76 ? "MarshyTerrain" :
-        x <= 96 ? "MossyTerrain" :
-        x <= 126 ? "Gravel" : "Sand";
-    if (x == 48 || x == 63 || x == 77 || x == 97 || x == 127)
+    string expected = x <= 42 ? "SoilRich" :
+        x <= 57 ? "Soil" :
+        x <= 71 ? "MarshyTerrain" :
+        x <= 91 ? "MossyTerrain" :
+        x <= 121 ? "Gravel" : "Sand";
+    if (x == 43 || x == 58 || x == 72 || x == 92 || x == 122)
         continue;
-    Assert(strip[x] == expected, $"r=127 snapshot at x={x}: expected {expected}, got {strip[x]}");
+    Assert(strip[x] == expected, $"r=122 snapshot at x={x}: expected {expected}, got {strip[x]}");
 }
 
-// 5. Existing Rich Soil beyond r=92 acts as a passable frontier: outer Sand converts before frontier Soil.
+// 5. Existing Rich Soil beyond r=87 acts as a passable frontier: outer Sand converts before frontier Soil.
 for (int x = 0; x < stripLen; x++)
 {
     strip[x] = x <= 60 ? "SoilRich" : (x == 61 ? "Soil" : "Sand");
