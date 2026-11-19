@@ -139,6 +139,23 @@ public sealed class PlanetRestoration : WorldComponent
         record.removed += amount;
         if (leftClear)
             record.cleared = true;
+        Find.World?.GetComponent<AttractorPollution>()?.MarkDirty();
+    }
+
+    public float GetRemoved(PlanetTile tile)
+    {
+        if (!tile.Valid)
+            return 0f;
+
+        int layerId = tile.Layer.LayerID;
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            RestoredTile candidate = tiles[i];
+            if (candidate != null && candidate.tileId == tile.tileId && candidate.layerId == layerId)
+                return candidate.removed;
+        }
+
+        return 0f;
     }
 
     public void CopyTiles(List<RestoredTile> dest)

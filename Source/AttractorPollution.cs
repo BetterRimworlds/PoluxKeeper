@@ -42,6 +42,7 @@ public sealed class AttractorPollution : WorldComponent
 
     public AttractorPollution(World world) : base(world) { }
     public IEnumerable<AttractorDeposit> Deposits => deposits;
+    public void MarkDirty() => dirty = true;
 
     public override void ExposeData()
     {
@@ -60,27 +61,37 @@ public sealed class AttractorPollution : WorldComponent
         foreach (AttractorDeposit deposit in deposits)
         {
             float current = Find.WorldGrid[deposit.Tile].pollution;
-            float amount = Mathf.Clamp(deposit.amount - Mathf.Max(0f, deposit.observed - current), 0f, current);
+            float amount = deposit.amount > 0f
+                ? Mathf.Clamp(deposit.amount - Mathf.Max(0f, deposit.observed - current), 0f, current)
+                : Mathf.Clamp(deposit.amount + Mathf.Max(0f, current - deposit.observed), -(1f - current), 0f);
             if (!Mathf.Approximately(amount, deposit.amount))
                 dirty = true;
             deposit.amount = amount;
             deposit.observed = current;
         }
-        deposits.RemoveAll(d => d.amount <= 0.0000001f);
+        if (deposits.RemoveAll(d => Mathf.Abs(d.amount) <= 0.0000001f) > 0)
+            dirty = true;
     }
 
-    private void Changed(PlanetTile tile, float delta)
+    private void Changed(PlanetTile tile, float delta, bool allowNegative = true)
     {
+        if (Mathf.Abs(delta) <= 0.0000001f)
+            return;
+
         AttractorDeposit deposit = deposits.Find(d => d.Tile == tile);
-        if (deposit == null && delta > 0f)
+        if (deposit == null && (delta > 0f || allowNegative))
         {
             deposit = new AttractorDeposit { tileId = tile.tileId, layerId = tile.Layer.LayerID };
             deposits.Add(deposit);
         }
         if (deposit != null)
         {
-            deposit.amount = Mathf.Clamp(deposit.amount + delta, 0f, Find.WorldGrid[tile].pollution);
-            deposit.observed = Find.WorldGrid[tile].pollution;
+            float current = Find.WorldGrid[tile].pollution;
+            float minAmount = allowNegative ? -(1f - current) : 0f;
+            deposit.amount = Mathf.Clamp(deposit.amount + delta, minAmount, current);
+            deposit.observed = current;
+            if (Mathf.Abs(deposit.amount) <= 0.0000001f)
+                deposits.Remove(deposit);
         }
         Find.World.renderer.Notify_TilePollutionChanged(tile);
         dirty = true;
@@ -166,14 +177,14 @@ public sealed class AttractorPollution : WorldComponent
                 ToxicRainTransfer.MovePollution(map, new List<PollutionPull> { pull }, cells);
                 source.delivered += pull.Removed;
                 packs += pull.Packs;
-                Changed(tile, -pull.Removed);
+                Changed(tile, -pull.Removed, allowNegative: false);
                 return pull.Removed;
             }
             PlanetTile target = new PlanetTile(targetId, source.layerId);
             Find.WorldGrid[tile].pollution = Mathf.Max(0f, Find.WorldGrid[tile].pollution - requested);
             Find.WorldGrid[target].pollution = Mathf.Min(1f, Find.WorldGrid[target].pollution + requested);
-            Changed(tile, -requested);
-            Changed(target, requested);
+            Changed(tile, -requested, allowNegative: true);
+            Changed(target, requested, allowNegative: true);
             source.delivered += requested;
             return requested;
         });
@@ -214,17 +225,43 @@ public sealed class AttractorPollution : WorldComponent
         overlay.Render();
     }
 
+    public float ReducedFor(PlanetTile tile)
+    {
+        if (!tile.Valid)
+            return 0f;
+
+        AttractorDeposit deposit = deposits.Find(d => d.Tile == tile);
+        if (deposit != null && deposit.amount > 0f)
+            return 0f;
+
+        float attractorReduced = deposit != null && deposit.amount < 0f ? -deposit.amount : 0f;
+        float playerReduced = Find.World.GetComponent<PlanetRestoration>()?.GetRemoved(tile) ?? 0f;
+        return attractorReduced + playerReduced;
+    }
+
     public override void WorldComponentOnGUI()
     {
         if (!WorldRendererUtility.WorldRendered)
             return;
         Widgets.CheckboxLabeled(new Rect(15f, 125f, 230f, 30f), "PoluxKeeper_AttractorOverlay".Translate(), ref showOverlay);
         PlanetTile tile = GenWorld.MouseTile();
+        if (!showOverlay || !tile.Valid)
+            return;
         AttractorDeposit deposit = deposits.Find(d => d.Tile == tile);
-        if (showOverlay && deposit != null)
+        if (deposit != null && deposit.amount > 0f)
+        {
             TooltipHandler.TipRegion(new Rect(Event.current.mousePosition.x, Event.current.mousePosition.y, 24f, 24f),
                 "PoluxKeeper_AttractorTilePollution".Translate(Find.WorldGrid[tile].pollution.ToStringPercent(),
                     (deposit.amount * 100f).ToString("0.##")));
+            return;
+        }
+        float reduced = ReducedFor(tile);
+        if (reduced > 0f)
+        {
+            TooltipHandler.TipRegion(new Rect(Event.current.mousePosition.x, Event.current.mousePosition.y, 24f, 24f),
+                "PoluxKeeper_AttractorTileReduced".Translate(Find.WorldGrid[tile].pollution.ToStringPercent(),
+                    (reduced * 100f).ToString("0.##")));
+        }
     }
 }
 
@@ -235,28 +272,80 @@ public sealed class AttractorPollutionLayer : WorldDrawLayer
         foreach (object item in base.Regenerate())
             yield return item;
         var vertices = new List<Vector3>();
-        foreach (AttractorDeposit deposit in Find.World.GetComponent<AttractorPollution>().Deposits)
+        var increased = new Dictionary<int, float>();
+        var reduced = new Dictionary<int, float>();
+
+        PlanetRestoration restoration = Find.World.GetComponent<PlanetRestoration>();
+        if (restoration != null)
         {
-            if (deposit.layerId != planetLayer.LayerID || deposit.amount <= 0f)
-                continue;
-            float strength = Mathf.Ceil(Mathf.Clamp01(deposit.amount) * 20f) / 20f;
-            Color color = new Color(1f, 0.08f, 0.04f, Mathf.Lerp(0.08f, 0.55f, strength));
-            Material material = MaterialPool.MatFrom(BaseContent.WhiteTex, ShaderDatabase.WorldOverlayTransparentLit, color, 3520);
-            LayerSubMesh mesh = GetSubMesh(material);
-            Find.WorldGrid.GetTileVertices(deposit.Tile, vertices);
-            int start = mesh.verts.Count;
-            for (int i = 0; i < vertices.Count; i++)
+            var restored = new List<RestoredTile>();
+            restoration.CopyTiles(restored);
+            for (int i = 0; i < restored.Count; i++)
             {
-                mesh.verts.Add(vertices[i] + vertices[i].normalized * 0.025f);
-                mesh.uvs.Add(Vector2.zero);
-                if (i < vertices.Count - 2)
+                RestoredTile tile = restored[i];
+                if (tile.layerId != planetLayer.LayerID || tile.removed <= 0f)
+                    continue;
+                reduced[tile.tileId] = reduced.TryGetValue(tile.tileId, out float existing)
+                    ? existing + tile.removed
+                    : tile.removed;
+            }
+        }
+
+        AttractorPollution attractor = Find.World.GetComponent<AttractorPollution>();
+        if (attractor != null)
+        {
+            foreach (AttractorDeposit deposit in attractor.Deposits)
+            {
+                if (deposit.layerId != planetLayer.LayerID)
+                    continue;
+                if (deposit.amount > 0f)
                 {
-                    mesh.tris.Add(start + i + 2);
-                    mesh.tris.Add(start + i + 1);
-                    mesh.tris.Add(start);
+                    increased[deposit.tileId] = deposit.amount;
+                    reduced.Remove(deposit.tileId);
+                }
+                else if (deposit.amount < 0f)
+                {
+                    float drop = -deposit.amount;
+                    reduced[deposit.tileId] = reduced.TryGetValue(deposit.tileId, out float existing)
+                        ? existing + drop
+                        : drop;
                 }
             }
         }
+
+        foreach (KeyValuePair<int, float> entry in increased)
+        {
+            float strength = Mathf.Ceil(Mathf.Clamp01(entry.Value) * 20f) / 20f;
+            Color color = new Color(1f, 0.08f, 0.04f, Mathf.Lerp(0.08f, 0.55f, strength));
+            AddTile(new PlanetTile(entry.Key, planetLayer.LayerID), color, vertices);
+        }
+
+        foreach (KeyValuePair<int, float> entry in reduced)
+        {
+            float strength = Mathf.Ceil(Mathf.Clamp01(entry.Value) * 20f) / 20f;
+            Color color = new Color(0.08f, 0.95f, 0.22f, Mathf.Lerp(0.08f, 0.55f, strength));
+            AddTile(new PlanetTile(entry.Key, planetLayer.LayerID), color, vertices);
+        }
+
         FinalizeMesh(MeshParts.All);
+    }
+
+    private void AddTile(PlanetTile tile, Color color, List<Vector3> vertices)
+    {
+        Material material = MaterialPool.MatFrom(BaseContent.WhiteTex, ShaderDatabase.WorldOverlayTransparentLit, color, 3520);
+        LayerSubMesh mesh = GetSubMesh(material);
+        Find.WorldGrid.GetTileVertices(tile, vertices);
+        int start = mesh.verts.Count;
+        for (int i = 0; i < vertices.Count; i++)
+        {
+            mesh.verts.Add(vertices[i] + vertices[i].normalized * 0.025f);
+            mesh.uvs.Add(Vector2.zero);
+            if (i < vertices.Count - 2)
+            {
+                mesh.tris.Add(start + i + 2);
+                mesh.tris.Add(start + i + 1);
+                mesh.tris.Add(start);
+            }
+        }
     }
 }

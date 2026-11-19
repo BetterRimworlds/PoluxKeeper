@@ -8,4 +8,5 @@
   <PoluxKeeper_AttractorSettlementWarning>Attractor warning: pollution may pass through these settlements: {0}. Their world tiles can become contaminated.</PoluxKeeper_AttractorSettlementWarning>
   <PoluxKeeper_AttractorOverlay>Attractor pollution</PoluxKeeper_AttractorOverlay>
   <PoluxKeeper_AttractorTilePollution>Total pollution: {0}\nAttractor contribution: {1} percentage points</PoluxKeeper_AttractorTilePollution>
+  <PoluxKeeper_AttractorTileReduced>Total pollution: {0}\nPollution reduced: {1} percentage points</PoluxKeeper_AttractorTileReduced>
 </LanguageData>
