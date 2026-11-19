@@ -95,9 +95,9 @@ Assert(!FertilizerTerrainRules.CanConvert("WoodPlankFloor", false, false, false,
 Assert(FertilizerTerrainRules.TargetDefNameFor("SoftSand", null) == "Sand", "SoftSand -> Sand");
 Assert(FertilizerTerrainRules.TargetDefNameFor("Sand", null) == "Gravel", "Sand -> Gravel");
 Assert(FertilizerTerrainRules.TargetDefNameFor("Gravel", null) == "MossyTerrain", "Gravel -> MossyTerrain");
-Assert(FertilizerTerrainRules.TargetDefNameFor("MossyTerrain", null) == "Soil", "MossyTerrain -> Soil");
+Assert(FertilizerTerrainRules.TargetDefNameFor("MossyTerrain", null) == "MarshyTerrain", "MossyTerrain -> MarshyTerrain");
+Assert(FertilizerTerrainRules.TargetDefNameFor("MarshyTerrain", null) == "Soil", "MarshyTerrain -> Soil");
 Assert(FertilizerTerrainRules.TargetDefNameFor("Soil", null) == "SoilRich", "Soil -> SoilRich");
-Assert(FertilizerTerrainRules.TargetDefNameFor("MarshyTerrain", null) == "Gravel", "MarshyTerrain -> Gravel");
 Assert(FertilizerTerrainRules.TargetDefNameFor("Limestone_Rough", null) == "Gravel", "Rough -> Gravel");
 Assert(FertilizerTerrainRules.TargetDefNameFor("Mud", "Soil") == "Soil", "Mud driesTo Soil");
 
@@ -119,7 +119,7 @@ int strikes = FertilizerSpreadMath.GrowMany(
     FertilizerSpreadMath.PacksPerPollutionUnit,
     (x, z) => !rock[x, z] && !FertilizerTerrainRules.IsImproved(grid[x, z]),
     (x, z) => !rock[x, z],
-    (x, z) => FertilizerTerrainRules.SpreadScore(x, z, 0.0, grid[x, z]),
+    (x, z) => FertilizerTerrainRules.SpreadScore(x, z, 0.0, FertilizerTerrainRules.TargetDefNameFor(grid[x, z], null)),
     (x, z) =>
     {
         if (FertilizerChargeMath.ApplyHit(charges[x, z], out int next))
@@ -137,17 +137,17 @@ Assert(strikes == 12, $"Expected 12 strikes for 2 packs, got {strikes}");
 Assert(charges[0, 1] == 2, "Closest convertible cell (0,1) should be struck once per pack = 2");
 Assert(charges[1, 0] == 2, "Cell (1,0) should be struck twice");
 
-// Verify a single SoftSand cell reaches SoilRich in 15 strikes (5 steps * 3 strikes)
+// Verify a single SoftSand cell reaches SoilRich in 18 strikes (6 steps * 3 strikes)
 string[,] single = { { "SoftSand" } };
 int[,] singleCharge = { { 0 } };
 int totalSingleStrikes = 0;
-for (int i = 0; i < 15; i++)
+for (int i = 0; i < 18; i++)
 {
     totalSingleStrikes += FertilizerSpreadMath.GrowMany(
         0, 0, 1, 1, 6, 1,
         (x, z) => !FertilizerTerrainRules.IsImproved(single[x, z]),
         (x, z) => true,
-        (x, z) => FertilizerTerrainRules.SpreadScore(x, z, 0.0, single[x, z]),
+        (x, z) => FertilizerTerrainRules.SpreadScore(x, z, 0.0, FertilizerTerrainRules.TargetDefNameFor(single[x, z], null)),
         (x, z) =>
         {
             if (FertilizerChargeMath.ApplyHit(singleCharge[x, z], out int next))
@@ -161,8 +161,51 @@ for (int i = 0; i < 15; i++)
             }
         });
 }
-Assert(totalSingleStrikes == 15, $"Expected 15 strikes to reach SoilRich, got {totalSingleStrikes}");
+Assert(totalSingleStrikes == 18, $"Expected 18 strikes to reach SoilRich, got {totalSingleStrikes}");
 Assert(single[0, 0] == "SoilRich", $"Expected SoilRich, got {single[0, 0]}");
+
+// The full rings form on previously terraformed ground, without affecting the exterior.
+const int center = 51;
+const int testSize = 2 * center + 1;
+string[,] rings = new string[testSize, testSize];
+int[,] ringCharges = new int[testSize, testSize];
+bool InSpreadArea(int x, int z) => FertilizerTerrainRules.IsWithinRadius(
+    x - center, z - center, FertilizerTerrainRules.MaxSpreadRadius);
+string RingTarget(int x, int z) => FertilizerTerrainRules.TargetDefNameFor(rings[x, z], null);
+for (int z = 0; z < testSize; z++)
+    for (int x = 0; x < testSize; x++)
+        rings[x, z] = InSpreadArea(x, z) ? "Gravel" : "Sand";
+rings[center + 40, center] = "SoilRich"; // Existing Rich Soil in the stony band stays intact.
+
+Assert(FertilizerTerrainRules.SpreadScore(45, 0, 0.0, "Gravel") >
+       FertilizerTerrainRules.SpreadScore(10, 0, 0.0, "SoilRich"),
+    "Distant gravel should take priority over an inner rich soil upgrade");
+FertilizerSpreadMath.GrowMany(
+    center, center, testSize, testSize, FertilizerSpreadMath.CellsImprovedPerPack, 15000,
+    (x, z) => !FertilizerTerrainRules.IsImproved(rings[x, z]) &&
+        FertilizerTerrainRules.CanReachTarget(x - center, z - center, RingTarget(x, z)),
+    InSpreadArea,
+    (x, z) => FertilizerTerrainRules.SpreadScore(x - center, z - center, 0.0, RingTarget(x, z)),
+    (x, z) =>
+    {
+        if (FertilizerChargeMath.ApplyHit(ringCharges[x, z], out ringCharges[x, z]))
+            rings[x, z] = RingTarget(x, z);
+    });
+Assert(rings[center + 40, center] == "SoilRich", "Existing Rich Soil should not be downgraded");
+for (int z = 0; z < testSize; z++)
+    for (int x = 0; x < testSize; x++)
+    {
+        int dx = x - center, dz = z - center;
+        if (dx == 40 && dz == 0)
+            continue;
+        int d2 = dx * dx + dz * dz;
+        string expected = d2 <= 13 * 13 ? "SoilRich" :
+            d2 <= 18 * 18 ? "Soil" :
+            d2 <= 25 * 25 ? "MarshyTerrain" :
+            d2 <= 35 * 35 ? "MossyTerrain" :
+            d2 <= 50 * 50 ? "Gravel" : "Sand";
+        Assert(rings[x, z] == expected, $"Ring at ({dx}, {dz}): expected {expected}, got {rings[x, z]}");
+    }
 Console.WriteLine("All fertilizer-math assertions passed.");
 
 // =========================================================================

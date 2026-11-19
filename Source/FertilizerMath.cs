@@ -35,6 +35,8 @@ public static class FertilizerChargeMath
 
 public static class FertilizerTerrainRules
 {
+    public const int MaxSpreadRadius = 50;
+
     public static bool IsImproved(string defName)
     {
         return defName == "SoilRich" || defName == "Riverbank";
@@ -70,9 +72,9 @@ public static class FertilizerTerrainRules
             case "SoftSand": return "Sand";
             case "Sand": return "Gravel";
             case "Gravel": return "MossyTerrain";
-            case "MossyTerrain": return "Soil";
+            case "MossyTerrain": return "MarshyTerrain";
+            case "MarshyTerrain": return "Soil";
             case "Soil": return "SoilRich";
-            case "MarshyTerrain": return "Gravel";
             default:
                 if (IsRoughStone(defName))
                     return "Gravel";
@@ -80,34 +82,33 @@ public static class FertilizerTerrainRules
         }
     }
 
-    public static int Stage(string defName)
+    public static int TargetRadius(string targetDefName)
     {
-        switch (defName)
+        switch (targetDefName)
         {
-            case "SoftSand":
-            case "MarshyTerrain":
-                return 0;
-            case "Sand":
-                return 1;
-            case "Gravel":
-                return 2;
-            case "MossyTerrain":
-                return 3;
-            case "Soil":
-                return 4;
+            case "MossyTerrain": return 35;
+            case "MarshyTerrain": return 25;
+            case "Soil": return 18;
             case "SoilRich":
-            case "Riverbank":
-                return 5;
-            default:
-                return 0;
+            case "Riverbank": return 13;
+            default: return MaxSpreadRadius;
         }
     }
 
-    public static double SpreadScore(int dx, int dz, double variation, string defName)
+    public static bool IsWithinRadius(int dx, int dz, int radius) =>
+        (long)dx * dx + (long)dz * dz <= (long)radius * radius;
+
+    public static bool CanReachTarget(int dx, int dz, string targetDefName) =>
+        IsWithinRadius(dx, dz, TargetRadius(targetDefName));
+
+    public static double SpreadScore(int dx, int dz, double variation, string targetDefName)
     {
         double clamped = variation < 0.0 ? 0.0 : (variation > 1.0 ? 1.0 : variation);
         double distance = Math.Sqrt((double)dx * dx + (double)dz * dz) + clamped * 2.0;
-        return 1.0 / (1.0 + distance + Stage(defName) * 6.0);
+        // Delay the inner upgrades so outer grades spread first. Offset all
+        // upgrades except Sand to give Soft Sand a head start without negative scores.
+        int penalty = targetDefName == "Sand" ? 0 : 6 + MaxSpreadRadius - TargetRadius(targetDefName);
+        return 1.0 / (1.0 + distance + penalty);
     }
 }
 

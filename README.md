@@ -34,14 +34,22 @@ the tree and its roots.
 
 Whenever the tree absorbs one unit of ground pollution, the terraformer spreads
 two fertilizer packs outward from its base. Each pack improves up to six
-ground cells. Eligible natural terrain progressively improves—for example,
-sand to gravel, then mossy terrain, soil, and rich soil. The spread follows
-connected, passable natural ground and favors cells closer to the tree and
-terrain that has seen less improvement.
+ground cells; three hits advance a cell by one stage. Sand progresses to stony
+soil, lichen-covered soil, marshy soil, regular soil, and finally rich soil.
+The spread follows connected, passable natural ground within 50 tiles and
+favors spreading lower grades before enriching the center.
 
-Water, floors, foundations, mineable rock, and already improved ground cannot
-be changed. As a result, actual terrain changes depend on the available ground
-around the tree. Select the terraformer to see how many pollution units and
+| Terrain | Maximum distance from the tree | Band thickness |
+| --- | ---: | ---: |
+| Stony soil | 50 | 15 |
+| Lichen-covered soil | 35 | 10 |
+| Marshy soil | 25 | 7 |
+| Regular soil | 18 | 5 |
+| Rich soil | 13 | 13 (core radius) |
+
+These are the bands on fully treated, open ground. Fertilizer does not
+downgrade existing terrain, and water, floors, foundations, and mineable rock
+can limit the spread. Select the terraformer to see how many pollution units and
 fertilizer packs it has processed. If the Polux tree is removed, the
 terraformer becomes inactive.
 
