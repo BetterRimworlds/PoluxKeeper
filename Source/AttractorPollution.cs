@@ -86,13 +86,63 @@ public sealed class AttractorPollution : WorldComponent
         dirty = true;
     }
 
-    public int Transfer(Map map, List<AttractorSource> sources, float allowance, List<IntVec3> cells)
+    public static List<AttractorSource> CollectSources(Map map, int percent, int radius)
     {
+        var collected = new List<AttractorSource>();
+        if (map?.Tile.Valid != true || radius <= 0)
+            return collected;
+
+        float removal = ToxicRainEvent.RemovalFor(percent);
+        map.Tile.Layer.Filler.FloodFill(
+            map.Tile,
+            _ => true,
+            delegate(PlanetTile tile, int dist)
+            {
+                if (dist <= 0 || dist > radius)
+                    return;
+
+                Tile worldTile = Find.WorldGrid[tile];
+                if (worldTile == null)
+                    return;
+
+                collected.Add(new AttractorSource
+                {
+                    tileId = tile.tileId,
+                    layerId = tile.Layer.LayerID,
+                    budget = removal
+                });
+            },
+            Find.WorldGrid.TilesNumWithinTraversalDistance(radius));
+
+        return collected;
+    }
+
+    public static bool HasPollutedSource(List<AttractorSource> sources)
+    {
+        if (sources == null || sources.Count == 0)
+            return false;
+
+        for (int i = 0; i < sources.Count; i++)
+        {
+            Tile worldTile = Find.WorldGrid[new PlanetTile(sources[i].tileId, sources[i].layerId)];
+            if (worldTile != null && worldTile.pollution > 0f)
+                return true;
+        }
+
+        return false;
+    }
+
+    public int Transfer(Map map, List<AttractorSource> sources, float allowance, List<IntVec3> cells,
+        int radius = Building_ToxicRainAttractor.Radius)
+    {
+        if (map?.Tile.Valid != true || sources == null || sources.Count == 0 || allowance <= 0f || radius <= 0)
+            return 0;
+
         Reconcile();
         var distances = new Dictionary<PlanetTile, int>();
         map.Tile.Layer.Filler.FloodFill(map.Tile, _ => true,
-            (tile, distance) => { if (distance <= Building_ToxicRainAttractor.Radius) distances[tile] = distance; },
-            Find.WorldGrid.TilesNumWithinTraversalDistance(Building_ToxicRainAttractor.Radius));
+            (tile, distance) => { if (distance <= radius) distances[tile] = distance; },
+            Find.WorldGrid.TilesNumWithinTraversalDistance(radius));
         var snapshot = sources.ToDictionary(s => s.tileId,
             s => Find.WorldGrid[new PlanetTile(s.tileId, s.layerId)].pollution);
         var neighbors = new List<PlanetTile>();

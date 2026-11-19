@@ -45,13 +45,7 @@ public class Building_ToxicRainAttractor : Building
     private bool running;
     private bool weatherHeld;
     private bool warnedPower;
-    private int elapsedTicks;
-    private int durationTicks;
-    private int packsThisCycle;
-    private int transferredTicks;
-    private bool receivingPollution;
-    private List<AttractorSource> sources = new List<AttractorSource>();
-    private List<IntVec3> landingCells = new List<IntVec3>();
+    private readonly ToxicRainCycle cycle = new ToxicRainCycle();
 
     private float RunWatts => MaxRunWatts * percent / ToxicRainEvent.MaxPercent;
 
@@ -83,12 +77,9 @@ public class Building_ToxicRainAttractor : Building
         Scribe_Values.Look(ref poweringUp, "poweringUp", false);
         Scribe_Values.Look(ref running, "running", false);
         Scribe_Values.Look(ref weatherHeld, "weatherHeld", false);
-        Scribe_Values.Look(ref elapsedTicks, "elapsedTicks", 0);
-        Scribe_Values.Look(ref durationTicks, "durationTicks", 0);
-        Scribe_Values.Look(ref packsThisCycle, "packsThisCycle", 0);
-        Scribe_Values.Look(ref transferredTicks, "transferredTicks", 0);
-        Scribe_Values.Look(ref receivingPollution, "receivingPollution", false);
-        Scribe_Collections.Look(ref sources, "sources", LookMode.Deep);
+        cycle.percent = percent;
+        cycle.radius = Radius;
+        cycle.ExposeProgress();
         if (Scribe.mode == LoadSaveMode.LoadingVars)
         {
             bool legacyLocalCycle = false;
@@ -97,15 +88,15 @@ public class Building_ToxicRainAttractor : Building
             {
                 running = false;
                 weatherHeld = false;
-                sources?.Clear();
+                cycle.Clear();
             }
         }
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
-            if (sources == null)
-                sources = new List<AttractorSource>();
             percent = Mathf.Clamp(percent, ToxicRainEvent.MinPercent, ToxicRainEvent.MaxPercent);
-            if (running && (sources.Count == 0 || durationTicks <= 0))
+            cycle.percent = percent;
+            cycle.radius = Radius;
+            if (running && !cycle.Active)
                 running = false;
         }
     }
@@ -193,14 +184,14 @@ public class Building_ToxicRainAttractor : Building
 
         if (running)
         {
-            float days = durationTicks / TicksPerDay;
-            float done = durationTicks <= 0 ? 0f : 100f * elapsedTicks / durationTicks;
+            float days = cycle.durationTicks / TicksPerDay;
+            float done = cycle.durationTicks <= 0 ? 0f : 100f * cycle.elapsedTicks / cycle.durationTicks;
             text += "\n" + "PoluxKeeper_AttractorRunning".Translate(
                 percent,
                 days.ToString("0.0"),
                 done.ToString("0"),
                 InKiloUnits(RunWatts),
-                packsThisCycle);
+                cycle.packsThisCycle);
             if (weatherHeld)
                 text += "\n" + "PoluxKeeper_AttractorWaiting".Translate(InKiloUnits(RunWatts));
         }
@@ -407,7 +398,7 @@ public class Building_ToxicRainAttractor : Building
         condition.rainPercent = percent;
         map.gameConditionManager.RegisterCondition(condition);
 
-        if (condition.packsDropped <= 0)
+        if (!condition.HasActiveCycle)
         {
             condition.suppressEndMessage = true;
             condition.End();
@@ -440,31 +431,7 @@ public class Building_ToxicRainAttractor : Building
             Messages.Message("PoluxKeeper_AttractorNeedCharge".Translate(), this, MessageTypeDefOf.RejectInput);
             return;
         }
-        sources.Clear();
-        landingCells.Clear();
-        float removal = ToxicRainEvent.RemovalFor(percent);
-        map.Tile.Layer.Filler.FloodFill(
-            map.Tile,
-            _ => true,
-            delegate(PlanetTile tile, int dist)
-            {
-                if (dist <= 0 || dist > Radius)
-                    return;
-
-                Tile worldTile = Find.WorldGrid[tile];
-                if (worldTile == null)
-                    return;
-
-                sources.Add(new AttractorSource
-                {
-                    tileId = tile.tileId,
-                    layerId = tile.Layer.LayerID,
-                    budget = removal
-                });
-            },
-            Find.WorldGrid.TilesNumWithinTraversalDistance(Radius));
-
-        if (!sources.Exists(s => Find.WorldGrid[new PlanetTile(s.tileId, s.layerId)].pollution > 0f))
+        if (!cycle.Start(map, percent, Radius))
         {
             Messages.Message("PoluxKeeper_AttractorNoPollution".Translate(), this, MessageTypeDefOf.RejectInput);
             return;
@@ -472,21 +439,19 @@ public class Building_ToxicRainAttractor : Building
 
         ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
         if (record == null)
+        {
+            cycle.Clear();
             return;
+        }
 
-        durationTicks = ToxicRainEvent.TicksForPercent(percent);
-        elapsedTicks = 0;
-        transferredTicks = 0;
-        receivingPollution = false;
-        packsThisCycle = 0;
         running = true;
         weatherHeld = false;
         warnedPower = false;
         poweringUp = false;
         storedWattDays = 0f;
 
-        record.BeginAttractorVisit(percent, durationTicks);
-        AttractorPollution.WarnSettlements(map.Tile, sources);
+        record.BeginAttractorVisit(percent, cycle.durationTicks);
+        AttractorPollution.WarnSettlements(map.Tile, cycle.sources);
 
         Find.LetterStack.ReceiveLetter(
             "PoluxKeeper_AttractorLetterLabel".Translate(),
@@ -494,36 +459,27 @@ public class Building_ToxicRainAttractor : Building
                 percent,
                 ToxicRainEvent.DaysForPercent(percent).ToString("0.0"),
                 Radius,
-                sources.Count),
+                cycle.sources.Count),
             LetterDefOf.NeutralEvent,
             this);
     }
 
     private void AdvanceCycle()
     {
-        elapsedTicks += GenTicks.TickRareInterval;
-        bool final = elapsedTicks >= durationTicks;
-        int target = Mathf.Min(elapsedTicks, durationTicks);
-        if (target - transferredTicks >= TicksPerDay || final)
+        cycle.Step(Map, GenTicks.TickRareInterval, out bool dumped, out _, out bool final);
+        if (dumped)
         {
-            int step = target - transferredTicks;
-            float allowance = ToxicRainEvent.RemovalFor(percent) * step / durationTicks;
-            int packs = Map.GetComponent<ToxicRainMapComponent>() == null ? 0 :
-                Find.World.GetComponent<AttractorPollution>().Transfer(Map, sources, allowance, landingCells);
-            transferredTicks = target;
-            receivingPollution = packs > 0;
-            packsThisCycle += packs;
-            Map.GetComponent<ToxicRainMapComponent>()?.RecordDump(packsThisCycle);
-            if (!receivingPollution)
+            Map.GetComponent<ToxicRainMapComponent>()?.RecordDump(cycle.packsThisCycle);
+            if (!cycle.receivingPollution)
                 ReleaseWeather(announce: false);
         }
 
         if (final)
         {
             // Let the final delivery produce rain before closing the run.
-            bool finalDelivery = receivingPollution;
+            bool finalDelivery = cycle.receivingPollution;
             if (finalDelivery)
-                EnsureWeatherFor(60000);
+                EnsureWeatherFor(ToxicRainEvent.RollDumpIntervalTicks(ToxicRainEvent.MaxDumpIntervalTicks));
             StopCycle(finalDelivery);
             return;
         }
@@ -533,9 +489,9 @@ public class Building_ToxicRainAttractor : Building
 
     private void EnsureWeather()
     {
-        if (!receivingPollution)
+        if (!cycle.receivingPollution)
             return;
-        EnsureWeatherFor(Mathf.Min(60000, Mathf.Max(GenTicks.TickRareInterval, durationTicks - elapsedTicks)));
+        EnsureWeatherFor(Mathf.Max(GenTicks.TickRareInterval, cycle.TicksUntilNextDump));
     }
 
     private void EnsureWeatherFor(int remaining)
@@ -599,12 +555,10 @@ public class Building_ToxicRainAttractor : Building
         if (power != null)
             power.PowerOutput = 0f;
 
-        if (!wasRunning && sources.Count == 0)
+        if (!wasRunning && !cycle.Active)
             return;
 
-        sources.Clear();
-        landingCells.Clear();
-        elapsedTicks = 0;
+        cycle.Clear();
         Map?.GetComponent<ToxicRainMapComponent>()?.EndVisit();
         if (!keepFinalRain)
             ReleaseWeather(announce: wasRunning);

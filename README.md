@@ -131,6 +131,19 @@ keep supplying the running draw: 0.5 kW at 1%, and 10 kW at 20%. A power outage
 pauses charging or operation without losing progress. Shutting the machine
 down ends the run; pollution already on the map stays.
 
+### Toxic rain vs. toxic rain attractor
+
+| Aspect | Normal Toxic Rain (`ToxicRain` / `ToxicRainWeather`) | Toxic Rain Attractor (`Building_ToxicRainAttractor`) |
+|---|---|---|
+| **Shared dump pipeline** | Uses `ToxicRainCycle` → `AttractorPollution.Transfer` → `AttractorFlow.Move` → `ToxicRainTransfer.MovePollution`. | Uses the **exact same** `ToxicRainCycle` → `AttractorPollution.Transfer` → `AttractorFlow.Move` → `ToxicRainTransfer.MovePollution` pipeline. |
+| **Source tiles / radius** | **Radius `1`** — immediate bordering tiles only (`BeginNormalVisit`). | **Radius `25`** (`Building_ToxicRainAttractor.Radius`) — distant tiles hop inward one tile per dump step via `AttractorFlow.Move`. |
+| **Intensity & duration** | Rolls `1–20%` (`RollPercent`), or uses the attractor's selected `%` when triggered via *Local toxic rain*; lasts `1–15` days (`DaysForPercent`). | Player-selected `1–20%` via the intensity slider; same `1–15` day duration curve. |
+| **Dump cadence** | **Staggered** across the storm on a random per-cycle interval of **`30,000–75,000` ticks** (`RollDumpIntervalTicks`), capped at remaining event time, plus a final slice at completion. | **Identical** — staggered on the same **`30,000–75,000` tick** random per-cycle interval, capped at remaining event time, plus a final slice at completion. |
+| **Wastepack placement** | **100% random with replacement** (`Rand.Range(0, cells.Count)`), rescanned per dump step, dropping forbidden `HitPoints = 2` wastepacks and stacking up to `stackLimit` on repeat hits. | **Identical** (`ToxicRainTransfer.Place`). |
+| **Ticking & power** | Ticks in `GameCondition_ToxicRain.GameConditionTick()` (`AdvanceNormalCycle(1)`); runs unconditionally with **no power requirement**. | Ticks in `Building_ToxicRainAttractor.TickRare()` (`250` ticks) and requires continuous grid power (`0.5 kW` per `%`, up to `10 kW`); power loss pauses progress without resetting. |
+| **Weather behavior** | Forces toxic rain for the entire event duration. Disabled while the Toxic Rain Attractor is active. | Only holds `ToxicRainAttractor` weather when pollution actually lands on the map (`receivingPollution`); holds until the next dump (`TicksUntilNextDump`), plus one final `30,000–75,000` tick rain window after a final delivery. |
+| **World side effects & ledger** | Pulls directly off distance-1 tiles onto the map; all removals are recorded in `PlanetRestoration` and `RestorationMapComponent` (and clear any `AttractorDeposit` on those neighbors). | Also shifts pollution across `distance > 1` tiles (which can contaminate intervening settlements and updates `AttractorPollution.deposits` for the world overlay); `PlanetRestoration` and `RestorationMapComponent` only credit distance-1 tiles when pollution is pulled onto the map. |
+
 ## Translations
 
 These languages are fully translated:
