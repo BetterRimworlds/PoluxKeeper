@@ -41,15 +41,15 @@ passable natural ground (including existing rich soil) and radiates outward so
 the closest, poorest terrain is upgraded first, with thicker bands for poorer
 terrain:
 
-| Terrain | Distance at 50-tile reference snapshot | Band thickness |
+| Terrain | Distance when stony soil reaches 92 tiles | Band thickness |
 | --- | ---: | ---: |
-| Stony soil | 50 | 15 |
-| Lichen-covered soil | 35 | 10 |
-| Marshy soil | 25 | 7 |
-| Regular soil | 18 | 5 |
+| Stony soil | 92 | 30 |
+| Lichen-covered soil | 62 | 20 |
+| Marshy soil | 42 | 14 |
+| Regular soil | 28 | 15 |
 | Rich soil | 13 | 13+ (grows continuously) |
 
-As fertilizer continues to flow, all bands march outward past 50 tiles (or
+As fertilizer continues to flow, all bands march outward past 92 tiles (or
 outward from the outer edge of existing rich soil) until every connected,
 passable natural tile is enriched. Fertilizer does not downgrade existing
 terrain, and water, floors, foundations, and mineable rock can limit the
