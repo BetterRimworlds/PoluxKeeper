@@ -503,15 +503,6 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
                                     &cells.copy(),
                                 ) {
                                     Ok(greening) => {
-                                        if greening.natural_agreement() >= 0.0
-                                            && greening.natural_agreement() < 90.0
-                                        {
-                                            stats.warnings.push(format!(
-                                                "map {}: rebuilt terrain matches {:.1}% of the sand, gravel, and rock still on the map.",
-                                                map.map_index,
-                                                greening.natural_agreement()
-                                            ));
-                                        }
                                         map.greening = Some(greening);
                                     }
                                     Err(error) => {

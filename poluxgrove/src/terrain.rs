@@ -147,16 +147,6 @@ pub struct Greening {
     pub natural_matched: i32,
 }
 
-impl Greening {
-    pub fn natural_agreement(&self) -> f64 {
-        if self.natural_cells <= 0 {
-            -1.0
-        } else {
-            100.0 * self.natural_matched as f64 / self.natural_cells as f64
-        }
-    }
-}
-
 pub fn stable_string_hash(value: &str) -> i32 {
     let mut num: i32 = 23;
     for unit in value.encode_utf16() {
