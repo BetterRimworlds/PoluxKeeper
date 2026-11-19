@@ -22,6 +22,27 @@ behavior. Pollution absorption, spawning, and the rest of the tree's vanilla
 behavior are unchanged. It uses vanilla components and an XML patch instead of
 Harmony patches.
 
+## Polux Keeper Terraformer
+
+The **Polux Terraformer** is a porous mineral collar that helps a Polux tree
+restore the terrain around it. Find it in the **Biotech** build menu. It costs
+40 steel and 1 industrial component, and must be built directly on a Polux
+tree. Only one terraformer can be placed on each tree. Construction preserves
+the tree and its roots.
+
+Whenever the tree absorbs one unit of ground pollution, the terraformer spreads
+two fertilizer packs outward from its base. Each pack improves up to six
+ground cells. Eligible natural terrain progressively improves—for example,
+sand to gravel, then mossy terrain, soil, and rich soil. The spread follows
+connected, passable natural ground and favors cells closer to the tree and
+terrain that has seen less improvement.
+
+Water, floors, foundations, mineable rock, and already improved ground cannot
+be changed. As a result, actual terrain changes depend on the available ground
+around the tree. Select the terraformer to see how many pollution units and
+fertilizer packs it has processed. If the Polux tree is removed, the
+terraformer becomes inactive.
+
 ## Harvesting
 
 A Polux tree takes 70 growing days to mature. Until it reaches 100% growth the
