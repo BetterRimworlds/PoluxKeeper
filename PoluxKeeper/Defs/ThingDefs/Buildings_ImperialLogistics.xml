@@ -115,6 +115,20 @@
       <MaxHitPoints>1200</MaxHitPoints>
       <Flammability>0</Flammability>
     </statBases>
+    <inspectorTabs>
+      <li>ITab_ContentsTransporter</li>
+    </inspectorTabs>
+    <comps>
+      <li Class="BetterRimworlds.PoluxKeeper.CompProperties_ImperialPassengerShuttle" />
+      <li Class="CompProperties_Transporter">
+        <massCapacity>2000</massCapacity>
+        <max1PerGroup>true</max1PerGroup>
+        <canChangeAssignedThingsAfterStarting>true</canChangeAssignedThingsAfterStarting>
+        <showOverallStats>false</showOverallStats>
+        <pawnLoadedSound>Shuttle_PawnLoaded</pawnLoadedSound>
+        <pawnExitSound>Shuttle_PawnExit</pawnExitSound>
+      </li>
+    </comps>
   </ThingDef>
 
   <!-- Permanent commissioned Imperial Waste Receiving Beacon (built only by Imperial engineers). -->
@@ -152,10 +166,22 @@
       <MaxHitPoints>450</MaxHitPoints>
       <Flammability>0</Flammability>
     </statBases>
+    <inspectorTabs>
+      <li>ITab_ContentsTransporter</li>
+    </inspectorTabs>
     <comps>
       <li Class="CompProperties_Glower">
         <glowRadius>3</glowRadius>
         <glowColor>(164, 255, 138, 0)</glowColor>
+      </li>
+      <li Class="BetterRimworlds.PoluxKeeper.CompProperties_ImperialPassengerShuttle" />
+      <li Class="CompProperties_Transporter">
+        <massCapacity>2000</massCapacity>
+        <max1PerGroup>true</max1PerGroup>
+        <canChangeAssignedThingsAfterStarting>true</canChangeAssignedThingsAfterStarting>
+        <showOverallStats>false</showOverallStats>
+        <pawnLoadedSound>Shuttle_PawnLoaded</pawnLoadedSound>
+        <pawnExitSound>Shuttle_PawnExit</pawnExitSound>
       </li>
     </comps>
   </ThingDef>

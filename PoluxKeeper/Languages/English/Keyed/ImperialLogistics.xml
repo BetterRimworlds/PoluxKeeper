@@ -95,4 +95,15 @@
   <PoluxKeeper_ImperialMsg_Dispatched>Imperial freight dispatched {0} toxic wastepacks from {1} to {2}.</PoluxKeeper_ImperialMsg_Dispatched>
   <PoluxKeeper_ImperialMsg_Delivered>Imperial freight unloaded {0} toxic wastepacks at {1}.</PoluxKeeper_ImperialMsg_Delivered>
   <PoluxKeeper_ImperialMsg_Rerouted>Holding Imperial freight ({0} wastepacks) rerouted to {1}.</PoluxKeeper_ImperialMsg_Rerouted>
+  <!-- Passenger shuttle -->
+  <PoluxKeeper_Shuttle_Launch>Launch passenger shuttle</PoluxKeeper_Shuttle_Launch>
+  <PoluxKeeper_Shuttle_LaunchDesc>Send boarded colonists and area-managed colony animals to another Imperial logistics facility. Passenger flights do not carry wastepacks or require a freight shipment.</PoluxKeeper_Shuttle_LaunchDesc>
+  <PoluxKeeper_Shuttle_WaitForPassengers>Use Set to load to choose passengers, then wait for them all to board. Pen animals cannot board.</PoluxKeeper_Shuttle_WaitForPassengers>
+  <PoluxKeeper_Shuttle_NoDestination>No eligible settlement has a clear landing area.</PoluxKeeper_Shuttle_NoDestination>
+  <PoluxKeeper_Shuttle_NoDepartureCell>The shuttle needs a clear outdoor spot near this facility.</PoluxKeeper_Shuttle_NoDepartureCell>
+  <PoluxKeeper_Shuttle_Arrived>The Imperial logistics shuttle has unloaded its passengers at {0}.</PoluxKeeper_Shuttle_Arrived>
+  <PoluxKeeper_Shuttle_Manifest>Passengers aboard: {0}</PoluxKeeper_Shuttle_Manifest>
+  <PoluxKeeper_Shuttle_Holding>Holding with passengers aboard: the destination facility or its landing area is unavailable.</PoluxKeeper_Shuttle_Holding>
+  <PoluxKeeper_Shuttle_EmergencyLanding>Choose emergency landing</PoluxKeeper_Shuttle_EmergencyLanding>
+  <PoluxKeeper_Shuttle_EmergencyLandingDesc>Disembark at a clear outdoor spot in a loaded player settlement if the original destination is unavailable.</PoluxKeeper_Shuttle_EmergencyLandingDesc>
 </LanguageData>

@@ -16,4 +16,19 @@
     <validLaunchTarget>false</validLaunchTarget>
   </WorldObjectDef>
 
+  <WorldObjectDef MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialPassengerShuttle</defName>
+    <label>Imperial logistics shuttle</label>
+    <description>An Empire-funded passenger flight between Imperial logistics facilities.</description>
+    <worldObjectClass>BetterRimworlds.PoluxKeeper.WorldObject_ImperialPassengerShuttle</worldObjectClass>
+    <texture>World/WorldObjects/Caravan</texture>
+    <useDynamicDrawer>true</useDynamicDrawer>
+    <expandingIcon>true</expandingIcon>
+    <expandingIconTexture>World/WorldObjects/Expanding/TravelingShuttle</expandingIconTexture>
+    <expandingIconPriority>65</expandingIconPriority>
+    <canHaveFaction>true</canHaveFaction>
+    <selectable>true</selectable>
+    <validLaunchTarget>false</validLaunchTarget>
+  </WorldObjectDef>
+
 </Defs>

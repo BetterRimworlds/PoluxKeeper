@@ -22,4 +22,11 @@
     <suspendable>false</suspendable>
   </JobDef>
 
+  <JobDef MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_BoardImperialShuttle</defName>
+    <driverClass>BetterRimworlds.PoluxKeeper.JobDriver_BoardImperialShuttle</driverClass>
+    <reportString>boarding the Imperial logistics shuttle at TargetA.</reportString>
+    <suspendable>false</suspendable>
+  </JobDef>
+
 </Defs>
