@@ -137,6 +137,24 @@ Assert(strikes == 12, $"Expected 12 strikes for 2 packs, got {strikes}");
 Assert(charges[0, 1] == 2, "Closest convertible cell (0,1) should be struck once per pack = 2");
 Assert(charges[1, 0] == 2, "Cell (1,0) should be struck twice");
 
+// 3b. Fully enriched ground has nothing to strike, so the terraformer ejects its packs.
+string[,] maxed = new string[3, 3];
+for (int z = 0; z < 3; z++)
+    for (int x = 0; x < 3; x++)
+        maxed[x, z] = "SoilRich";
+
+int maxedStrikes = FertilizerSpreadMath.GrowMany(
+    1, 1, 3, 3,
+    FertilizerSpreadMath.CellsImprovedPerPack,
+    FertilizerSpreadMath.PacksPerPollutionUnit,
+    (x, z) => !FertilizerTerrainRules.IsImproved(maxed[x, z]),
+    (x, z) => true,
+    (x, z) => FertilizerTerrainRules.SpreadScore(
+        x, z, 0.0, FertilizerTerrainRules.TargetDefNameFor(maxed[x, z], null)),
+    (x, z) => { });
+
+Assert(maxedStrikes == 0, $"Fully enriched ground should yield 0 strikes, got {maxedStrikes}");
+
 // Verify a single SoftSand cell reaches SoilRich in 18 strikes (6 steps * 3 strikes)
 string[,] single = { { "SoftSand" } };
 int[,] singleCharge = { { 0 } };

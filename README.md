@@ -53,9 +53,13 @@ As fertilizer continues to flow, all bands march outward past 87 tiles (or
 outward from the outer edge of existing rich soil) until every connected,
 passable natural tile is enriched. Fertilizer does not downgrade existing
 terrain, and water, floors, foundations, and mineable rock can limit the
-spread. Select the terraformer to see how many pollution units and fertilizer
-packs it has processed. If the Polux tree is removed, the terraformer becomes
-inactive.
+spread. Once every connected natural tile is fully enriched, a pollution cycle
+improves nothing, and the terraformer ejects its two packs beside itself as
+haulable fertilizer packs instead of wasting them. This uses
+`CBC_FertilizerPack` from **ChickenBatteryCage** if that mod is loaded; without
+it, the virtual packs are simply lost. Select the terraformer to see how many
+pollution units and fertilizer packs it has processed and ejected. If the Polux
+tree is removed, the terraformer becomes inactive.
 
 ## Harvesting
 

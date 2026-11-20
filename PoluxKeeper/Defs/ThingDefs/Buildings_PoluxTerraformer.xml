@@ -4,7 +4,7 @@
   <ThingDef ParentName="BuildingBase">
     <defName>BRW_PoluxTerraformer</defName>
     <label>polux terraformer</label>
-    <description>A porous mineral collar built around the base of a polux tree without disturbing its roots. Whenever the tree absorbs a unit of ground pollution, the terraformer channels the neutralized nutrients outward into the surrounding terrain, rehabilitating soil at the rate of two fertilizer packs per unit of pollution.</description>
+    <description>A porous mineral collar built around the base of a polux tree without disturbing its roots. Whenever the tree absorbs a unit of ground pollution, the terraformer channels the neutralized nutrients outward into the surrounding terrain, rehabilitating soil at the rate of two fertilizer packs per unit of pollution. Once every connected natural tile is fully enriched, there is nothing left to improve and the terraformer ejects those packs beside itself for hauling instead of wasting them.</description>
     <thingClass>BetterRimworlds.PoluxKeeper.Building_PoluxRootEnricher</thingClass>
     <graphicData>
       <texPath>Things/Building/PoluxRootEnricher</texPath>

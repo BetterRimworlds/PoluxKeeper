@@ -52,8 +52,16 @@ public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
 
 public static class PoluxFertilizerSpread
 {
-    public static int Rehabilitate(Map map, IntVec3 root, int packs)
+    public const string FertilizerPackDefName = "CBC_FertilizerPack";
+
+    private static ThingDef fertilizerPackDef;
+
+    public static ThingDef FertilizerPackDef =>
+        fertilizerPackDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(FertilizerPackDefName);
+
+    public static int Rehabilitate(Map map, IntVec3 root, int packs, out bool attempted)
     {
+        attempted = false;
         if (map == null || packs <= 0 || !root.InBounds(map))
             return 0;
 
@@ -61,6 +69,13 @@ public static class PoluxFertilizerSpread
             map.GetComponent<MapComponent_PoluxFertilizerCharge>();
         if (chargeComp == null)
             return 0;
+
+        // A root that cannot carry the spread is not the same as ground that
+        // is already fully enriched; the terraformer must not eject packs for it.
+        if (!IsPassable(map, root))
+            return 0;
+
+        attempted = true;
 
         ModuleBase noise = new ScaleBias(
             0.5,

@@ -167,6 +167,7 @@ public class Building_PoluxRootEnricher : Building
     private int lastTicksUntilPump = -1;
     private int totalPollutionProcessed;
     private int totalPacksApplied;
+    private int totalPacksEjected;
     private bool wasteAutomationEnabled;
     private bool wasteRuptureFailed;
 
@@ -249,13 +250,36 @@ public class Building_PoluxRootEnricher : Building
         if (currentTicks > lastTicksUntilPump)
         {
             int packs = FertilizerSpreadMath.PacksPerPollutionUnit;
-            int strikes = PoluxFertilizerSpread.Rehabilitate(Map, Position, packs);
+            int strikes = PoluxFertilizerSpread.Rehabilitate(
+                Map, Position, packs, out bool attempted);
             totalPollutionProcessed++;
             if (strikes > 0)
                 totalPacksApplied += packs;
+            else if (attempted)
+                EjectFertilizerPacks(packs);
         }
 
         lastTicksUntilPump = currentTicks;
+    }
+
+    private void EjectFertilizerPacks(int packs)
+    {
+        if (packs <= 0 || Map == null)
+            return;
+
+        ThingDef def = PoluxFertilizerSpread.FertilizerPackDef;
+        if (def == null)
+            return;
+
+        Thing ejected = ThingMaker.MakeThing(def);
+        ejected.stackCount = packs;
+        if (!GenPlace.TryPlaceThing(ejected, Position, Map, ThingPlaceMode.Near))
+        {
+            ejected.Destroy();
+            return;
+        }
+
+        totalPacksEjected += packs;
     }
 
     public override string GetInspectString()
@@ -265,6 +289,9 @@ public class Building_PoluxRootEnricher : Building
         string status = tree != null
             ? "PoluxKeeper_TerraformerStatus".Translate(totalPollutionProcessed, totalPacksApplied)
             : "PoluxKeeper_TerraformerNoTree".Translate();
+
+        if (tree != null && totalPacksEjected > 0)
+            status += "\n" + "PoluxKeeper_TerraformerEjected".Translate(totalPacksEjected);
 
         string result = string.IsNullOrEmpty(baseText) ? status : baseText + "\n" + status;
 
@@ -317,6 +344,7 @@ public class Building_PoluxRootEnricher : Building
         Scribe_Values.Look(ref lastTicksUntilPump, "lastTicksUntilPump", -1);
         Scribe_Values.Look(ref totalPollutionProcessed, "totalPollutionProcessed", 0);
         Scribe_Values.Look(ref totalPacksApplied, "totalPacksApplied", 0);
+        Scribe_Values.Look(ref totalPacksEjected, "totalPacksEjected", 0);
         Scribe_Values.Look(ref wasteAutomationEnabled, "poluxWasteAutomation", false);
         Scribe_Values.Look(ref wasteRuptureFailed, "poluxWasteRuptureFailed", false);
     }
