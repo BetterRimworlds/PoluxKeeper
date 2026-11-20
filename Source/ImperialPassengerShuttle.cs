@@ -41,6 +41,10 @@ public sealed class CompImperialPassengerTransporter : CompTransporter
 // Reuse vanilla's shuttle manifest and boarding jobs, not its quest or launch logic.
 public sealed class CompImperialPassengerShuttle : CompShuttle
 {
+    private const int MaxPolluxSeedStacks = 6;
+    private const int MaxPolluxSeeds = 450;
+    private const string PolluxSeedDefName = "PoluxSeed";
+
     internal static ThingDef ShuttleDef =>
         DefDatabase<ThingDef>.GetNamed("PoluxKeeper_ImperialLandedShuttle");
 
@@ -59,8 +63,28 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         (pawn.IsFreeColonist && !pawn.IsQuestLodger() ||
          pawn.RaceProps.Animal && pawn.playerSettings?.SupportsAllowedAreas == true);
 
-    public override bool IsAllowed(Thing thing) =>
-        ShowsBoarding && CanOperateHere && ServiceAvailable && IsPassenger(thing);
+    public override bool IsAllowed(Thing thing)
+    {
+        if (!ShowsBoarding || !CanOperateHere || !ServiceAvailable)
+            return false;
+        if (IsPassenger(thing))
+            return true;
+        if (thing?.def?.defName != PolluxSeedDefName && !IsMeal(thing))
+            return false;
+
+        if (IsMeal(thing))
+            return true;
+
+        IEnumerable<Thing> otherCargo = Transporter.innerContainer
+            .Concat(Transporter.leftToLoad?.SelectMany(entry => entry.things) ?? Enumerable.Empty<Thing>())
+            .Where(item => item != thing && item.def.defName == PolluxSeedDefName);
+        return otherCargo.Count() < MaxPolluxSeedStacks &&
+            otherCargo.Sum(item => item.stackCount) + thing.stackCount <= MaxPolluxSeeds;
+    }
+
+    private static bool IsMeal(Thing thing) =>
+        thing?.def?.ingestible != null &&
+        thing.def.ingestible.foodType.HasFlag(FoodTypeFlags.Meal);
 
     private static bool ServiceAvailable =>
         ImperialLogisticsUtility.CheckOperationalServiceStatus() == EligibilityRejectionReason.None;
@@ -243,7 +267,8 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
             return ImperialLogisticsUtility.RejectionReasonText(
                 ImperialLogisticsUtility.CheckOperationalServiceStatus(), parent.Map);
         if (Transporter.AnythingLeftToLoad || Transporter.innerContainer.Count == 0 ||
-            Transporter.innerContainer.Any(thing => !IsPassenger(thing)))
+            Transporter.innerContainer.Any(thing => !IsPassenger(thing) &&
+                thing.def.defName != PolluxSeedDefName && !IsMeal(thing)))
             return "PoluxKeeper_Shuttle_WaitForPassengers".Translate();
         if (IsVessel
             ? GenAdj.OccupiedRect(parent.Position, parent.Rotation, parent.def.size).Any(c => c.Roofed(parent.Map))
