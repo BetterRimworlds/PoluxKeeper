@@ -15,6 +15,7 @@ using System.Reflection;
 using HarmonyLib;
 using RimWorld;
 using Verse;
+using Verse.AI;
 
 namespace BetterRimworlds.PoluxKeeper;
 
@@ -117,7 +118,10 @@ public static class PoluxTerraformerUtility
         ThingDef tree = PoluxWasteUtility.TreeDef;
         if (tree == null || !tree.CanNowPlantAt(cell, map) ||
             PlantUtility.AdjacentSowBlocker(tree, cell, map) != null)
+        {
+            ClearReplantTask(map, cell);
             return false;
+        }
 
         ThingDef seed = SeedDef;
         if (seed == null)
@@ -211,6 +215,31 @@ internal static class PoluxTerraformerSpawnPatch
 
         __result = false;
         return false;
+    }
+}
+
+// Vanilla WorkGiver_PlantSeed does not check CanEverPlantAt or AdjacentSowBlocker,
+// while JobDriver_PlantSeed fails immediately if either is blocked. Guard
+// JobOnThing so blocked cells do not loop 10 jobs in one tick.
+[HarmonyPatch(typeof(WorkGiver_PlantSeed), nameof(WorkGiver_PlantSeed.JobOnThing))]
+internal static class WorkGiverPlantSeedPatch
+{
+    private static void Postfix(Pawn pawn, Thing t, ref Job __result)
+    {
+        if (__result == null || __result.def != JobDefOf.PlantSeed)
+            return;
+
+        ThingDef plantDef = __result.plantDefToSow;
+        IntVec3 cell = __result.targetB.Cell;
+        Map map = pawn?.Map ?? t?.Map;
+        if (plantDef == null || map == null || !cell.IsValid)
+            return;
+
+        if (PlantUtility.AdjacentSowBlocker(plantDef, cell, map) != null ||
+            !plantDef.CanEverPlantAt(cell, map, canWipePlantsExceptTree: false, checkMapTemperature: false))
+        {
+            __result = null;
+        }
     }
 }
 

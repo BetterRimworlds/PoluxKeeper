@@ -28,6 +28,7 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxTerraformerConstructionPatch));
         ApplyPatch(harmony, typeof(PoluxTerraformerSpawnPatch));
         ApplyPatch(harmony, typeof(PoluxTerraformerSelectPatch));
+        ApplyPatch(harmony, typeof(WorkGiverPlantSeedPatch));
     }
 
     private static void ApplyPatch(Harmony harmony, Type patch)
