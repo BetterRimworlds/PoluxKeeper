@@ -32,10 +32,28 @@ public sealed class CompProperties_ImperialPassengerTransporter : CompProperties
 
 public sealed class CompImperialPassengerTransporter : CompTransporter
 {
+    public override void PostExposeData()
+    {
+        base.PostExposeData();
+        // Saves predating passenger service have no transporter data recorded,
+        // which leaves innerContainer null and groupID at 0 after Scribe_Deep/Scribe_Values.
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            innerContainer ??= new ThingOwner<Thing>(this);
+            if (groupID == 0 && leftToLoad == null && innerContainer.Count == 0)
+                groupID = -1;
+        }
+    }
+
     public override IEnumerable<Gizmo> CompGetGizmosExtra() =>
-        parent.TryGetComp<CompImperialPassengerShuttle>().ShowsBoarding
+        parent.TryGetComp<CompImperialPassengerShuttle>()?.ShowsBoarding == true
             ? base.CompGetGizmosExtra()
             : Enumerable.Empty<Gizmo>();
+
+    public override string CompInspectStringExtra() =>
+        parent.TryGetComp<CompImperialPassengerShuttle>()?.ShowsBoarding == true
+            ? base.CompInspectStringExtra()
+            : null;
 }
 
 // Reuse vanilla's shuttle manifest and boarding jobs, not its quest or launch logic.
@@ -63,7 +81,7 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
                 return true;
             CompTransporter transporter = Transporter;
             return transporter != null &&
-                (transporter.AnythingLeftToLoad || transporter.innerContainer.Count > 0);
+                (transporter.AnythingLeftToLoad || (transporter.innerContainer?.Count ?? 0) > 0);
         }
     }
 
@@ -84,8 +102,12 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         if (IsMeal(thing))
             return true;
 
-        IEnumerable<Thing> otherCargo = Transporter.innerContainer
-            .Concat(Transporter.leftToLoad?.SelectMany(entry => entry.things) ?? Enumerable.Empty<Thing>())
+        CompTransporter transporter = Transporter;
+        if (transporter?.innerContainer == null)
+            return false;
+
+        IEnumerable<Thing> otherCargo = transporter.innerContainer
+            .Concat(transporter.leftToLoad?.SelectMany(entry => entry.things) ?? Enumerable.Empty<Thing>())
             .Where(item => item != thing && item.def.defName == PolluxSeedDefName);
         return otherCargo.Count() < MaxPolluxSeedStacks &&
             otherCargo.Sum(item => item.stackCount) + thing.stackCount <= MaxPolluxSeeds;
@@ -171,13 +193,29 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         return false;
     }
 
+    public override void PostExposeData()
+    {
+        base.PostExposeData();
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            requiredItems ??= new List<ThingDefCount>();
+            requiredPawns ??= new List<Pawn>();
+            pawnsToIgnoreIfDownedOfNotOnTheMap ??= new List<Pawn>();
+        }
+    }
+
     public override void PostSpawnSetup(bool respawningAfterLoad)
     {
         base.PostSpawnSetup(respawningAfterLoad);
-        // Saves predating passenger service have no transporter group recorded.
-        if (respawningAfterLoad && Transporter.groupID == 0 && Transporter.leftToLoad == null &&
-            Transporter.innerContainer.Count == 0)
-            Transporter.groupID = -1;
+        // Saves predating passenger service have no transporter data recorded.
+        CompTransporter transporter = Transporter;
+        if (respawningAfterLoad && transporter != null)
+        {
+            transporter.innerContainer ??= new ThingOwner<Thing>(transporter);
+            if (transporter.groupID == 0 && transporter.leftToLoad == null &&
+                transporter.innerContainer.Count == 0)
+                transporter.groupID = -1;
+        }
     }
 
     private bool DestinationIsValid(MapParent destination) =>
@@ -221,7 +259,8 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
             command.Disable(reason);
         yield return command;
 
-        if (IsVessel && !Transporter.AnythingLeftToLoad && Transporter.innerContainer.Count == 0)
+        if (IsVessel && Transporter != null && !Transporter.AnythingLeftToLoad &&
+            (Transporter.innerContainer?.Count ?? 0) == 0)
         {
             yield return new Command_Action
             {
@@ -231,7 +270,8 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
                 alsoClickIfOtherInGroupClicked = false,
                 action = () =>
                 {
-                    if (parent.Spawned && !Transporter.AnythingLeftToLoad && Transporter.innerContainer.Count == 0)
+                    if (parent.Spawned && Transporter != null && !Transporter.AnythingLeftToLoad &&
+                        (Transporter.innerContainer?.Count ?? 0) == 0)
                         parent.Destroy(DestroyMode.Vanish);
                 }
             };
@@ -275,7 +315,8 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         if (!ServiceAvailable)
             return ImperialLogisticsUtility.RejectionReasonText(
                 ImperialLogisticsUtility.CheckOperationalServiceStatus(), parent.Map);
-        if (Transporter.AnythingLeftToLoad || Transporter.innerContainer.Count == 0 ||
+        if (Transporter?.innerContainer == null || Transporter.AnythingLeftToLoad ||
+            Transporter.innerContainer.Count == 0 ||
             Transporter.innerContainer.Any(thing => !IsPassenger(thing) &&
                 thing.def.defName != PolluxSeedDefName && !IsMeal(thing)))
             return "PoluxKeeper_Shuttle_WaitForPassengers".Translate();
@@ -321,7 +362,7 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
     // Downed animals still use the vanilla hauling job.
     public override void CompTickRare()
     {
-        if (!CanOperateHere || !ServiceAvailable || !Transporter.AnythingLeftToLoad)
+        if (!CanOperateHere || !ServiceAvailable || Transporter == null || !Transporter.AnythingLeftToLoad)
             return;
 
         List<Pawn> animals = Transporter.leftToLoad.SelectMany(entry => entry.things)
@@ -422,6 +463,8 @@ public sealed class WorldObject_ImperialPassengerShuttle : WorldObject, IThingHo
         Scribe_Values.Look(ref departureTick, "departureTick");
         Scribe_Values.Look(ref arrivalTick, "arrivalTick");
         Scribe_Values.Look(ref nextAttemptTick, "nextAttemptTick");
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            passengers ??= new ThingOwner<Thing>(this, oneStackOnly: false, LookMode.Deep);
     }
 
     protected override void Tick()
