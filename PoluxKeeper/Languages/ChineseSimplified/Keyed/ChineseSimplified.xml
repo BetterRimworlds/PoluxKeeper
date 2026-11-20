@@ -7,7 +7,6 @@
 	<PoluxKeeper_FindOtherTrees>寻找其他波鲁克斯树</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>选择并将镜头居中到本地图上的下一棵波鲁克斯树。</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>远距离缩放时显示波鲁克斯树标记</PoluxKeeper_ShowMarkers>
-	<PoluxKeeper_AutoHarvestSeeds>派种植者收获波鲁克斯树</PoluxKeeper_AutoHarvestSeeds>
 	<PoluxKeeper_ReadyToHarvest>已完全生长——可以收获</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>完全生长前无法收获</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>毒雨会带走每个相邻世界地块上 {0} 的污染</PoluxKeeper_ToxicRainPercent>

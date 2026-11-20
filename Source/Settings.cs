@@ -17,12 +17,10 @@ namespace BetterRimworlds.PoluxKeeper;
 public class Settings : ModSettings
 {
     public bool showFarZoomMarkers = true;
-    public bool autoHarvestSeeds = true;
 
     public override void ExposeData()
     {
         Scribe_Values.Look(ref showFarZoomMarkers, "brw.BetterRimworlds.PoluxKeeper.showFarZoomMarkers", true);
-        Scribe_Values.Look(ref autoHarvestSeeds, "brw.BetterRimworlds.PoluxKeeper.autoHarvestSeeds", true);
     }
 
     public void DoSettingsWindowContents(Rect inRect)
@@ -31,7 +29,6 @@ public class Settings : ModSettings
         listing_Standard.Begin(inRect);
 
         listing_Standard.CheckboxLabeled("PoluxKeeper_ShowMarkers".Translate(), ref showFarZoomMarkers);
-        listing_Standard.CheckboxLabeled("PoluxKeeper_AutoHarvestSeeds".Translate(), ref autoHarvestSeeds);
 
         listing_Standard.End();
 

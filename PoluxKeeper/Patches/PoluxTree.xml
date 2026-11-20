@@ -50,15 +50,111 @@
     </nomatch>
   </Operation>
 
-  <!-- A fully grown tree is harvested for seeds and destroyed. The default
-       harvestAfterGrowth of 0 is what makes the tree disappear; the harvest tag
-       stays "Wood" (inherited) so the game still treats it as a tree. -->
-  <Operation Class="PatchOperationAdd">
-    <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant</xpath>
-    <value>
-      <harvestedThingDef>PoluxSeed</harvestedThingDef>
-      <harvestMinGrowth>0.999</harvestMinGrowth>
-    </value>
+  <!-- A fully grown Polux tree is a one-time crop. It is harvested at 100%
+       growth, destroys cleanly without a stump, and drops 0-3 seeds. Keeping
+       harvestTag Standard makes the vanilla Harvest designator work and stops
+       the tree from counting as a wood tree. The conditional blocks let this
+       patch override another mod that already added the same fields. -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/harvestTag</xpath>
+    <match Class="PatchOperationReplace">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/harvestTag</xpath>
+      <value>
+        <harvestTag>Standard</harvestTag>
+      </value>
+    </match>
+    <nomatch Class="PatchOperationAdd">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant</xpath>
+      <value>
+        <harvestTag>Standard</harvestTag>
+      </value>
+    </nomatch>
+  </Operation>
+
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/forceIsTree</xpath>
+    <match Class="PatchOperationReplace">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/forceIsTree</xpath>
+      <value>
+        <forceIsTree>false</forceIsTree>
+      </value>
+    </match>
+    <nomatch Class="PatchOperationAdd">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant</xpath>
+      <value>
+        <forceIsTree>false</forceIsTree>
+      </value>
+    </nomatch>
+  </Operation>
+
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/harvestedThingDef</xpath>
+    <match Class="PatchOperationReplace">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/harvestedThingDef</xpath>
+      <value>
+        <harvestedThingDef>PoluxSeed</harvestedThingDef>
+      </value>
+    </match>
+    <nomatch Class="PatchOperationAdd">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant</xpath>
+      <value>
+        <harvestedThingDef>PoluxSeed</harvestedThingDef>
+      </value>
+    </nomatch>
+  </Operation>
+
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/harvestMinGrowth</xpath>
+    <match Class="PatchOperationReplace">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/harvestMinGrowth</xpath>
+      <value>
+        <harvestMinGrowth>0.999</harvestMinGrowth>
+      </value>
+    </match>
+    <nomatch Class="PatchOperationAdd">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant</xpath>
+      <value>
+        <harvestMinGrowth>0.999</harvestMinGrowth>
+      </value>
+    </nomatch>
+  </Operation>
+
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/harvestAfterGrowth</xpath>
+    <match Class="PatchOperationReplace">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/harvestAfterGrowth</xpath>
+      <value>
+        <harvestAfterGrowth>0</harvestAfterGrowth>
+      </value>
+    </match>
+    <nomatch Class="PatchOperationAdd">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant</xpath>
+      <value>
+        <harvestAfterGrowth>0</harvestAfterGrowth>
+      </value>
+    </nomatch>
+  </Operation>
+
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/harvestFailable</xpath>
+    <match Class="PatchOperationReplace">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/harvestFailable</xpath>
+      <value>
+        <harvestFailable>false</harvestFailable>
+      </value>
+    </match>
+    <nomatch Class="PatchOperationAdd">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant</xpath>
+      <value>
+        <harvestFailable>false</harvestFailable>
+      </value>
+    </nomatch>
+  </Operation>
+
+  <!-- Harvesting must not leave a stump. Remove both the vanilla stump and
+       any stump another Polux-harvest mod may have added. -->
+  <Operation Class="PatchOperationRemove">
+    <xpath>/Defs/ThingDef[defName="Plant_TreePolux"]/plant/choppedThingDef</xpath>
   </Operation>
 
   <Operation Class="PatchOperationReplace">

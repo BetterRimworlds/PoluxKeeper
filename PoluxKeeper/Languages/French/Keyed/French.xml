@@ -7,7 +7,6 @@
 	<PoluxKeeper_FindOtherTrees>Trouver d’autres arbres Polux</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>Sélectionner et centrer la caméra sur le prochain arbre Polux de cette carte.</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>Afficher les marqueurs des arbres Polux en zoom éloigné</PoluxKeeper_ShowMarkers>
-	<PoluxKeeper_AutoHarvestSeeds>Envoyer les cultivateurs récolter les arbres Polux</PoluxKeeper_AutoHarvestSeeds>
 	<PoluxKeeper_ReadyToHarvest>Arrivé à maturité : prêt à être récolté</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>Impossible à récolter avant maturité complète</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>La pluie toxique emporte {0} de la pollution sur chaque case du monde voisine</PoluxKeeper_ToxicRainPercent>

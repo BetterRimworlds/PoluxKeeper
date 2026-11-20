@@ -7,6 +7,5 @@
 	<PoluxKeeper_FindOtherTrees>他のポルクスの木を探す</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>このマップの次のポルクスの木を選択して画面中央に表示します。</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>遠くにズームしたときにポルクスの木のマーカーを表示</PoluxKeeper_ShowMarkers>
-	<PoluxKeeper_AutoHarvestSeeds>栽培者にポルクスの種を収穫させる</PoluxKeeper_AutoHarvestSeeds>
 	<PoluxKeeper_SeedReady>種の収穫が可能</PoluxKeeper_SeedReady>
 </LanguageData>

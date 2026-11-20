@@ -7,6 +7,5 @@
 	<PoluxKeeper_FindOtherTrees>Hitta andra Polux-träd</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>Välj och centrera nästa Polux-träd på denna karta.</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>Visa Polux-trädsmarkörer vid långt zoom</PoluxKeeper_ShowMarkers>
-	<PoluxKeeper_AutoHarvestSeeds>Skicka odlare för att skörda poluxfrön</PoluxKeeper_AutoHarvestSeeds>
 	<PoluxKeeper_SeedReady>Redo för fröskörd</PoluxKeeper_SeedReady>
 </LanguageData>

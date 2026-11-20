@@ -27,6 +27,9 @@ public sealed class CompPoluxTree : ThingComp
     {
         base.PostSpawnSetup(respawningAfterLoad);
         parent.Map.GetComponent<PoluxTreeMapComponent>()?.Register(Plant);
+        if (parent.Map != null &&
+            PoluxTerraformerUtility.FindTerraformerAt(parent.Map, parent.Position) != null)
+            PoluxTerraformerUtility.ClearReplantTask(parent.Map, parent.Position);
         SyncHarvestGate();
     }
 

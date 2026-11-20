@@ -7,6 +7,5 @@
 	<PoluxKeeper_FindOtherTrees>Más Polux-fák keresése</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>Kiválasztja és középre helyezi a következő Polux-fát a térképen.</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>Polux-fa jelölők megjelenítése távoli zoomnál</PoluxKeeper_ShowMarkers>
-	<PoluxKeeper_AutoHarvestSeeds>A termesztők automatikusan szedjék a Polux-magokat</PoluxKeeper_AutoHarvestSeeds>
 	<PoluxKeeper_SeedReady>Kész a magbetakarításra</PoluxKeeper_SeedReady>
 </LanguageData>

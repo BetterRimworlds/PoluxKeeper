@@ -59,16 +59,27 @@ haulable fertilizer packs instead of wasting them. This uses
 `CBC_FertilizerPack` from **ChickenBatteryCage** if that mod is loaded; without
 it, the virtual packs are simply lost. Select the terraformer to see how many
 pollution units and fertilizer packs it has processed and ejected. If the Polux
-tree is removed, the terraformer becomes inactive.
+tree is removed, the terraformer waits for a replacement rather than going
+inactive.
+
+A terraformer also automates its tree. Growers harvest the tree at 100% growth,
+and the harness immediately replants one of the harvested seeds. If the harvest
+produces no seed, the harness marks a stored Polux seed for planting and the
+vanilla planting job sends a grower. The same replant task appears when fire,
+damage, or anything else removes the tree from a harness. The harness releases
+mechanites into its 3x3 footprint that kill any growth except the Polux tree it
+is fitted to, clearing adjacent sowing blockers within a day or so. Deconstruct
+the harness first if you want to remove its tree permanently.
 
 ## Harvesting
 
 A Polux tree takes 70 growing days to mature. Until it reaches 100% growth the
 vanilla **Harvest** order is refused, and the inspect pane says so. Once it is
 fully grown, harvest it normally anywhere on the map - no growing zone is needed.
-Growers with Growing enabled will also collect mature trees on their own, using the
-same vanilla Harvest job. Turn that off in the mod settings. Harvesting destroys
-the tree and leaves the usual stump.
+Trees without a Polux Terraformer are manual only. Growers with Growing enabled
+automatically collect mature trees that have a terraformer, using the same
+vanilla Harvest job, and the harness replants them. Harvesting destroys the tree
+without leaving a stump.
 
 Each tree drops 0 to 3 seeds:
 
@@ -79,6 +90,9 @@ Each tree drops 0 to 3 seeds:
 | 2 | 50% |
 | 3 | 15% |
 
+When a terraformer harvest produces at least one seed, the harness consumes one
+of them to replant immediately and the rest drop normally. If the roll produces
+zero seeds, the harness marks an existing seed in storage for a grower to plant.
 The colony cannot sell or gift Polux seeds, but traders, including the orbital
 exotic trader, still stock them.
 
@@ -362,7 +376,12 @@ updating the assembly.
    and cycling reflect the current map's trees.
 6. Try the Harvest order on an immature tree and confirm it is refused. On a fully
    grown tree, confirm Harvest is available outside any growing zone, destroys the
-   tree, leaves a stump, and drops 0 to 3 seeds.
+   tree without a stump, and drops 0 to 3 seeds.
+7. Fit a Polux Terraformer and confirm growers harvest the tree automatically, the
+   harness replants immediately when a seed is produced, and a stored seed is marked
+   for planting when the roll is zero.
+8. Plant a shrub or leave a stump in the harness footprint and confirm the mechanites
+   kill it within roughly a day while leaving the fitted Polux tree alone.
 
 ### Imperial Waste Logistics walkthrough & verification
 

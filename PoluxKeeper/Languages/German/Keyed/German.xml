@@ -7,6 +7,5 @@
 	<PoluxKeeper_FindOtherTrees>Andere Polux-Bäume finden</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>Den nächsten Polux-Baum auf dieser Karte auswählen und zentrieren.</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>Polux-Baum-Markierungen bei großer Entfernung anzeigen</PoluxKeeper_ShowMarkers>
-	<PoluxKeeper_AutoHarvestSeeds>Anbauer automatisch Polux-Samen ernten lassen</PoluxKeeper_AutoHarvestSeeds>
 	<PoluxKeeper_SeedReady>Bereit zur Samenernte</PoluxKeeper_SeedReady>
 </LanguageData>

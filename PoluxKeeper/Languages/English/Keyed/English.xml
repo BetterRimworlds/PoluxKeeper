@@ -7,7 +7,6 @@
 	<PoluxKeeper_FindOtherTrees>Find other Polux trees</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>Select and center the next Polux tree on this map.</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>Show Polux tree markers at far zoom</PoluxKeeper_ShowMarkers>
-	<PoluxKeeper_AutoHarvestSeeds>Send growers to harvest Polux trees</PoluxKeeper_AutoHarvestSeeds>
 	<PoluxKeeper_ReadyToHarvest>Fully grown - ready to harvest</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>Cannot be harvested until fully grown</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>Toxic rain takes {0} of the pollution on each neighboring world tile</PoluxKeeper_ToxicRainPercent>

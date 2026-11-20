@@ -7,7 +7,6 @@
 	<PoluxKeeper_FindOtherTrees>अन्य पोलक्स वृक्ष खोजें</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>इस मानचित्र पर अगले पोलक्स वृक्ष को चुनकर कैमरा केंद्रित करें।</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>दूर ज़ूम पर पोलक्स वृक्ष चिह्न दिखाएँ</PoluxKeeper_ShowMarkers>
-	<PoluxKeeper_AutoHarvestSeeds>पोलक्स बीज काटने के लिए किसान भेजें</PoluxKeeper_AutoHarvestSeeds>
 	<PoluxKeeper_ReadyToHarvest>पूरी तरह बढ़ा — कटाई के लिए तैयार</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>पूरी तरह बढ़ने तक कटाई नहीं हो सकती</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>विषैली वर्षा प्रत्येक पड़ोसी विश्व टाइल से {0} प्रदूषण हटाती है</PoluxKeeper_ToxicRainPercent>

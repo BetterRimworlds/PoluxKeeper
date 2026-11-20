@@ -7,7 +7,6 @@
 	<PoluxKeeper_FindOtherTrees>尋找其他波魯克斯樹</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>選取並將鏡頭置中到本地圖上的下一棵波魯克斯樹。</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>遠距縮放時顯示波魯克斯樹標記</PoluxKeeper_ShowMarkers>
-	<PoluxKeeper_AutoHarvestSeeds>派種植者收穫波魯克斯樹</PoluxKeeper_AutoHarvestSeeds>
 	<PoluxKeeper_ReadyToHarvest>已完全生長——可以收穫</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>完全生長前無法收穫</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>毒雨會帶走每個相鄰世界地塊上 {0} 的污染</PoluxKeeper_ToxicRainPercent>

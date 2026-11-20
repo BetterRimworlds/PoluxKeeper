@@ -7,6 +7,5 @@
 	<PoluxKeeper_FindOtherTrees>Знайти інші дерева Полукс</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>Вибрати й відцентрувати наступне дерево Полукс на цій мапі.</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>Показувати позначки дерев Полукс при далекому масштабі</PoluxKeeper_ShowMarkers>
-	<PoluxKeeper_AutoHarvestSeeds>Надсилати фермерів збирати насіння полукса</PoluxKeeper_AutoHarvestSeeds>
 	<PoluxKeeper_SeedReady>Готове до збору насіння</PoluxKeeper_SeedReady>
 </LanguageData>

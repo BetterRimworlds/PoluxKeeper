@@ -27,6 +27,7 @@ public class PoluxKeeper : Mod
         var harmony = new Harmony("BetterRimworlds.PoluxKeeper");
         ApplyPatch(harmony, typeof(PoluxTerraformerConstructionPatch));
         ApplyPatch(harmony, typeof(PoluxTerraformerSpawnPatch));
+        ApplyPatch(harmony, typeof(PoluxTerraformerSelectPatch));
     }
 
     private static void ApplyPatch(Harmony harmony, Type patch)

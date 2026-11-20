@@ -4,9 +4,10 @@ using Verse.AI;
 
 namespace BetterRimworlds.PoluxKeeper;
 
-// The vanilla grower harvest giver only scans growing zones. Polux trees grow
-// wherever they were planted, so this giver walks every mature Polux tree on the
-// map and hands the vanilla Harvest job to a grower.
+// Vanilla growers only scan growing zones, and Polux trees are not sowable.
+// This giver lets growers collect mature Polux trees that carry a Polux
+// Terraformer, which then replants the tree itself. Trees without a harness
+// are harvested only by explicit player orders.
 public class WorkGiver_HarvestPoluxTrees : WorkGiver_Scanner
 {
     private const string TreeDefName = "Plant_TreePolux";
@@ -24,22 +25,16 @@ public class WorkGiver_HarvestPoluxTrees : WorkGiver_Scanner
         }
     }
 
-    public override bool ShouldSkip(Pawn pawn, bool forced = false)
-    {
-        // Forced orders are handled by the vanilla grower giver, which already
-        // accepts a forced cell anywhere on the map.
-        return forced || !PoluxKeeper.Settings.autoHarvestSeeds;
-    }
-
     public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)
     {
-        if (!PoluxKeeper.Settings.autoHarvestSeeds)
-            return false;
         if (t is not Plant plant || plant.def.defName != TreeDefName)
             return false;
         if (plant.LifeStage != PlantLifeStage.Mature || !plant.HarvestableNow || !plant.CanYieldNow())
             return false;
         if (!plant.def.plant.autoHarvestable)
+            return false;
+        if (plant.Map == null ||
+            PoluxTerraformerUtility.FindTerraformerAt(plant.Map, plant.Position) == null)
             return false;
         if (plant.TryGetComp<CompPlantPreventCutting>(out CompPlantPreventCutting prevent) && prevent.PreventCutting)
             return false;

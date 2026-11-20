@@ -8,7 +8,7 @@
 		<li>1.6</li>
 		<li>1.7</li>
 	</supportedVersions>
-	<description>Quality of life tools for inspecting and locating Polux trees. A Polux tree cannot be harvested until it is fully grown. Harvesting it destroys the tree and yields 0 to 3 seeds, most often 2. Polux seeds can still be bought from traders, but the colony cannot sell them.
+	<description>Quality of life tools for inspecting and locating Polux trees. A Polux tree cannot be harvested until it is fully grown. Harvesting it destroys the tree without leaving a stump and yields 0 to 3 seeds, most often 2. Growers automatically harvest a Polux tree with a terraformer harness, and the harness replants it using a harvested seed or a stored one; its mechanites kill any growth blocking the harness. Polux seeds can still be bought from traders, but the colony cannot sell them.
 
 Toxic rain can occur on Peaceful and Community Builder, and it lands about three times as often as a heat wave. It lifts a rolled percentage-point amount of pollution off each world tile that borders the colony, drops that pollution on the map as nearly broken toxic wastepacks, and sickens anyone caught outside the way toxic fallout does. The neighboring tiles lose the same amount of pollution that lands here, and toxic rain keeps returning until those tiles are clean.
 
@@ -29,5 +29,6 @@ When Royalty is enabled, the toxic rain attractor is a weather controller the co
 	</modDependencies>
 	<loadAfter>
 		<li>brrainz.harmony</li>
+		<li>sierraonline.advpolux</li>
 	</loadAfter>
 </ModMetaData>

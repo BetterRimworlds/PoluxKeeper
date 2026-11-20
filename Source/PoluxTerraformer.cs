@@ -21,11 +21,16 @@ namespace BetterRimworlds.PoluxKeeper;
 public static class PoluxTerraformerUtility
 {
     public const string BuildingDefName = "BRW_PoluxTerraformer";
+    public const string SeedDefName = "PoluxSeed";
 
     private static ThingDef buildingDef;
+    private static ThingDef seedDef;
 
     public static ThingDef BuildingDef =>
         buildingDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(BuildingDefName);
+
+    public static ThingDef SeedDef =>
+        seedDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(SeedDefName);
 
     internal static bool IsTerraformer(BuildableDef def)
     {
@@ -100,6 +105,59 @@ public static class PoluxTerraformerUtility
         }
         return false;
     }
+
+    // Marks the harness cell on a stored Polux seed. Vanilla WorkGiver_PlantSeed
+    // turns that marking into a grower's planting job, and the seed's own gizmo
+    // lets the player cancel it.
+    public static bool MarkReplantTask(Map map, IntVec3 cell)
+    {
+        if (map == null || !cell.IsValid)
+            return false;
+
+        ThingDef tree = PoluxWasteUtility.TreeDef;
+        if (tree == null || !tree.CanNowPlantAt(cell, map) ||
+            PlantUtility.AdjacentSowBlocker(tree, cell, map) != null)
+            return false;
+
+        ThingDef seed = SeedDef;
+        if (seed == null)
+            return false;
+
+        List<Thing> seeds = map.listerThings.ThingsOfDef(seed);
+        for (int i = 0; i < seeds.Count; i++)
+        {
+            Thing thing = seeds[i];
+            if (thing.Destroyed || !thing.Spawned || thing.IsForbidden(Faction.OfPlayer) ||
+                thing.IsBurning() || !thing.IsInAnyStorage())
+                continue;
+
+            CompPlantable plantable = thing.TryGetComp<CompPlantable>();
+            if (plantable == null)
+                continue;
+            if (plantable.PlantCells.Contains(cell))
+                return true;
+            if (plantable.PlantCells.Count >= thing.stackCount)
+                continue;
+
+            plantable.PlantCells.Add(cell);
+            return true;
+        }
+        return false;
+    }
+
+    public static void ClearReplantTask(Map map, IntVec3 cell)
+    {
+        if (map == null || !cell.IsValid)
+            return;
+
+        ThingDef seed = SeedDef;
+        if (seed == null)
+            return;
+
+        List<Thing> seeds = map.listerThings.ThingsOfDef(seed);
+        for (int i = 0; i < seeds.Count; i++)
+            seeds[i].TryGetComp<CompPlantable>()?.PlantCells.Remove(cell);
+    }
 }
 
 public class PlaceWorker_PoluxTerraformer : PlaceWorker
@@ -156,12 +214,84 @@ internal static class PoluxTerraformerSpawnPatch
     }
 }
 
+// The terraformer sits on FloorEmplacement beneath the Polux tree, so clicking
+// the cell selects the tree first. Redirect the initial click to the collar
+// while still allowing a second click to cycle back to the tree.
+[HarmonyPatch(typeof(Selector), "SelectUnderMouse")]
+internal static class PoluxTerraformerSelectPatch
+{
+    private static void Prefix(Selector __instance, ref List<Building_PoluxRootEnricher> __state)
+    {
+        List<object> selected = __instance.SelectedObjectsListForReading;
+        if (selected == null || selected.Count == 0)
+            return;
+
+        for (int i = 0; i < selected.Count; i++)
+        {
+            if (selected[i] is Building_PoluxRootEnricher terraformer)
+            {
+                __state ??= new List<Building_PoluxRootEnricher>();
+                __state.Add(terraformer);
+            }
+        }
+    }
+
+    private static void Postfix(Selector __instance, List<Building_PoluxRootEnricher> __state)
+    {
+        List<object> selected = __instance.SelectedObjectsListForReading;
+        if (selected == null || selected.Count == 0)
+            return;
+
+        List<KeyValuePair<Plant, Building_PoluxRootEnricher>> replacements = null;
+        for (int i = 0; i < selected.Count; i++)
+        {
+            if (selected[i] is not Plant plant ||
+                plant.Destroyed ||
+                !plant.Spawned ||
+                plant.Map == null ||
+                plant.def.defName != PoluxWasteUtility.TreeDefName)
+                continue;
+
+            Building_PoluxRootEnricher terraformer =
+                PoluxTerraformerUtility.FindTerraformerAt(plant.Map, plant.Position);
+            if (terraformer == null)
+                continue;
+
+            if (__state != null && __state.Contains(terraformer))
+                continue;
+
+            replacements ??= new List<KeyValuePair<Plant, Building_PoluxRootEnricher>>();
+            replacements.Add(new KeyValuePair<Plant, Building_PoluxRootEnricher>(plant, terraformer));
+        }
+
+        if (replacements == null)
+            return;
+
+        for (int i = 0; i < replacements.Count; i++)
+        {
+            Plant plant = replacements[i].Key;
+            Building_PoluxRootEnricher terraformer = replacements[i].Value;
+            __instance.Deselect(plant);
+            if (!__instance.IsSelected(terraformer))
+                __instance.Select(terraformer, playSound: false, forceDesignatorDeselect: false);
+        }
+    }
+}
+
 public class Building_PoluxRootEnricher : Building
 {
     private static readonly FieldInfo TicksUntilPumpField =
         typeof(CompPollutionPump).GetField(
             "ticksUntilPump",
             BindingFlags.Instance | BindingFlags.NonPublic);
+
+    private const int MechaniteInterval = 250;
+    private const float MechaniteDamage = 1f;
+
+    private static ThingDef mechaniteMoteDef;
+
+    private static ThingDef MechaniteMoteDef =>
+        mechaniteMoteDef ??= DefDatabase<ThingDef>.GetNamedSilentFail("Mote_ToxicDamage");
 
     private int trackedTreeId = -1;
     private int lastTicksUntilPump = -1;
@@ -216,6 +346,7 @@ public class Building_PoluxRootEnricher : Building
         base.DeSpawn(mode);
         if (map != null)
         {
+            PoluxTerraformerUtility.ClearReplantTask(map, pos);
             Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(map, pos);
             map.GetComponent<PoluxTreeMapComponent>()?.Waste.NotifyAutomationChanged(tree);
         }
@@ -224,7 +355,16 @@ public class Building_PoluxRootEnricher : Building
     protected override void Tick()
     {
         base.Tick();
-        if (!Spawned || Map == null || TicksUntilPumpField == null)
+        if (!Spawned || Map == null)
+            return;
+
+        if (this.IsHashIntervalTick(MechaniteInterval))
+        {
+            PoisonBlockingGrowth();
+            SyncReplantTask();
+        }
+
+        if (TicksUntilPumpField == null)
             return;
 
         Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
@@ -262,6 +402,50 @@ public class Building_PoluxRootEnricher : Building
         lastTicksUntilPump = currentTicks;
     }
 
+    // The harness releases mechanites that kill anything growing in its 3x3
+    // footprint except the Polux tree it is fitted to. This clears adjacent
+    // sow blockers and any stump left by fire or damage, whether or not a
+    // Polux tree is currently present.
+    private void PoisonBlockingGrowth()
+    {
+        ThingDef mote = MechaniteMoteDef;
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                IntVec3 cell = Position + new IntVec3(dx, 0, dz);
+                if (!cell.InBounds(Map))
+                    continue;
+
+                List<Thing> things = cell.GetThingList(Map);
+                for (int i = 0; i < things.Count; i++)
+                {
+                    if (things[i] is not Plant plant || plant.Destroyed)
+                        continue;
+                    if (plant.Position == Position &&
+                        plant.def.defName == PoluxWasteUtility.TreeDefName)
+                        continue;
+
+                    plant.TakeDamage(new DamageInfo(DamageDefOf.Rotting, MechaniteDamage));
+                    if (mote != null && !plant.Destroyed)
+                        MoteMaker.MakeStaticMote(plant.Position, Map, mote, 0.7f);
+                }
+            }
+        }
+    }
+
+    private void SyncReplantTask()
+    {
+        Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
+        if (tree != null)
+        {
+            PoluxTerraformerUtility.ClearReplantTask(Map, Position);
+            return;
+        }
+
+        PoluxTerraformerUtility.MarkReplantTask(Map, Position);
+    }
+
     private void EjectFertilizerPacks(int packs)
     {
         if (packs <= 0 || Map == null)
@@ -292,6 +476,11 @@ public class Building_PoluxRootEnricher : Building
 
         if (tree != null && totalPacksEjected > 0)
             status += "\n" + "PoluxKeeper_TerraformerEjected".Translate(totalPacksEjected);
+
+        CompPollutionPump pump = tree?.GetComp<CompPollutionPump>();
+        string pumpInspect = pump?.CompInspectStringExtra();
+        if (!string.IsNullOrEmpty(pumpInspect))
+            status += "\n" + pumpInspect;
 
         string result = string.IsNullOrEmpty(baseText) ? status : baseText + "\n" + status;
 

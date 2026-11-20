@@ -7,6 +7,5 @@
 	<PoluxKeeper_FindOtherTrees>Znajdź inne drzewa Polux</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>Wybierz i wyśrodkuj następne drzewo Polux na tej mapie.</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>Pokaż znaczniki drzew Polux przy dużym oddaleniu</PoluxKeeper_ShowMarkers>
-	<PoluxKeeper_AutoHarvestSeeds>Wysyłaj rolników, by zbierali nasiona Polux</PoluxKeeper_AutoHarvestSeeds>
 	<PoluxKeeper_SeedReady>Gotowe do zbioru nasion</PoluxKeeper_SeedReady>
 </LanguageData>

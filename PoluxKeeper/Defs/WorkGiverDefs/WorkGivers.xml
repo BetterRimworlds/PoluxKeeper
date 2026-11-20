@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <Defs>
 
-  <!-- Growers harvest mature Polux trees anywhere on the map, not just inside
-       growing zones. The job itself is the vanilla Harvest job. -->
+  <!-- Growers harvest mature Polux trees that carry a Polux Terraformer, even
+       outside a growing zone. The job itself is the vanilla Harvest job; the
+       harness then replants the tree. Unharnessed trees stay manual. -->
   <WorkGiverDef>
     <defName>PoluxKeeper_HarvestTrees</defName>
     <label>harvest polux trees</label>
