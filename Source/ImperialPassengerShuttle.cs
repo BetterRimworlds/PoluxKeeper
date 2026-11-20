@@ -55,8 +55,17 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
 
     // Keep the old facility comps so existing manifests and boarded passengers
     // can finish their trip, but send new manifests to the landed vessel.
-    internal bool ShowsBoarding =>
-        IsVessel || Transporter.AnythingLeftToLoad || Transporter.innerContainer.Count > 0;
+    internal bool ShowsBoarding
+    {
+        get
+        {
+            if (IsVessel)
+                return true;
+            CompTransporter transporter = Transporter;
+            return transporter != null &&
+                (transporter.AnythingLeftToLoad || transporter.innerContainer.Count > 0);
+        }
+    }
 
     internal static bool IsPassenger(Thing thing) =>
         thing is Pawn pawn && !pawn.Dead && pawn.Faction == Faction.OfPlayer &&
