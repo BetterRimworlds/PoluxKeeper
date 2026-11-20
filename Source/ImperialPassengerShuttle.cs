@@ -21,6 +21,14 @@ public sealed class CompProperties_ImperialPassengerShuttle : CompProperties_Shu
     }
 }
 
+public sealed class CompProperties_ImperialPassengerTransporter : CompProperties_Transporter
+{
+    public CompProperties_ImperialPassengerTransporter()
+    {
+        massCapacity = float.PositiveInfinity;
+    }
+}
+
 // Reuse vanilla's shuttle manifest and boarding jobs, not its quest or launch logic.
 public sealed class CompImperialPassengerShuttle : CompShuttle
 {
@@ -33,21 +41,30 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
          pawn.RaceProps.Animal && pawn.playerSettings?.SupportsAllowedAreas == true);
 
     public override bool IsAllowed(Thing thing) =>
-        parent.Spawned && IsCommissioned(parent) && ServiceAvailable && IsPassenger(thing);
+        CanDepartFromFacility && ServiceAvailable && IsPassenger(thing);
 
-    internal static bool ServiceAvailable =>
+    private static bool ServiceAvailable =>
         ImperialLogisticsUtility.CheckOperationalServiceStatus() == EligibilityRejectionReason.None;
 
-    internal static Building FindFacility(Settlement settlement, bool dispatch)
-    {
-        if (settlement == null || !settlement.HasMap ||
-            !ImperialLogisticsUtility.IsPlayerSettlementMap(settlement.Map))
-            return null;
+    private bool CanDepartFromFacility =>
+        parent.Spawned && IsCommissioned(parent) && IsOwnedMap(parent.Map.Parent);
 
-        Building facility = dispatch
-            ? ImperialLogisticsUtility.FindDispatchTerminalOnMap(settlement.Map)
-            : ImperialLogisticsUtility.FindReceivingBeaconOnMap(settlement.Map);
-        return IsCommissioned(facility) ? facility : null;
+    internal static bool IsOwnedMap(MapParent mapParent) =>
+        mapParent != null && mapParent.Spawned && mapParent.HasMap &&
+        mapParent.Faction == Faction.OfPlayer;
+
+    internal static bool TryFindFacilityLandingCell(MapParent mapParent, out IntVec3 cell)
+    {
+        cell = IntVec3.Invalid;
+        if (!IsOwnedMap(mapParent))
+            return false;
+
+        Map map = mapParent.Map;
+        Building terminal = ImperialLogisticsUtility.FindDispatchTerminalOnMap(map);
+        if (IsCommissioned(terminal) && TryFindLandingCell(map, terminal.Position, out cell))
+            return true;
+        Building beacon = ImperialLogisticsUtility.FindReceivingBeaconOnMap(map);
+        return IsCommissioned(beacon) && TryFindLandingCell(map, beacon.Position, out cell);
     }
 
     private static bool IsCommissioned(Thing facility) =>
@@ -84,20 +101,13 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
             Transporter.groupID = -1;
     }
 
-    private bool DestinationIsValid(Settlement settlement)
-    {
-        if (!parent.Spawned || settlement == null || settlement == parent.Map.Parent ||
-            settlement.Tile.Layer != parent.Map.Tile.Layer)
-            return false;
-
-        Building facility = FindFacility(settlement, dispatch: parent is Building_ImperialReceivingBeacon);
-        return facility != null && TryFindLandingCell(settlement.Map, facility.Position, out _);
-    }
+    private bool DestinationIsValid(MapParent destination) =>
+        parent.Spawned && destination != parent.Map.Parent &&
+        TryFindFacilityLandingCell(destination, out _);
 
     public override IEnumerable<Gizmo> CompGetGizmosExtra()
     {
-        if (!parent.Spawned || !IsCommissioned(parent) ||
-            !ImperialLogisticsUtility.IsPlayerSettlementMap(parent.Map))
+        if (!CanDepartFromFacility)
             yield break;
 
         var command = new Command_Action
@@ -118,7 +128,7 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
 
     private string DepartureBlock()
     {
-        if (!parent.Spawned || !IsCommissioned(parent))
+        if (!CanDepartFromFacility)
             return "PoluxKeeper_ImperialBlock_Unavailable".Translate();
         if (!ServiceAvailable)
             return ImperialLogisticsUtility.RejectionReasonText(
@@ -126,8 +136,6 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         if (Transporter.AnythingLeftToLoad || Transporter.innerContainer.Count == 0 ||
             Transporter.innerContainer.Any(thing => !IsPassenger(thing)))
             return "PoluxKeeper_Shuttle_WaitForPassengers".Translate();
-        if (Transporter.OverMassCapacity)
-            return "CommandLaunchGroupFailOverMassCapacity".Translate();
         if (!TryFindLandingCell(parent.Map, parent.Position, out _))
             return "PoluxKeeper_Shuttle_NoDepartureCell".Translate();
         return null;
@@ -135,14 +143,14 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
 
     private void ChooseDestination()
     {
-        var options = Find.WorldObjects.Settlements.Where(DestinationIsValid)
+        var options = Find.WorldObjects.MapParents.Where(DestinationIsValid)
             .Select(s => new FloatMenuOption(s.LabelCap, () => Launch(s))).ToList();
         if (options.Count == 0)
             options.Add(new FloatMenuOption("PoluxKeeper_Shuttle_NoDestination".Translate(), null));
         Find.WindowStack.Add(new FloatMenu(options));
     }
 
-    private void Launch(Settlement destination)
+    private void Launch(MapParent destination)
     {
         string reason = DepartureBlock();
         if (reason != null || !DestinationIsValid(destination))
@@ -155,7 +163,7 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         var flight = (WorldObject_ImperialPassengerShuttle)WorldObjectMaker.MakeWorldObject(
             DefDatabase<WorldObjectDef>.GetNamed("PoluxKeeper_ImperialPassengerShuttle"));
         Map map = parent.Map;
-        flight.Initialize(map.Tile, destination, parent is Building_ImperialReceivingBeacon);
+        flight.Initialize(map.Tile, destination);
         flight.SetFaction(Faction.OfPlayer);
         Transporter.innerContainer.TryTransferAllToContainer(flight.GetDirectlyHeldThings(), false);
         Transporter.CancelLoad(map);
@@ -166,7 +174,7 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
     // Downed animals still use the vanilla hauling job.
     public override void CompTickRare()
     {
-        if (!parent.Spawned || !IsCommissioned(parent) || !ServiceAvailable || !Transporter.AnythingLeftToLoad)
+        if (!CanDepartFromFacility || !ServiceAvailable || !Transporter.AnythingLeftToLoad)
             return;
 
         List<Pawn> animals = Transporter.leftToLoad.SelectMany(entry => entry.things)
@@ -208,7 +216,6 @@ public sealed class WorldObject_ImperialPassengerShuttle : WorldObject, IThingHo
     private ThingOwner<Thing> passengers;
     private PlanetTile origin = PlanetTile.Invalid;
     private int destinationId = -1;
-    private bool destinationIsDispatch;
     private bool emergencyLanding;
     private int departureTick;
     private int arrivalTick;
@@ -226,20 +233,35 @@ public sealed class WorldObject_ImperialPassengerShuttle : WorldObject, IThingHo
 
     private bool InFlight => Find.TickManager.TicksGame < arrivalTick;
 
-    public override Vector3 DrawPos => InFlight
-        ? Vector3.Slerp(Find.WorldGrid.GetTileCenter(origin), base.DrawPos,
-            Mathf.Clamp01((float)(Find.TickManager.TicksGame - departureTick) / (arrivalTick - departureTick)))
-        : base.DrawPos;
+    public override Vector3 DrawPos
+    {
+        get
+        {
+            if (!InFlight)
+                return base.DrawPos;
 
-    public void Initialize(PlanetTile from, Settlement destination, bool dispatch)
+            float progress = Mathf.Clamp01(
+                (float)(Find.TickManager.TicksGame - departureTick) / (arrivalTick - departureTick));
+            Vector3 start = Find.WorldGrid.GetTileCenter(origin);
+            return origin.Layer == Tile.Layer
+                ? Tile.Layer.Origin + Vector3.Slerp(start, Find.WorldGrid.GetTileCenter(Tile), progress)
+                : Vector3.Lerp(origin.Layer.Origin + start, base.DrawPos, progress);
+        }
+    }
+
+    public void Initialize(PlanetTile from, MapParent destination)
     {
         origin = from;
         Tile = destination.Tile;
         destinationId = destination.ID;
-        destinationIsDispatch = dispatch;
         departureTick = Find.TickManager.TicksGame;
-        arrivalTick = departureTick + ImperialShipmentRules.EstimateFlightTicks(
-            Find.WorldGrid.ApproxDistanceInTiles(from, Tile));
+        // Tile IDs are local to their layer. For cross-layer flights, measure the
+        // angle between the two world positions instead of mixing tile IDs.
+        float distance = from.Layer == Tile.Layer
+            ? Find.WorldGrid.ApproxDistanceInTiles(from, Tile)
+            : Find.WorldGrid.ApproxDistanceInTiles(GenMath.SphericalDistance(
+                Find.WorldGrid.GetTileCenter(from).normalized, Find.WorldGrid.GetTileCenter(Tile).normalized));
+        arrivalTick = departureTick + ImperialShipmentRules.EstimateFlightTicks(distance);
         nextAttemptTick = arrivalTick;
     }
 
@@ -249,7 +271,6 @@ public sealed class WorldObject_ImperialPassengerShuttle : WorldObject, IThingHo
         Scribe_Deep.Look(ref passengers, "passengers", this);
         Scribe_Values.Look(ref origin, "origin", PlanetTile.Invalid);
         Scribe_Values.Look(ref destinationId, "destinationId", -1);
-        Scribe_Values.Look(ref destinationIsDispatch, "destinationIsDispatch");
         Scribe_Values.Look(ref emergencyLanding, "emergencyLanding");
         Scribe_Values.Look(ref departureTick, "departureTick");
         Scribe_Values.Look(ref arrivalTick, "arrivalTick");
@@ -266,23 +287,17 @@ public sealed class WorldObject_ImperialPassengerShuttle : WorldObject, IThingHo
     private void TryLand()
     {
         nextAttemptTick = Find.TickManager.TicksGame + ImperialLogisticsConstants.HoldingRetryIntervalTicks;
-        Settlement destination = ImperialLogisticsUtility.FindSettlementById(destinationId);
+        MapParent destination = Find.WorldObjects.MapParents.Find(mapParent => mapParent.ID == destinationId);
         if (emergencyLanding)
         {
-            if (CanLandAtSettlement(destination) && TryFindEmergencyCell(destination.Map, out IntVec3 cell))
-                DisembarkAt(destination.Map, cell);
+            if (CompImperialPassengerShuttle.IsOwnedMap(destination) &&
+                TryFindEmergencyCell(destination.Map, out IntVec3 emergencyCell))
+                DisembarkAt(destination.Map, emergencyCell);
             return;
         }
 
-        Building facility = CompImperialPassengerShuttle.FindFacility(destination, destinationIsDispatch);
-        if (facility != null)
-            Disembark(facility.Map, facility.Position);
-    }
-
-    private void Disembark(Map map, IntVec3 near)
-    {
-        if (CompImperialPassengerShuttle.TryFindLandingCell(map, near, out IntVec3 cell))
-            DisembarkAt(map, cell);
+        if (CompImperialPassengerShuttle.TryFindFacilityLandingCell(destination, out IntVec3 cell))
+            DisembarkAt(destination.Map, cell);
     }
 
     private void DisembarkAt(Map map, IntVec3 cell)
@@ -321,10 +336,10 @@ public sealed class WorldObject_ImperialPassengerShuttle : WorldObject, IThingHo
 
     private void ChooseAlternateLanding()
     {
-        var options = Find.WorldObjects.Settlements.Where(CanLandAtSettlement)
+        var options = Find.WorldObjects.MapParents.Where(CompImperialPassengerShuttle.IsOwnedMap)
             .Select(s => new FloatMenuOption(s.LabelCap, () =>
             {
-                if (!CanLandAtSettlement(s))
+                if (!CompImperialPassengerShuttle.IsOwnedMap(s))
                     return;
                 emergencyLanding = true;
                 if (Tile == s.Tile)
@@ -334,17 +349,13 @@ public sealed class WorldObject_ImperialPassengerShuttle : WorldObject, IThingHo
                 }
                 else
                 {
-                    Initialize(Tile, s, dispatch: false);
+                    Initialize(Tile, s);
                 }
             })).ToList();
         if (options.Count == 0)
             options.Add(new FloatMenuOption("PoluxKeeper_Shuttle_NoDestination".Translate(), null));
         Find.WindowStack.Add(new FloatMenu(options));
     }
-
-    private bool CanLandAtSettlement(Settlement settlement) =>
-        settlement != null && settlement.HasMap && settlement.Tile.Layer == Tile.Layer &&
-        ImperialLogisticsUtility.IsPlayerSettlementMap(settlement.Map);
 
     private static bool TryFindEmergencyCell(Map map, out IntVec3 cell)
     {

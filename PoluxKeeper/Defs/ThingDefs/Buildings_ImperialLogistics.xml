@@ -120,8 +120,7 @@
     </inspectorTabs>
     <comps>
       <li Class="BetterRimworlds.PoluxKeeper.CompProperties_ImperialPassengerShuttle" />
-      <li Class="CompProperties_Transporter">
-        <massCapacity>2000</massCapacity>
+      <li Class="BetterRimworlds.PoluxKeeper.CompProperties_ImperialPassengerTransporter">
         <max1PerGroup>true</max1PerGroup>
         <canChangeAssignedThingsAfterStarting>true</canChangeAssignedThingsAfterStarting>
         <showOverallStats>false</showOverallStats>
@@ -175,8 +174,7 @@
         <glowColor>(164, 255, 138, 0)</glowColor>
       </li>
       <li Class="BetterRimworlds.PoluxKeeper.CompProperties_ImperialPassengerShuttle" />
-      <li Class="CompProperties_Transporter">
-        <massCapacity>2000</massCapacity>
+      <li Class="BetterRimworlds.PoluxKeeper.CompProperties_ImperialPassengerTransporter">
         <max1PerGroup>true</max1PerGroup>
         <canChangeAssignedThingsAfterStarting>true</canChangeAssignedThingsAfterStarting>
         <showOverallStats>false</showOverallStats>

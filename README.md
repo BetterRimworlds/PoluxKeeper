@@ -267,14 +267,14 @@ the installation, commission it, and depart the map.
 At either commissioned facility, use **Set to load** to choose free colonists and
 tame animals with an **Allowed area** selector. Pen animals, wild animals, and
 cargo are not passengers. Once everyone has boarded, use **Launch passenger shuttle**
-and choose a loaded player settlement on the same world layer with the opposite
-facility: a Receiving Beacon from the outpost, or a Dispatch Terminal on the way
-back. Both facilities need a clear outdoor spot nearby.
+and choose any other loaded, player-owned map with a commissioned Dispatch Terminal
+or Receiving Beacon. The facilities can be the same type or different types. Both
+ends need a clear outdoor spot nearby. There is no passenger mass limit.
 
 Passenger flights are Empire-funded and do not need a freight route, a wastepack
 batch, or room in the receiving zone. If the destination becomes unavailable
 mid-flight, the shuttle holds and retries. Select it on the world map to choose
-an emergency landing at another loaded player settlement.
+an emergency landing at another loaded, player-owned map.
 
 ## Translations
 
@@ -390,5 +390,9 @@ updating the assembly.
 8. Save/reload with passengers boarded and again in flight. Block the landing area
    or remove the destination facility. Verify the shuttle keeps its passengers,
    then land them by reopening the landing area or choosing an emergency landing.
+9. Verify terminal-to-terminal and beacon-to-beacon flights, as well as trips
+   between unlike facilities. Try a passenger manifest above the old 2,000 kg
+   limit; it should be accepted and launch normally. Maps without a commissioned
+   facility, unloaded maps, and other factions' maps should not be offered.
 
 Part of the [Better Rimworlds](https://github.com/BetterRimworlds) collection.
