@@ -31,4 +31,7 @@ When Royalty is enabled, the toxic rain attractor is a weather controller the co
 		<li>brrainz.harmony</li>
 		<li>sierraonline.advpolux</li>
 	</loadAfter>
+	<incompatibleWith>
+		<li>sierraonline.advpolux</li>
+	</incompatibleWith>
 </ModMetaData>
