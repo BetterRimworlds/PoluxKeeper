@@ -96,6 +96,12 @@
   <PoluxKeeper_ImperialMsg_Delivered>Imperial freight unloaded {0} toxic wastepacks at {1}.</PoluxKeeper_ImperialMsg_Delivered>
   <PoluxKeeper_ImperialMsg_Rerouted>Holding Imperial freight ({0} wastepacks) rerouted to {1}.</PoluxKeeper_ImperialMsg_Rerouted>
   <!-- Passenger shuttle -->
+  <PoluxKeeper_Shuttle_Call>Call passenger shuttle</PoluxKeeper_Shuttle_Call>
+  <PoluxKeeper_Shuttle_CallDesc>Request an Imperial passenger shuttle to land near this facility, or select the shuttle already on this map.</PoluxKeeper_Shuttle_CallDesc>
+  <PoluxKeeper_Shuttle_NoPad>No clear, unroofed landing space for a 5×3 shuttle near this facility.</PoluxKeeper_Shuttle_NoPad>
+  <PoluxKeeper_Shuttle_Ready>The Imperial passenger shuttle has landed and is ready to board.</PoluxKeeper_Shuttle_Ready>
+  <PoluxKeeper_Shuttle_Dismiss>Dismiss empty shuttle</PoluxKeeper_Shuttle_Dismiss>
+  <PoluxKeeper_Shuttle_DismissDesc>Release this shuttle so its landing space is available again.</PoluxKeeper_Shuttle_DismissDesc>
   <PoluxKeeper_Shuttle_Launch>Launch passenger shuttle</PoluxKeeper_Shuttle_Launch>
   <PoluxKeeper_Shuttle_LaunchDesc>Send boarded colonists and area-managed colony animals to any loaded colony map with a commissioned Dispatch Terminal or Receiving Beacon. There is no passenger mass limit. Passenger flights do not carry wastepacks or require a freight shipment.</PoluxKeeper_Shuttle_LaunchDesc>
   <PoluxKeeper_Shuttle_WaitForPassengers>Use Set to load to choose passengers, then wait for them all to board. Pen animals cannot board.</PoluxKeeper_Shuttle_WaitForPassengers>

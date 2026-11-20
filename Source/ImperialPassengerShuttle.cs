@@ -25,15 +25,34 @@ public sealed class CompProperties_ImperialPassengerTransporter : CompProperties
 {
     public CompProperties_ImperialPassengerTransporter()
     {
+        compClass = typeof(CompImperialPassengerTransporter);
         massCapacity = float.PositiveInfinity;
     }
+}
+
+public sealed class CompImperialPassengerTransporter : CompTransporter
+{
+    public override IEnumerable<Gizmo> CompGetGizmosExtra() =>
+        parent.TryGetComp<CompImperialPassengerShuttle>().ShowsBoarding
+            ? base.CompGetGizmosExtra()
+            : Enumerable.Empty<Gizmo>();
 }
 
 // Reuse vanilla's shuttle manifest and boarding jobs, not its quest or launch logic.
 public sealed class CompImperialPassengerShuttle : CompShuttle
 {
+    internal static ThingDef ShuttleDef =>
+        DefDatabase<ThingDef>.GetNamed("PoluxKeeper_ImperialLandedShuttle");
+
     private static JobDef BoardAnimalJob =>
         DefDatabase<JobDef>.GetNamed("PoluxKeeper_BoardImperialShuttle");
+
+    private bool IsVessel => parent.def == ShuttleDef;
+
+    // Keep the old facility comps so existing manifests and boarded passengers
+    // can finish their trip, but send new manifests to the landed vessel.
+    internal bool ShowsBoarding =>
+        IsVessel || Transporter.AnythingLeftToLoad || Transporter.innerContainer.Count > 0;
 
     internal static bool IsPassenger(Thing thing) =>
         thing is Pawn pawn && !pawn.Dead && pawn.Faction == Faction.OfPlayer &&
@@ -41,13 +60,14 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
          pawn.RaceProps.Animal && pawn.playerSettings?.SupportsAllowedAreas == true);
 
     public override bool IsAllowed(Thing thing) =>
-        CanDepartFromFacility && ServiceAvailable && IsPassenger(thing);
+        ShowsBoarding && CanOperateHere && ServiceAvailable && IsPassenger(thing);
 
     private static bool ServiceAvailable =>
         ImperialLogisticsUtility.CheckOperationalServiceStatus() == EligibilityRejectionReason.None;
 
-    private bool CanDepartFromFacility =>
-        parent.Spawned && IsCommissioned(parent) && IsOwnedMap(parent.Map.Parent);
+    private bool CanOperateHere =>
+        parent.Spawned && (IsVessel ? parent.Faction == Faction.OfPlayer : IsCommissioned(parent)) &&
+        IsOwnedMap(parent.Map.Parent);
 
     internal static bool IsOwnedMap(MapParent mapParent) =>
         mapParent != null && mapParent.Spawned && mapParent.HasMap &&
@@ -61,10 +81,10 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
 
         Map map = mapParent.Map;
         Building terminal = ImperialLogisticsUtility.FindDispatchTerminalOnMap(map);
-        if (IsCommissioned(terminal) && TryFindLandingCell(map, terminal.Position, out cell))
+        if (IsCommissioned(terminal) && TryFindShuttlePad(map, terminal.Position, out cell))
             return true;
         Building beacon = ImperialLogisticsUtility.FindReceivingBeaconOnMap(map);
-        return IsCommissioned(beacon) && TryFindLandingCell(map, beacon.Position, out cell);
+        return IsCommissioned(beacon) && TryFindShuttlePad(map, beacon.Position, out cell);
     }
 
     private static bool IsCommissioned(Thing facility) =>
@@ -77,6 +97,32 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
 
     internal static bool IsLandingCell(IntVec3 cell, Map map) =>
         cell.InBounds(map) && cell.Standable(map) && !cell.Roofed(map) && !cell.Fogged(map);
+
+    private static bool TryFindShuttlePad(Map map, IntVec3 near, out IntVec3 cell)
+    {
+        ThingDef def = ShuttleDef;
+        foreach (IntVec3 candidate in GenRadial.RadialCellsAround(near, 12, useCenter: true))
+        {
+            if (GenAdj.OccupiedRect(candidate, Rot4.North, def.size).All(c =>
+                IsLandingCell(c, map) && c.GetAffordances(map).Contains(def.terrainAffordanceNeeded) &&
+                c.GetThingList(map).All(t => t.def.category != ThingCategory.Building &&
+                    t.def.category != ThingCategory.Pawn && t.def.category != ThingCategory.Item &&
+                    !t.def.IsBlueprint && !t.def.IsFrame && t is not Skyfaller)))
+            {
+                cell = candidate;
+                return true;
+            }
+        }
+        cell = IntVec3.Invalid;
+        return false;
+    }
+
+    internal static Thing SpawnVessel(Map map, IntVec3 cell)
+    {
+        var shuttle = ThingMaker.MakeThing(ShuttleDef);
+        shuttle.SetFaction(Faction.OfPlayer);
+        return GenSpawn.Spawn(shuttle, cell, map, Rot4.North);
+    }
 
     internal static bool TryFindLandingCell(Map map, IntVec3 near, out IntVec3 cell)
     {
@@ -107,7 +153,26 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
 
     public override IEnumerable<Gizmo> CompGetGizmosExtra()
     {
-        if (!CanDepartFromFacility)
+        if (!CanOperateHere)
+            yield break;
+
+        if (!IsVessel)
+        {
+            var call = new Command_Action
+            {
+                defaultLabel = "PoluxKeeper_Shuttle_Call".Translate(),
+                defaultDesc = "PoluxKeeper_Shuttle_CallDesc".Translate(),
+                icon = CompLaunchable.LaunchCommandTex,
+                alsoClickIfOtherInGroupClicked = false,
+                action = CallVessel
+            };
+            if (!ServiceAvailable)
+                call.Disable(ImperialLogisticsUtility.RejectionReasonText(
+                    ImperialLogisticsUtility.CheckOperationalServiceStatus(), parent.Map));
+            yield return call;
+        }
+
+        if (!ShowsBoarding)
             yield break;
 
         var command = new Command_Action
@@ -122,13 +187,57 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         if (reason != null)
             command.Disable(reason);
         yield return command;
+
+        if (IsVessel && !Transporter.AnythingLeftToLoad && Transporter.innerContainer.Count == 0)
+        {
+            yield return new Command_Action
+            {
+                defaultLabel = "PoluxKeeper_Shuttle_Dismiss".Translate(),
+                defaultDesc = "PoluxKeeper_Shuttle_DismissDesc".Translate(),
+                icon = TexCommand.ForbidOff,
+                alsoClickIfOtherInGroupClicked = false,
+                action = () =>
+                {
+                    if (parent.Spawned && !Transporter.AnythingLeftToLoad && Transporter.innerContainer.Count == 0)
+                        parent.Destroy(DestroyMode.Vanish);
+                }
+            };
+        }
     }
+
+    private void CallVessel()
+    {
+        if (!CanOperateHere || !ServiceAvailable)
+            return;
+
+        Map map = parent.Map;
+        Thing vessel = map.listerThings.ThingsOfDef(ShuttleDef).FirstOrDefault(t => t.Faction == Faction.OfPlayer);
+        if (vessel == null)
+        {
+            if (!TryFindShuttlePad(map, parent.Position, out IntVec3 cell))
+            {
+                Messages.Message("PoluxKeeper_Shuttle_NoPad".Translate(), parent,
+                    MessageTypeDefOf.RejectInput, historical: false);
+                return;
+            }
+            vessel = SpawnVessel(map, cell);
+            Messages.Message("PoluxKeeper_Shuttle_Ready".Translate(), vessel, MessageTypeDefOf.TaskCompletion);
+        }
+
+        CameraJumper.TryJumpAndSelect(vessel);
+    }
+
+    public override IEnumerable<FloatMenuOption> CompFloatMenuOptions(Pawn pawn) =>
+        ShowsBoarding ? base.CompFloatMenuOptions(pawn) : Enumerable.Empty<FloatMenuOption>();
+
+    public override IEnumerable<FloatMenuOption> CompMultiSelectFloatMenuOptions(IEnumerable<Pawn> pawns) =>
+        ShowsBoarding ? base.CompMultiSelectFloatMenuOptions(pawns) : Enumerable.Empty<FloatMenuOption>();
 
     public override string CompInspectStringExtra() => null;
 
     private string DepartureBlock()
     {
-        if (!CanDepartFromFacility)
+        if (!CanOperateHere)
             return "PoluxKeeper_ImperialBlock_Unavailable".Translate();
         if (!ServiceAvailable)
             return ImperialLogisticsUtility.RejectionReasonText(
@@ -136,7 +245,9 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         if (Transporter.AnythingLeftToLoad || Transporter.innerContainer.Count == 0 ||
             Transporter.innerContainer.Any(thing => !IsPassenger(thing)))
             return "PoluxKeeper_Shuttle_WaitForPassengers".Translate();
-        if (!TryFindLandingCell(parent.Map, parent.Position, out _))
+        if (IsVessel
+            ? GenAdj.OccupiedRect(parent.Position, parent.Rotation, parent.def.size).Any(c => c.Roofed(parent.Map))
+            : !TryFindLandingCell(parent.Map, parent.Position, out _))
             return "PoluxKeeper_Shuttle_NoDepartureCell".Translate();
         return null;
     }
@@ -168,13 +279,15 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         Transporter.innerContainer.TryTransferAllToContainer(flight.GetDirectlyHeldThings(), false);
         Transporter.CancelLoad(map);
         Find.WorldObjects.Add(flight);
+        if (IsVessel)
+            parent.Destroy(DestroyMode.Vanish);
     }
 
     // Mobile animals can walk aboard even when every colonist is on the manifest.
     // Downed animals still use the vanilla hauling job.
     public override void CompTickRare()
     {
-        if (!CanDepartFromFacility || !ServiceAvailable || !Transporter.AnythingLeftToLoad)
+        if (!CanOperateHere || !ServiceAvailable || !Transporter.AnythingLeftToLoad)
             return;
 
         List<Pawn> animals = Transporter.leftToLoad.SelectMany(entry => entry.things)
@@ -297,15 +410,21 @@ public sealed class WorldObject_ImperialPassengerShuttle : WorldObject, IThingHo
         }
 
         if (CompImperialPassengerShuttle.TryFindFacilityLandingCell(destination, out IntVec3 cell))
-            DisembarkAt(destination.Map, cell);
+            DisembarkAt(destination.Map, cell, landVessel: true);
     }
 
-    private void DisembarkAt(Map map, IntVec3 cell)
+    private void DisembarkAt(Map map, IntVec3 cell, bool landVessel = false)
     {
+        CellRect footprint = landVessel
+            ? GenAdj.OccupiedRect(cell, Rot4.North, CompImperialPassengerShuttle.ShuttleDef.size)
+            : default;
         passengers.TryDropAll(cell, map, ThingPlaceMode.Near,
-            nearPlaceValidator: c => CompImperialPassengerShuttle.IsLandingCell(c, map));
+            nearPlaceValidator: c => CompImperialPassengerShuttle.IsLandingCell(c, map) &&
+                (!landVessel || !footprint.Contains(c)));
         if (passengers.Count == 0)
         {
+            if (landVessel)
+                CompImperialPassengerShuttle.SpawnVessel(map, cell);
             Messages.Message("PoluxKeeper_Shuttle_Arrived".Translate(map.Parent.LabelCap),
                 new TargetInfo(cell, map), MessageTypeDefOf.TaskCompletion);
             Destroy();
