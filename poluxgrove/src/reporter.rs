@@ -229,14 +229,28 @@ fn write_greening_parts(gen: &TerrainMix, now: &TerrainMix, _growable_gained: i3
     println!("  Terrain           {}", terrain_line(gen, now, total));
 }
 
+fn format_biome(biome: &str, original_biome: Option<&str>) -> String {
+    match original_biome {
+        Some(original) if !original.is_empty() && original != biome => {
+            if biome.is_empty() {
+                original.to_string()
+            } else {
+                format!("{original} → {biome}")
+            }
+        }
+        _ => biome.to_string(),
+    }
+}
+
 fn write_abandoned(map: &AbandonedMap, use_color: bool) {
     let mut title = format!(
         "Abandoned map · uniqueID {} · {}×{}",
         map.unique_id, map.size_x, map.size_z
     );
-    if !map.biome.is_empty() {
+    let biome_display = format_biome(&map.biome, map.original_biome.as_deref());
+    if !biome_display.is_empty() {
         title.push_str(" · ");
-        title.push_str(&map.biome);
+        title.push_str(&biome_display);
     }
     if map.tile >= 0 {
         title.push_str(&format!(" · tile {}", map.tile));
@@ -313,6 +327,17 @@ mod terrain_tests {
     }
 
     #[test]
+    fn formats_transitioned_and_unchanged_biomes() {
+        assert_eq!(format_biome("Desert", None), "Desert");
+        assert_eq!(format_biome("Desert", Some("Desert")), "Desert");
+        assert_eq!(
+            format_biome("TemperateForest", Some("Desert")),
+            "Desert → TemperateForest"
+        );
+        assert_eq!(format_biome("", Some("Desert")), "Desert");
+    }
+
+    #[test]
     fn compact_terrain_includes_rich_soil_and_overlapping_soft_ground() {
         let original = TerrainMix {
             sand: 70, soft_sand: 10, gravel: 0, rock: 0,
@@ -331,9 +356,10 @@ fn write_map(map: &MapStats, options: &Options, use_color: bool) {
         "Map {} · uniqueID {} · {}×{}",
         map.map_index, map.unique_id, map.size_x, map.size_z
     );
-    if !map.biome.is_empty() {
+    let biome_display = format_biome(&map.biome, map.original_biome.as_deref());
+    if !biome_display.is_empty() {
         title.push_str(" · ");
-        title.push_str(&map.biome);
+        title.push_str(&biome_display);
     }
     if map.tile >= 0 {
         title.push_str(&format!(" · tile {}", map.tile));
@@ -766,6 +792,11 @@ fn abandoned_json(m: &AbandonedMap) -> Value {
     size.insert("z".into(), Value::from(m.size_z));
     item.insert("size".into(), Value::Object(size));
     item.insert("biome".into(), Value::String(m.biome.clone()));
+    if let Some(original) = &m.original_biome {
+        if !original.is_empty() && original != &m.biome {
+            item.insert("originalBiome".into(), Value::String(original.clone()));
+        }
+    }
 
     let total = m.total_cells();
     let mut pollution = Map::new();
@@ -811,6 +842,11 @@ fn map_json(m: &MapStats, options: &Options) -> Value {
 
     map.insert("tile".into(), Value::from(m.tile));
     map.insert("biome".into(), Value::String(m.biome.clone()));
+    if let Some(original) = &m.original_biome {
+        if !original.is_empty() && original != &m.biome {
+            map.insert("originalBiome".into(), Value::String(original.clone()));
+        }
+    }
     map.insert("ageDays".into(), rounded(m.map_age_days(), 2));
 
     let mut effort = Map::new();

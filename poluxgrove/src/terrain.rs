@@ -195,6 +195,7 @@ const BIOME_NAMES: &[&str] = &[
     "Grasslands",
     "GlacialPlain",
     "LavaField",
+    "Scarlands",
 ];
 
 pub fn hilliness_name(byte: u8) -> Option<&'static str> {

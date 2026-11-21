@@ -71,7 +71,11 @@ public sealed class AbandonedMapStats : IExposable
     public int sizeX;
     public int sizeZ;
     public string biome = "";
+    public string originalBiome = "";
     public string hilliness = "";
+
+    public string GenerationBiome =>
+        !string.IsNullOrEmpty(originalBiome) ? originalBiome : biome;
 
     // Pollution before and after. pollutionAtGen is negative when the value
     // predates this feature and PollutionInfo could not be read.
@@ -95,6 +99,7 @@ public sealed class AbandonedMapStats : IExposable
         Scribe_Values.Look(ref sizeX, "sizeX", 0);
         Scribe_Values.Look(ref sizeZ, "sizeZ", 0);
         Scribe_Values.Look(ref biome, "biome", "");
+        Scribe_Values.Look(ref originalBiome, "originalBiome", "");
         Scribe_Values.Look(ref hilliness, "hilliness", "");
         Scribe_Values.Look(ref pollutionAtGen, "pollutionAtGen", -1f);
         Scribe_Values.Look(ref pollutionNow, "pollutionNow", -1);
@@ -122,6 +127,11 @@ public sealed class AbandonedMapStats : IExposable
             return null;
 
         PlanetTile tile = map.Tile;
+        string currentBiome = map.Biome?.defName ?? "";
+        string original = map.GetComponent<BiomeTransitionMapComponent>()?.OriginalBiomeDefName;
+        if (string.IsNullOrEmpty(original) || string.Equals(original, currentBiome, StringComparison.Ordinal))
+            original = "";
+
         AbandonedMapStats stats = new AbandonedMapStats
         {
             uniqueId = map.uniqueID,
@@ -129,7 +139,8 @@ public sealed class AbandonedMapStats : IExposable
             layerId = tile.Valid ? tile.Layer.LayerID : 0,
             sizeX = map.Size.x,
             sizeZ = map.Size.z,
-            biome = map.Biome?.defName ?? "",
+            biome = currentBiome,
+            originalBiome = original,
             pollutionAtGen = pollutionAtGen,
             pollutionNow = map.pollutionGrid.TotalPollution
         };
@@ -149,7 +160,7 @@ public sealed class AbandonedMapStats : IExposable
                 stats.sizeX,
                 stats.sizeZ,
                 (byte)hilliness,
-                stats.biome,
+                stats.GenerationBiome,
                 index => Classify(map.terrainGrid.TopTerrainAt(index)));
         }
         catch (Exception ex)

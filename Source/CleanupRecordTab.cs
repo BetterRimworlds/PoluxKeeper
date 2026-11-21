@@ -222,7 +222,7 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
 
     private static string MapTitle(AbandonedMapStats stats)
     {
-        string biome = BiomeLabel(stats.biome);
+        string biome = BiomeDisplay(stats);
         string place = Place(stats.tileId, stats.layerId, out _, out _);
         string where = place == null
             ? "PoluxKeeper_LeftMapTile".Translate(stats.tileId).ToString()
@@ -231,6 +231,20 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
             return "PoluxKeeper_LeftMapTitle".Translate(where, stats.sizeX, stats.sizeZ);
 
         return "PoluxKeeper_LeftMapTitleBiome".Translate(biome, where, stats.sizeX, stats.sizeZ);
+    }
+
+    private static string BiomeDisplay(AbandonedMapStats stats)
+    {
+        string current = BiomeLabel(stats.biome);
+        if (string.IsNullOrEmpty(stats.originalBiome) ||
+            string.Equals(stats.originalBiome, stats.biome, StringComparison.Ordinal))
+            return current;
+
+        string original = BiomeLabel(stats.originalBiome);
+        if (string.IsNullOrEmpty(current))
+            return original;
+
+        return original + " → " + current;
     }
 
     private static string MapPollution(AbandonedMapStats stats)

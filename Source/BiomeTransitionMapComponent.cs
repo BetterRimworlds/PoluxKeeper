@@ -248,6 +248,7 @@ public sealed class BiomeTransitionMapComponent : MapComponent
         ResetWildPlantSpawnerCaches(map.wildPlantSpawner);
 
         transitionsApplied++;
+        map.GetComponent<RestorationMapComponent>()?.RecordSnapshot();
 
         string groundPct = Mathf.RoundToInt((float)(lastGroundScore * 100.0)).ToString();
         Find.LetterStack?.ReceiveLetter(

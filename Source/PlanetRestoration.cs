@@ -310,7 +310,7 @@ public sealed class RestorationMapComponent : MapComponent
         base.MapRemoved();
     }
 
-    private void RecordSnapshot()
+    internal void RecordSnapshot()
     {
         try
         {

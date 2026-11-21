@@ -44,6 +44,7 @@ pub struct MapStats {
     pub parent: String,
     pub tile: i32,
     pub biome: String,
+    pub original_biome: Option<String>,
 
     pub polluted_cells: i32,
     pub pollution_at_gen: f64,
@@ -75,6 +76,13 @@ pub struct MapStats {
 }
 
 impl MapStats {
+    pub fn generation_biome(&self) -> &str {
+        self.original_biome
+            .as_deref()
+            .filter(|biome| !biome.is_empty())
+            .unwrap_or(&self.biome)
+    }
+
     pub fn total_cells(&self) -> i32 {
         self.size_x * self.size_z
     }
@@ -184,6 +192,7 @@ pub struct AbandonedMap {
     pub size_x: i32,
     pub size_z: i32,
     pub biome: String,
+    pub original_biome: Option<String>,
     pub hilliness: String,
     pub pollution_at_gen: f64,
     pub pollution_now: i32,
@@ -391,8 +400,9 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
         }
     }
 
-    // biome lookup from recorded surroundings, filled in from the world
-    // biome grid when a tile never wrote a tale.
+    // Current biome lookup: start from recorded tales as a fallback (e.g.
+    // modded biomes whose hash is not in BIOME_NAMES), then let the world
+    // biome grid overwrite with each tile's authoritative current biome.
     let mut tile_biomes = collect_tile_biomes(root);
     let hilliness = surface.and_then(|node| child(node, "tileHillinessDeflate"));
     let hilliness = match hilliness {
@@ -404,9 +414,6 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
             let grid = UShortGrid::new(&raw);
             for index in 0..grid.len() {
                 let tile = index as i32;
-                if tile_biomes.contains_key(&tile) {
-                    continue;
-                }
                 if let Some(name) = terrain::biome_from_hash(grid.get(index)) {
                     tile_biomes.insert(tile, name.to_string());
                 }
@@ -429,6 +436,7 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
                 parent: String::new(),
                 tile: -1,
                 biome: String::new(),
+                original_biome: None,
                 polluted_cells: 0,
                 pollution_at_gen: -1.0,
                 cumulative_removed: None,
@@ -480,6 +488,12 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
                 }
             }
 
+            if let Some(original) = read_original_biome(map_element) {
+                if original != map.biome {
+                    map.original_biome = Some(original);
+                }
+            }
+
             if let Some(grid) =
                 child(map_element, "terrainGrid").and_then(|node| child(node, "topGridDeflate"))
             {
@@ -491,15 +505,16 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
                         } else {
                             None
                         };
+                        let gen_biome = map.generation_biome().to_string();
                         match hill {
-                            Some(hill) if !world_seed.is_empty() && !map.biome.is_empty() => {
+                            Some(hill) if !world_seed.is_empty() && !gen_biome.is_empty() => {
                                 match terrain::analyze(
                                     &world_seed,
                                     map.tile,
                                     map.size_x,
                                     map.size_z,
                                     hill,
-                                    &map.biome,
+                                    &gen_biome,
                                     &cells.copy(),
                                 ) {
                                     Ok(greening) => {
@@ -1023,6 +1038,18 @@ fn parse_vec3(raw: &str, fallback: Vec3) -> Vec3 {
 // PlanetRestoration is a world component. Each `<li>` under `<tiles>` is one
 // world tile. `removed` is cumulative pollution fraction (1.0 = one full tile).
 // `cleared` stays true once a write of ours left the tile at zero.
+fn read_original_biome(map: Node) -> Option<String> {
+    let component = descendants(map, "li").find(|li| {
+        attr(*li, "Class").is_some_and(|class| class.ends_with("BiomeTransitionMapComponent"))
+    })?;
+    let original = child_value(component, "poluxBiomeOriginal");
+    if original.is_empty() {
+        None
+    } else {
+        Some(original)
+    }
+}
+
 fn read_adjacent_removed(map: Node) -> Option<f64> {
     let component = descendants(map, "li").find(|li| {
         attr(*li, "Class").is_some_and(|class| class.ends_with("RestorationMapComponent"))
@@ -1142,12 +1169,21 @@ fn read_abandoned_entry(entry: Node) -> AbandonedMap {
         None
     };
 
+    let biome = child_value(entry, "biome");
+    let original = child_value(entry, "originalBiome");
+    let original_biome = if !original.is_empty() && original != biome {
+        Some(original)
+    } else {
+        None
+    };
+
     AbandonedMap {
         unique_id: read_i32(entry, "uniqueId"),
         tile: read_i32(entry, "tileId"),
         size_x: read_i32(entry, "sizeX"),
         size_z: read_i32(entry, "sizeZ"),
-        biome: child_value(entry, "biome"),
+        biome,
+        original_biome,
         hilliness: child_value(entry, "hilliness"),
         pollution_at_gen: child(entry, "pollutionAtGen")
             .map(|node| parse_double(&value(node)))
@@ -1236,6 +1272,63 @@ fn group_int(value: i64) -> String {
 
 #[cfg(test)]
 mod restoration_tests {
+    #[test]
+    fn reads_original_biome_from_biome_transition_component() {
+        for (xml, expected) in [
+            ("<map/>", None),
+            (
+                "<map><li Class='BetterRimworlds.PoluxKeeper.BiomeTransitionMapComponent'/></map>",
+                None,
+            ),
+            (
+                "<map><li Class='BetterRimworlds.PoluxKeeper.BiomeTransitionMapComponent'><poluxBiomeOriginal>Desert</poluxBiomeOriginal></li></map>",
+                Some("Desert".to_string()),
+            ),
+        ] {
+            let doc = roxmltree::Document::parse(xml).unwrap();
+            assert_eq!(super::read_original_biome(doc.root_element()), expected);
+        }
+    }
+
+    #[test]
+    fn reads_original_biome_on_abandoned_map_entries() {
+        let xml = r#"
+            <save>
+              <world>
+                <components>
+                  <li Class="BetterRimworlds.PoluxKeeper.PlanetRestoration">
+                    <abandonedMaps>
+                      <li>
+                        <uniqueId>1</uniqueId>
+                        <tileId>26607</tileId>
+                        <sizeX>250</sizeX>
+                        <sizeZ>250</sizeZ>
+                        <biome>TemperateForest</biome>
+                        <originalBiome>Desert</originalBiome>
+                      </li>
+                      <li>
+                        <uniqueId>2</uniqueId>
+                        <tileId>26608</tileId>
+                        <sizeX>250</sizeX>
+                        <sizeZ>250</sizeZ>
+                        <biome>Desert</biome>
+                        <originalBiome>Desert</originalBiome>
+                      </li>
+                    </abandonedMaps>
+                  </li>
+                </components>
+              </world>
+            </save>
+        "#;
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        let maps = read_abandoned_maps(doc.root_element());
+        assert_eq!(maps.len(), 2);
+        assert_eq!(maps[0].biome, "TemperateForest");
+        assert_eq!(maps[0].original_biome.as_deref(), Some("Desert"));
+        assert_eq!(maps[1].biome, "Desert");
+        assert_eq!(maps[1].original_biome, None);
+    }
+
     #[test]
     fn adjacent_effort_distinguishes_missing_empty_and_repeated_cleanup() {
         for (xml, expected) in [
