@@ -40,8 +40,39 @@ public sealed class CompImperialPassengerTransporter : CompTransporter
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
             innerContainer ??= new ThingOwner<Thing>(this);
+            ReconcileLeftToLoadWithContents();
             if (groupID == 0 && leftToLoad == null && innerContainer.Count == 0)
                 groupID = -1;
+        }
+    }
+
+    // Older saves can still list cargo as waiting to load after it has already
+    // been moved into the container, which blocks the shuttle from launching.
+    private void ReconcileLeftToLoadWithContents()
+    {
+        if (leftToLoad == null || innerContainer == null)
+            return;
+
+        for (int i = leftToLoad.Count - 1; i >= 0; i--)
+        {
+            TransferableOneWay transferable = leftToLoad[i];
+            if (transferable?.things == null)
+            {
+                leftToLoad.RemoveAt(i);
+                continue;
+            }
+
+            int alreadyLoaded = transferable.things
+                .Where(thing => thing != null && innerContainer.Contains(thing))
+                .Sum(thing => thing.stackCount);
+            if (alreadyLoaded <= 0)
+                continue;
+
+            int remaining = transferable.CountToTransfer - alreadyLoaded;
+            if (remaining <= 0)
+                leftToLoad.RemoveAt(i);
+            else
+                transferable.AdjustTo(remaining);
         }
     }
 
@@ -59,9 +90,10 @@ public sealed class CompImperialPassengerTransporter : CompTransporter
 // Reuse vanilla's shuttle manifest and boarding jobs, not its quest or launch logic.
 public sealed class CompImperialPassengerShuttle : CompShuttle
 {
-    private const int MaxPolluxSeedStacks = 6;
-    private const int MaxPolluxSeeds = 450;
-    private const string PolluxSeedDefName = "PoluxSeed";
+    private const int MaxPoluxSeedStacks = 6;
+    private const int MaxPoluxSeeds = 450;
+    private const string PoluxSeedDefName = "PoluxSeed";
+    private const string FertilizerPackDefName = "CBC_FertilizerPack";
 
     internal static ThingDef ShuttleDef =>
         DefDatabase<ThingDef>.GetNamed("PoluxKeeper_ImperialLandedShuttle");
@@ -96,8 +128,11 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
             return false;
         if (IsPassenger(thing))
             return true;
-        if (thing?.def?.defName != PolluxSeedDefName && !IsMeal(thing))
+        if (thing?.def?.defName != PoluxSeedDefName && !IsMeal(thing) &&
+            thing?.def?.defName != FertilizerPackDefName)
+        {
             return false;
+        }
 
         if (IsMeal(thing))
             return true;
@@ -108,9 +143,9 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
 
         IEnumerable<Thing> otherCargo = transporter.innerContainer
             .Concat(transporter.leftToLoad?.SelectMany(entry => entry.things) ?? Enumerable.Empty<Thing>())
-            .Where(item => item != thing && item.def.defName == PolluxSeedDefName);
-        return otherCargo.Count() < MaxPolluxSeedStacks &&
-            otherCargo.Sum(item => item.stackCount) + thing.stackCount <= MaxPolluxSeeds;
+            .Where(item => item != thing && item.def.defName == PoluxSeedDefName);
+        return otherCargo.Count() < MaxPoluxSeedStacks &&
+            otherCargo.Sum(item => item.stackCount) + thing.stackCount <= MaxPoluxSeeds;
     }
 
     private static bool IsMeal(Thing thing) =>
@@ -318,7 +353,8 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         if (Transporter?.innerContainer == null || Transporter.AnythingLeftToLoad ||
             Transporter.innerContainer.Count == 0 ||
             Transporter.innerContainer.Any(thing => !IsPassenger(thing) &&
-                thing.def.defName != PolluxSeedDefName && !IsMeal(thing)))
+                thing.def.defName != PoluxSeedDefName &&
+                thing.def.defName != FertilizerPackDefName && !IsMeal(thing)))
             return "PoluxKeeper_Shuttle_WaitForPassengers".Translate();
         if (IsVessel
             ? GenAdj.OccupiedRect(parent.Position, parent.Rotation, parent.def.size).Any(c => c.Roofed(parent.Map))
