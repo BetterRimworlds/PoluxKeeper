@@ -21,6 +21,20 @@ namespace BetterRimworlds.PoluxKeeper;
 
 public class MainTabWindow_CleanupRecord : MainTabWindow
 {
+    private enum TileColonyState
+    {
+        None,
+        OtherActiveColony,
+        CurrentColony
+    }
+
+    private const float TileTextPadding = 4f;
+
+    private static readonly Color CurrentColonyBackground = new Color(0.65f, 0.10f, 0.10f, 0.25f);
+    private static readonly Color CurrentColonyText = new Color(1f, 0.42f, 0.40f);
+    private static readonly Color ActiveColonyBackground = new Color(0.80f, 0.40f, 0.05f, 0.25f);
+    private static readonly Color ActiveColonyText = new Color(1f, 0.68f, 0.22f);
+
     private readonly List<RestoredTile> tiles = new List<RestoredTile>();
     private readonly List<AbandonedMapStats> leftMaps = new List<AbandonedMapStats>();
     private Vector2 scroll;
@@ -69,7 +83,7 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
         if (tiles.Count == 0)
             listing.Label("PoluxKeeper_CleanupNoTiles".Translate());
         for (int i = 0; i < tiles.Count; i++)
-            listing.Label(TileLine(tiles[i]));
+            DrawTileLine(listing, tiles[i]);
 
         listing.GapLine(12f);
         listing.Label("PoluxKeeper_LeftMaps".Translate());
@@ -94,8 +108,9 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
         height += LineHeight("PoluxKeeper_CleanupTiles".Translate(), width);
         if (tiles.Count == 0)
             height += LineHeight("PoluxKeeper_CleanupNoTiles".Translate(), width);
+        float tileTextWidth = Mathf.Max(width - TileTextPadding * 2f, 1f);
         for (int i = 0; i < tiles.Count; i++)
-            height += LineHeight(TileLine(tiles[i]), width);
+            height += LineHeight(TileLine(tiles[i]), tileTextWidth) + 2f;
 
         height += 12f;
         height += LineHeight("PoluxKeeper_LeftMaps".Translate(), width);
@@ -110,6 +125,73 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
         }
 
         return Mathf.Max(height + 8f, 1f);
+    }
+
+    private static void DrawTileLine(Listing_Standard listing, RestoredTile tile)
+    {
+        string text = TileLine(tile);
+        float textWidth = Mathf.Max(listing.ColumnWidth - TileTextPadding * 2f, 1f);
+        float height = LineHeight(text, textWidth);
+        Rect rect = listing.GetRect(height);
+
+        TileColonyState state = GetColonyState(tile);
+        if (state != TileColonyState.None)
+        {
+            Color bgColor = state == TileColonyState.CurrentColony
+                ? CurrentColonyBackground
+                : ActiveColonyBackground;
+            Widgets.DrawBoxSolid(rect, bgColor);
+        }
+
+        Rect labelRect = new Rect(rect.x + TileTextPadding, rect.y, textWidth, rect.height);
+        Color prevColor = GUI.color;
+        if (state == TileColonyState.CurrentColony)
+            GUI.color = CurrentColonyText;
+        else if (state == TileColonyState.OtherActiveColony)
+            GUI.color = ActiveColonyText;
+
+        try
+        {
+            Widgets.Label(labelRect, text);
+        }
+        finally
+        {
+            GUI.color = prevColor;
+        }
+
+        listing.Gap(listing.verticalSpacing);
+    }
+
+    private static TileColonyState GetColonyState(RestoredTile tile)
+    {
+        if (tile == null || tile.tileId < 0)
+            return TileColonyState.None;
+
+        Map currentMap = Find.CurrentMap;
+        if (IsColonyOnTile(currentMap, tile))
+            return TileColonyState.CurrentColony;
+
+        List<Map> maps = Find.Maps;
+        if (maps == null)
+            return TileColonyState.None;
+
+        for (int i = 0; i < maps.Count; i++)
+        {
+            Map map = maps[i];
+            if (map != currentMap && IsColonyOnTile(map, tile))
+                return TileColonyState.OtherActiveColony;
+        }
+
+        return TileColonyState.None;
+    }
+
+    private static bool IsColonyOnTile(Map map, RestoredTile tile)
+    {
+        if (map == null || !map.IsPlayerHome || !map.Tile.Valid)
+            return false;
+
+        int mapLayerId = map.Tile.Layer?.LayerID ?? 0;
+        return map.Tile.tileId == tile.tileId && mapLayerId == tile.layerId;
     }
 
     private static float LineHeight(string text, float width)
