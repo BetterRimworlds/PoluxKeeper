@@ -71,6 +71,26 @@ mechanites into its 3x3 footprint that kill any growth except the Polux tree it
 is fitted to, clearing adjacent sowing blockers within a day or so. Deconstruct
 the harness first if you want to remove its tree permanently.
 
+### Biome restoration
+
+As Polux terraformers restore a surface colony's open natural ground cover, the
+map's biome (and its world tile) advances automatically through climate-matched
+stages (enabled by default in mod settings):
+
+- **Arid ladder**: Extreme Desert → Desert (25% ground cover) → Arid Shrubland
+  (50%) → Temperate Forest, Tropical Rainforest (≥ 24°C), or Boreal Forest
+  (≤ 0°C) at 75%.
+- **Cold ladder**: Ice Sheet → Tundra (25%) → Boreal Forest (or Temperate
+  Forest at ≥ 10°C) at 65%.
+- **Scarlands**: Advances to a temperature-matched forest at 65%.
+
+Intermediate transitions require ground pollution at or below 50%, and forested
+climax transitions require ground pollution at or below 25%. Each transition
+updates the world tile's primary biome and terrain layer, nudges minimum
+rainfall to match the new biome, resets wild plant spawner caches so new flora
+and wildlife match the restored biome, and sends a positive event letter. Select
+any Polux terraformer to see the colony's progress toward the next biome.
+
 ## Harvesting
 
 A Polux tree takes 70 growing days to mature. Until it reaches 100% growth the

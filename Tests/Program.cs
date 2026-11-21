@@ -382,3 +382,76 @@ Assert(ImperialShipmentRules.EstimateFlightTicks(200f) == 24000,
     "200-tile planet-wide flight computes smoothly without 70-tile cap");
 
 Console.WriteLine("All imperial-logistics assertions passed.");
+
+// BiomeProgressionRules tests
+{
+    // 1. Terrain ground scoring and exclusions
+    Assert(BiomeProgressionRules.TerrainGroundScore("Sand", 0f, true, false, false, false, false, out bool cSand) == 0.0 && cSand,
+        "Sand counts as land with score 0");
+    Assert(BiomeProgressionRules.TerrainGroundScore("Gravel", 0.7f, true, false, false, false, false, out bool cGravel) == 0.25 && cGravel,
+        "Gravel scores 0.25");
+    Assert(BiomeProgressionRules.TerrainGroundScore("MossyTerrain", 1.0f, true, false, false, false, false, out bool cMoss) == 0.50 && cMoss,
+        "MossyTerrain scores 0.50");
+    Assert(BiomeProgressionRules.TerrainGroundScore("MarshyTerrain", 1.0f, true, false, false, false, false, out bool cMarsh) == 0.75 && cMarsh,
+        "MarshyTerrain scores 0.75");
+    Assert(BiomeProgressionRules.TerrainGroundScore("Soil", 1.0f, true, false, false, false, false, out bool cSoil) == 0.90 && cSoil,
+        "Soil scores 0.90");
+    Assert(BiomeProgressionRules.TerrainGroundScore("SoilRich", 1.4f, true, false, false, false, false, out bool cRich) == 1.0 && cRich,
+        "SoilRich scores 1.0");
+    Assert(BiomeProgressionRules.TerrainGroundScore("Granite_Rough", 0f, false, false, false, false, false, out bool cRough) == 0.0 && cRough,
+        "Rough stone counts as barren land");
+    Assert(BiomeProgressionRules.TerrainGroundScore("WaterShallow", 0f, true, true, false, false, false, out bool cWater) == 0.0 && !cWater,
+        "Water excluded from land count");
+    Assert(BiomeProgressionRules.TerrainGroundScore("Soil", 1.0f, true, false, false, false, true, out bool cRock) == 0.0 && !cRock,
+        "Mineable rock excluded from land count");
+    Assert(BiomeProgressionRules.TerrainGroundScore("WoodPlankFloor", 0f, false, false, false, true, false, out bool cFloor) == 0.0 && !cFloor,
+        "Artificial floor without natural under-terrain excluded");
+
+    // 2. Requires terraformer activity before changing any biome
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("ExtremeDesert", 20f, 0.95, 0.0, false) == null,
+        "No biome transition without terraformer activity");
+
+    // 3. Arid ladder steps cleanly with temperature-aware climax
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("ExtremeDesert", 20f, 0.24, 0.0, true) == null,
+        "ExtremeDesert below 25% stays ExtremeDesert");
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("ExtremeDesert", 20f, 0.25, 0.0, true) == "Desert",
+        "ExtremeDesert at 25% becomes Desert");
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("Desert", 20f, 0.50, 0.0, true) == "AridShrubland",
+        "Desert at 50% becomes AridShrubland");
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("AridShrubland", 18f, 0.75, 0.0, true) == "TemperateForest",
+        "Mild AridShrubland at 75% becomes TemperateForest");
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("AridShrubland", 28f, 0.75, 0.0, true) == "TropicalRainforest",
+        "Hot AridShrubland at 75% becomes TropicalRainforest");
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("AridShrubland", -5f, 0.75, 0.0, true) == "BorealForest",
+        "Cold AridShrubland at 75% becomes BorealForest");
+
+    // 4. Cold ladder
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("IceSheet", -20f, 0.25, 0.0, true) == "Tundra",
+        "IceSheet at 25% becomes Tundra");
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("Tundra", -8f, 0.65, 0.0, true) == "BorealForest",
+        "Cold Tundra at 65% becomes BorealForest");
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("Tundra", 12f, 0.65, 0.0, true) == "TemperateForest",
+        "Warm Tundra at 65% becomes TemperateForest");
+
+    // 5. Scarlands (Odyssey)
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("Scarlands", 16f, 0.65, 0.10, true) == "TemperateForest",
+        "Clean Scarlands at 65% becomes TemperateForest");
+
+    // 6. Pollution gating
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("AridShrubland", 18f, 0.85, 0.30, true) == null,
+        "Forested climax blocked above 25% pollution");
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("ExtremeDesert", 20f, 0.90, 0.40, true) == "AridShrubland",
+        "Intermediate steps advance up to 50% pollution, but climax waits for <=25% pollution");
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("ExtremeDesert", 20f, 0.90, 0.10, true) == "TemperateForest",
+        "Heavily terraformed clean legacy map advances directly to final biome");
+
+    // 7. Terminal and unsupported biomes stay untouched
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("TemperateForest", 18f, 1.0, 0.0, true) == null,
+        "TemperateForest is terminal");
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("SeaIce", -20f, 1.0, 0.0, true) == null,
+        "SeaIce is not transitioned");
+    Assert(BiomeProgressionRules.EvaluateTargetBiome("CustomModdedBiome", 18f, 1.0, 0.0, true) == null,
+        "Unknown/modded biomes are left untouched");
+}
+
+Console.WriteLine("All biome-progression assertions passed.");

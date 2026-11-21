@@ -7,6 +7,7 @@
 	<PoluxKeeper_FindOtherTrees>Find other Polux trees</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>Select and center the next Polux tree on this map.</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>Show Polux tree markers at far zoom</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_EnableBiomeTransition>Advance map biome as Polux terraformers restore ground cover</PoluxKeeper_EnableBiomeTransition>
 	<PoluxKeeper_ReadyToHarvest>Fully grown - ready to harvest</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>Cannot be harvested until fully grown</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>Toxic rain takes {0} of the pollution on each neighboring world tile</PoluxKeeper_ToxicRainPercent>
@@ -87,4 +88,8 @@
 	<PoluxKeeper_TerraformerStatus>Pollution rehabilitated: {0} units ({1} fertilizer packs)</PoluxKeeper_TerraformerStatus>
 	<PoluxKeeper_TerraformerEjected>Fertilizer packs ejected: {0}</PoluxKeeper_TerraformerEjected>
 	<PoluxKeeper_TerraformerNoTree>Inactive: no polux tree on this cell.</PoluxKeeper_TerraformerNoTree>
+	<PoluxKeeper_BiomeChangedLetterLabel>Biome transformed: {0}</PoluxKeeper_BiomeChangedLetterLabel>
+	<PoluxKeeper_BiomeChangedLetter>Polux terraforming has restored enough fertile ground ({2}% ground cover) to transform this colony's biome from {0} to {1}.\n\nWild plants, wildlife, and weather patterns will gradually shift to match the new biome, and the world map now reflects the restored terrain.</PoluxKeeper_BiomeChangedLetter>
+	<PoluxKeeper_BiomeProgress>Biome restoration: {1}% / {2}% ground cover toward {0}</PoluxKeeper_BiomeProgress>
+	<PoluxKeeper_BiomeProgressBlockedByPollution>Biome restoration: {1}% / {2}% ground cover toward {0} (clean pollution below {4}%, currently {3}%)</PoluxKeeper_BiomeProgressBlockedByPollution>
 </LanguageData>

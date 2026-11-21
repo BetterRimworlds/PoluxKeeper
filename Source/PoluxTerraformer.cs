@@ -328,6 +328,8 @@ public class Building_PoluxRootEnricher : Building
     private int totalPacksApplied;
     private int totalPacksEjected;
     private bool wasteAutomationEnabled;
+
+    public int TotalPacksApplied => totalPacksApplied;
     private bool wasteRuptureFailed;
 
     public bool WasteAutomationEnabled => wasteAutomationEnabled;
@@ -505,6 +507,10 @@ public class Building_PoluxRootEnricher : Building
 
         if (tree != null && totalPacksEjected > 0)
             status += "\n" + "PoluxKeeper_TerraformerEjected".Translate(totalPacksEjected);
+
+        string biomeProgress = Map?.GetComponent<BiomeTransitionMapComponent>()?.GetInspectLine();
+        if (!string.IsNullOrEmpty(biomeProgress))
+            status += "\n" + biomeProgress;
 
         CompPollutionPump pump = tree?.GetComp<CompPollutionPump>();
         string pumpInspect = pump?.CompInspectStringExtra();

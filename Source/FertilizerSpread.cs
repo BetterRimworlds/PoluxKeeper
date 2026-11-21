@@ -175,5 +175,7 @@ public static class PoluxFertilizerSpread
             map.terrainGrid.SetUnderTerrain(cell, target);
         else
             map.terrainGrid.SetTerrain(cell, target);
+
+        map.GetComponent<BiomeTransitionMapComponent>()?.NotifyTerrainImproved();
     }
 }
