@@ -6,10 +6,9 @@ using Verse.AI;
 
 namespace BetterRimworlds.PoluxKeeper;
 
-// Hauls up to 5 wastepacks (preferring central storage) and distributes one to
-// each reserved Polux tree in turn, dropping a single pack at a time and
-// invoking the vanilla dissolution effect. A pack is never destroyed while
-// carried by a pawn.
+// Hauls up to 5 wastepacks and distributes one to each reserved Polux tree in
+// turn, dropping a single pack at a time and invoking the vanilla dissolution
+// effect. A pack is never destroyed while carried by a pawn.
 public class JobDriver_DeliverWastepack : JobDriver
 {
     private const TargetIndex PackInd = TargetIndex.A;

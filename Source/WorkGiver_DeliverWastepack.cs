@@ -5,9 +5,8 @@ using Verse.AI;
 
 namespace BetterRimworlds.PoluxKeeper;
 
-// Hauls up to 5 toxic wastepacks (preferring central storage) and distributes
-// one to a clear cell beside each ready opted-in Polux terraformer in one trip.
-// Priority sits below HaulGeneral so loose packs are hauled to storage first.
+// Hauls up to 5 toxic wastepacks and distributes one to a clear cell beside
+// each ready opted-in Polux terraformer in one trip.
 public class WorkGiver_DeliverWastepack : WorkGiver_Scanner
 {
     private readonly List<PoluxWasteStop> batchStops = new List<PoluxWasteStop>();

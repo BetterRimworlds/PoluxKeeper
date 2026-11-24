@@ -55,13 +55,10 @@ public sealed class PoluxWasteCoordinator
     private readonly Dictionary<int, Readiness> readiness =
         new Dictionary<int, Readiness>();
     private readonly List<IntVec3> dropCells = new List<IntVec3>();
-    private readonly List<Thing> storedCandidates = new List<Thing>();
-    private readonly List<Thing> looseCandidates = new List<Thing>();
+    private readonly List<Thing> sourceCandidates = new List<Thing>();
     private bool claimsRebuilt;
     private int anyWastepackTick = -1;
     private bool anyWastepack;
-    private int storageCacheTick = -1;
-    private bool storageHasSpace;
     private bool? hasEnabledTreeCache;
     private Pawn sourceCachePawn;
     private int sourceCacheTick = -1;
@@ -86,8 +83,6 @@ public sealed class PoluxWasteCoordinator
         claimsRebuilt = false;
         anyWastepackTick = -1;
         anyWastepack = false;
-        storageCacheTick = -1;
-        storageHasSpace = false;
         hasEnabledTreeCache = null;
         sourceCachePawn = null;
         sourceCacheTick = -1;
@@ -765,36 +760,17 @@ public sealed class PoluxWasteCoordinator
         }
 
         List<Thing> packs = map.listerThings.ThingsOfDef(def);
-        storedCandidates.Clear();
-        looseCandidates.Clear();
+        sourceCandidates.Clear();
 
         for (int i = 0; i < packs.Count; i++)
         {
             Thing candidate = packs[i];
-            if (!IsCheapValidSource(pawn, candidate))
-                continue;
-
-            if (candidate.IsInAnyStorage())
-                storedCandidates.Add(candidate);
-            else
-                looseCandidates.Add(candidate);
+            if (IsCheapValidSource(pawn, candidate))
+                sourceCandidates.Add(candidate);
         }
 
-        // Always prefer wastepacks already hauled into central storage.
-        if (storedCandidates.Count > 0)
-            pack = FindBestFromCandidates(pawn, def, storedCandidates, desiredBatch);
-
-        // Fall back to loose wastepacks only when no stored pack was usable AND
-        // no configured wastepack storage with free space is waiting for normal
-        // hauling to fill it first.
-        if (pack == null &&
-            looseCandidates.Count > 0 &&
-            PoluxWasteBatchRules.ShouldUseLoosePacks(
-                hasStoredPacks: false,
-                hasConfiguredStorageWithSpace: HasConfiguredWastepackStorageWithSpace(def)))
-        {
-            pack = FindBestFromCandidates(pawn, def, looseCandidates, desiredBatch);
-        }
+        if (sourceCandidates.Count > 0)
+            pack = FindBestFromCandidates(pawn, def, sourceCandidates, desiredBatch);
 
         StoreSourceCache(pawn, now, desiredBatch, pack);
         return pack != null;
@@ -885,59 +861,6 @@ public sealed class PoluxWasteCoordinator
         return pawn.CanReserve(thing, 1, -1, null, false);
     }
 
-    private bool HasConfiguredWastepackStorageWithSpace(ThingDef def)
-    {
-        int now = Now;
-        if (storageCacheTick == now)
-            return storageHasSpace;
-
-        storageCacheTick = now;
-        storageHasSpace = false;
-
-        List<SlotGroup> groups = map.haulDestinationManager?.AllGroupsListForReading;
-        if (groups == null || def == null)
-            return false;
-
-        for (int i = 0; i < groups.Count; i++)
-        {
-            SlotGroup group = groups[i];
-            if (group?.Settings == null || !group.Settings.AllowedToAccept(def))
-                continue;
-
-            List<IntVec3> cells = group.CellsList;
-            for (int c = 0; c < cells.Count; c++)
-            {
-                IntVec3 cell = cells[c];
-                if (!cell.InBounds(map) || !cell.Standable(map))
-                    continue;
-
-                int maxItems = cell.GetMaxItemsAllowedInCell(map);
-                List<Thing> things = map.thingGrid.ThingsListAtFast(cell);
-                int itemCount = 0;
-                for (int t = 0; t < things.Count; t++)
-                {
-                    Thing item = things[t];
-                    if (item.def.category != ThingCategory.Item)
-                        continue;
-                    itemCount++;
-                    if (item.def == def && item.stackCount < def.stackLimit)
-                    {
-                        storageHasSpace = true;
-                        return true;
-                    }
-                }
-
-                if (itemCount < maxItems)
-                {
-                    storageHasSpace = true;
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
     private bool IsPackClaimed(Thing pack, Job ignoreJob = null)
     {
         foreach (PoluxWasteClaim claim in claims.Values)
@@ -1015,8 +938,6 @@ public sealed class PoluxWasteCoordinator
         if (def == null)
             return false;
 
-        bool hasStored = false;
-        bool hasLoose = false;
         List<Thing> packs = map.listerThings.ThingsOfDef(def);
         for (int i = 0; i < packs.Count; i++)
         {
@@ -1027,24 +948,6 @@ public sealed class PoluxWasteCoordinator
             if (dissolution == null || dissolution.InAtomizer)
                 continue;
 
-            if (pack.IsInAnyStorage())
-            {
-                hasStored = true;
-                break;
-            }
-            hasLoose = true;
-        }
-
-        if (hasStored)
-        {
-            anyWastepack = true;
-            return true;
-        }
-
-        if (hasLoose && PoluxWasteBatchRules.ShouldUseLoosePacks(
-                hasStoredPacks: false,
-                hasConfiguredStorageWithSpace: HasConfiguredWastepackStorageWithSpace(def)))
-        {
             anyWastepack = true;
             return true;
         }

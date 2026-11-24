@@ -457,7 +457,7 @@ Console.WriteLine("All imperial-logistics assertions passed.");
 Console.WriteLine("All biome-progression assertions passed.");
 
 // =========================================================================
-// Polux Waste Batch Delivery & Storage-First Rules tests
+// Polux Waste Batch Delivery tests
 // =========================================================================
 {
     // 1. Batch sizing caps at 5, pawn carry capacity, and source stack count
@@ -468,22 +468,12 @@ Console.WriteLine("All biome-progression assertions passed.");
     Assert(PoluxWasteBatchRules.ComputeBatchCapacity(0, 5) == 0, "Zero carry capacity -> 0");
     Assert(PoluxWasteBatchRules.ComputeBatchCapacity(5, 0) == 0, "Empty stack -> 0");
 
-    // 2. Storage-first source selection with loose-pack fallback
-    Assert(!PoluxWasteBatchRules.ShouldUseLoosePacks(hasStoredPacks: true, hasConfiguredStorageWithSpace: true),
-        "Never use loose packs when stored packs are available");
-    Assert(!PoluxWasteBatchRules.ShouldUseLoosePacks(hasStoredPacks: true, hasConfiguredStorageWithSpace: false),
-        "Never use loose packs when stored packs exist even if storage is full");
-    Assert(!PoluxWasteBatchRules.ShouldUseLoosePacks(hasStoredPacks: false, hasConfiguredStorageWithSpace: true),
-        "Wait for HaulGeneral to move loose packs into configured empty/open storage first");
-    Assert(PoluxWasteBatchRules.ShouldUseLoosePacks(hasStoredPacks: false, hasConfiguredStorageWithSpace: false),
-        "Fall back to loose packs when no wastepack storage with space is configured");
-
-    // 3. Preferred minimum stack favors full stacks of 5 over partial stacks of 1
+    // 2. Preferred minimum stack favors full stacks of 5 over partial stacks of 1
     Assert(PoluxWasteBatchRules.PreferredMinimumStack(5, 5) == 5, "Prefer full stack of 5 when available");
     Assert(PoluxWasteBatchRules.PreferredMinimumStack(3, 5) == 3, "Prefer largest stack (3) when no 5-stack exists");
     Assert(PoluxWasteBatchRules.PreferredMinimumStack(5, 2) == 2, "Cap preferred stack at desired batch");
 
-    // 4. Greedy nearest-neighbor route ordering from pickup point
+    // 3. Greedy nearest-neighbor route ordering from pickup point
     var points = new List<PoluxRoutePoint>
     {
         new PoluxRoutePoint(0, 30, 0),

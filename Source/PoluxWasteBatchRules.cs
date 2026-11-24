@@ -17,9 +17,8 @@ public readonly struct PoluxRoutePoint
     }
 }
 
-// Pure rules for multi-tree wastepack batching and storage-first source
-// selection. Kept free of Verse/RimWorld types so the standalone test suite can
-// verify it directly.
+// Pure rules for multi-tree wastepack batching. Kept free of Verse/RimWorld
+// types so the standalone test suite can verify it directly.
 public static class PoluxWasteBatchRules
 {
     public const int MaxBatchSize = 5;
@@ -31,18 +30,6 @@ public static class PoluxWasteBatchRules
         if (pawnMaxCarry <= 0 || sourceStackCount <= 0)
             return 0;
         return Math.Min(MaxBatchSize, Math.Min(pawnMaxCarry, sourceStackCount));
-    }
-
-    // Prefer wastepacks already hauled into central storage. Only fall back to
-    // loose wastepacks when no wastepack storage with free space is configured,
-    // so normal Hauling moves loose packs into storage first.
-    public static bool ShouldUseLoosePacks(
-        bool hasStoredPacks,
-        bool hasConfiguredStorageWithSpace)
-    {
-        if (hasStoredPacks)
-            return false;
-        return !hasConfiguredStorageWithSpace;
     }
 
     // When choosing among candidate stacks, prefer stacks large enough to fill

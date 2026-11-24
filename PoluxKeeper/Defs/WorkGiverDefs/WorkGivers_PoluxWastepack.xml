@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Defs>
-  <!-- One colonist hauls up to 5 toxic wastepacks from storage (or loose
-       packs when no wastepack storage is set up) and distributes one to each
-       ready opted-in Polux tree. Priority sits below HaulGeneral (15) so loose
-       wastepacks are hauled to storage first. -->
+  <!-- One colonist hauls up to 5 toxic wastepacks and distributes one to each
+       ready opted-in Polux tree. The job itself is ordinary Hauling work. -->
   <WorkGiverDef>
     <defName>PoluxKeeper_DeliverWastepack</defName>
     <label>deliver toxic wastepacks to polux trees</label>
     <giverClass>BetterRimworlds.PoluxKeeper.WorkGiver_DeliverWastepack</giverClass>
     <workType>Hauling</workType>
-    <priorityInType>12</priorityInType>
+    <priorityInType>50</priorityInType>
     <verb>deliver</verb>
     <gerund>delivering</gerund>
     <requiredCapacities>
