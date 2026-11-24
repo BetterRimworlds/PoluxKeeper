@@ -1,19 +1,16 @@
+using System.Collections.Generic;
 using RimWorld;
 using Verse;
 using Verse.AI;
 
 namespace BetterRimworlds.PoluxKeeper;
 
-// Delivers exactly one toxic wastepack to a clear cell beside an opted-in
-// Polux terraformer. The terraformer is the scanned target; the actual work is
-// the normal Hauling work type.
+// Hauls up to 5 toxic wastepacks (preferring central storage) and distributes
+// one to a clear cell beside each ready opted-in Polux terraformer in one trip.
+// Priority sits below HaulGeneral so loose packs are hauled to storage first.
 public class WorkGiver_DeliverWastepack : WorkGiver_Scanner
 {
-    private Pawn cachedPawn;
-    private Plant cachedTree;
-    private Thing cachedPack;
-    private IntVec3 cachedCell;
-    private int cachedTick = -1;
+    private readonly List<PoluxWasteStop> batchStops = new List<PoluxWasteStop>();
 
     public override PathEndMode PathEndMode => PathEndMode.Touch;
 
@@ -49,15 +46,9 @@ public class WorkGiver_DeliverWastepack : WorkGiver_Scanner
         if (plant == null)
             return false;
 
-        if (!TryFindDelivery(pawn, plant, out Thing pack, out IntVec3 cell))
-            return false;
-
-        cachedPawn = pawn;
-        cachedTree = plant;
-        cachedPack = pack;
-        cachedCell = cell;
-        cachedTick = Find.TickManager.TicksGame;
-        return true;
+        PoluxWasteCoordinator coordinator = PoluxWasteUtility.CoordinatorFor(pawn?.Map);
+        return coordinator != null &&
+            coordinator.TryFindDelivery(pawn, plant, out _, out _);
     }
 
     public override Job JobOnThing(Pawn pawn, Thing t, bool forced = false)
@@ -71,67 +62,32 @@ public class WorkGiver_DeliverWastepack : WorkGiver_Scanner
         if (plant == null)
             return null;
 
-        Thing pack;
-        IntVec3 cell;
-        if (cachedTick == Find.TickManager.TicksGame &&
-            cachedPawn == pawn &&
-            cachedTree == plant &&
-            CanStillDeliver(pawn, plant, cachedPack, cachedCell))
-        {
-            pack = cachedPack;
-            cell = cachedCell;
-        }
-        else if (!TryFindDelivery(pawn, plant, out pack, out cell))
-        {
+        PoluxWasteCoordinator coordinator = PoluxWasteUtility.CoordinatorFor(pawn?.Map);
+        if (coordinator == null)
             return null;
-        }
+
+        batchStops.Clear();
+        if (!coordinator.TryFindBatchDelivery(pawn, plant, out Thing pack, batchStops) ||
+            batchStops.Count == 0)
+            return null;
 
         JobDef def = PoluxWasteUtility.DeliveryJobDef;
         if (def == null)
             return null;
 
-        Job job = JobMaker.MakeJob(def, pack, cell, plant);
-        job.count = 1;
+        PoluxWasteStop first = batchStops[0];
+        Job job = JobMaker.MakeJob(def, pack, first.Cell, first.Tree);
+        if (batchStops.Count > 1)
+        {
+            job.targetQueueA = new List<LocalTargetInfo>(batchStops.Count - 1);
+            job.targetQueueB = new List<LocalTargetInfo>(batchStops.Count - 1);
+            for (int i = 1; i < batchStops.Count; i++)
+            {
+                job.targetQueueA.Add(batchStops[i].Tree);
+                job.targetQueueB.Add(batchStops[i].Cell);
+            }
+        }
+        job.count = batchStops.Count;
         return job;
-    }
-
-    private bool TryFindDelivery(Pawn pawn, Plant tree, out Thing pack, out IntVec3 cell)
-    {
-        pack = null;
-        cell = IntVec3.Invalid;
-        PoluxWasteCoordinator coordinator = PoluxWasteUtility.CoordinatorFor(pawn?.Map);
-        if (coordinator == null)
-            return false;
-        return coordinator.TryFindDelivery(pawn, tree, out pack, out cell);
-    }
-
-    // Recheck the cached candidate without repeating the map-wide source
-    // search. JobOnThing is called immediately after HasJobOnThing.
-    private bool CanStillDeliver(Pawn pawn, Plant tree, Thing pack, IntVec3 cell)
-    {
-        if (pawn?.Map == null || pack == null || pack.Destroyed ||
-            !pack.SpawnedOrAnyParentSpawned || cell == IntVec3.Invalid)
-            return false;
-
-        PoluxWasteCoordinator coordinator = PoluxWasteUtility.CoordinatorFor(pawn.Map);
-        if (coordinator == null)
-            return false;
-        if (!coordinator.IsTreeReady(tree, false))
-            return false;
-        if (coordinator.HasOverlappingDelivery(tree))
-            return false;
-        if (!PoluxWasteUtility.IsCellClearForDrop(pawn.Map, cell))
-            return false;
-
-        CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
-        if (props == null ||
-            !PoluxWasteUtility.HasCleanDissolutionPocket(pawn.Map, tree, props, cell))
-            return false;
-
-        if (!pawn.CanReserve(tree, 1, -1, null, false))
-            return false;
-        if (!pawn.CanReserve(pack, 1, -1, null, false))
-            return false;
-        return pawn.CanReserve(cell, 1, -1, null, false);
     }
 }

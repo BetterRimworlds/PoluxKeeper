@@ -34,7 +34,7 @@
 	<PoluxKeeper_LeftAtGen>At generation: {0}% ({1} cells). Net removed: {2} cells</PoluxKeeper_LeftAtGen>
 	<PoluxKeeper_LeftAtGenUnknown>At generation: unknown</PoluxKeeper_LeftAtGenUnknown>
 	<PoluxKeeper_WasteAutomation>Automate wastepack delivery</PoluxKeeper_WasteAutomation>
-	<PoluxKeeper_WasteAutomationDesc>When enabled, a colonist hauls one toxic wastepack to a clear cell next to this tree and ruptures it, keeping up to two packs of pollution queued so the tree never waits for a hauler. This deliberately releases pollution instead of waiting for the pack to deteriorate. The pollution can spread through the tree's roots, anger nearby factions, and trigger wastepack incidents. Requires Biotech.</PoluxKeeper_WasteAutomationDesc>
+	<PoluxKeeper_WasteAutomationDesc>When enabled, colonists carry up to five toxic wastepacks at a time from storage (falling back to loose packs when no wastepack storage is set up), dropping and rupturing one next to each ready tree to keep up to two packs of pollution queued. Loose wastepacks are hauled to storage first. This deliberately releases pollution instead of waiting for the pack to deteriorate. The pollution can spread through the tree's roots, anger nearby factions, and trigger wastepack incidents. Requires Biotech.</PoluxKeeper_WasteAutomationDesc>
 	<PoluxKeeper_WasteStatus_Off>Wastepack automation: off</PoluxKeeper_WasteStatus_Off>
 	<PoluxKeeper_WasteStatus_Unavailable>Wastepack automation: unavailable (Biotech pollution is not active)</PoluxKeeper_WasteStatus_Unavailable>
 	<PoluxKeeper_WasteStatus_NoPump>Wastepack automation: this tree has no pollution pump</PoluxKeeper_WasteStatus_NoPump>

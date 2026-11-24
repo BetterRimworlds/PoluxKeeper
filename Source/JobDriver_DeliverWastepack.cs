@@ -6,18 +6,19 @@ using Verse.AI;
 
 namespace BetterRimworlds.PoluxKeeper;
 
-// Hauls exactly one wastepack from a normal source to the reserved cell, drops
-// it, and invokes the vanilla dissolution effect for that single pack. The
-// pack is never destroyed while it is still carried by a pawn.
+// Hauls up to 5 wastepacks (preferring central storage) and distributes one to
+// each reserved Polux tree in turn, dropping a single pack at a time and
+// invoking the vanilla dissolution effect. A pack is never destroyed while
+// carried by a pawn.
 public class JobDriver_DeliverWastepack : JobDriver
 {
     private const TargetIndex PackInd = TargetIndex.A;
     private const TargetIndex CellInd = TargetIndex.B;
     private const TargetIndex TreeInd = TargetIndex.C;
 
-    private PoluxWasteClaim claim;
-    private bool ruptured;
-    private bool pollutionIncreased;
+    private PoluxWasteClaim activeClaim;
+    private bool claimsInitialized;
+    private bool finished;
 
     private Plant Tree => job.targetC.Thing as Plant;
     private Thing Pack => job.targetA.Thing;
@@ -40,7 +41,35 @@ public class JobDriver_DeliverWastepack : JobDriver
             return false;
         if (!pawn.Reserve(job.targetC, job, 1, -1, null, errorOnFailed))
             return false;
-        return pawn.Reserve(job.targetA, job, 1, -1, null, errorOnFailed);
+        if (!pawn.Reserve(job.targetA, job, 1, -1, null, errorOnFailed))
+            return false;
+
+        // Reserve any additional queued stops; drop individual secondary stops
+        // if another job just took them instead of aborting the whole trip.
+        List<LocalTargetInfo> queueTrees = job.targetQueueA;
+        List<LocalTargetInfo> queueCells = job.targetQueueB;
+        if (queueTrees != null && queueCells != null)
+        {
+            int validQueued = Math.Min(queueTrees.Count, queueCells.Count);
+            while (queueTrees.Count > validQueued)
+                queueTrees.RemoveAt(queueTrees.Count - 1);
+            while (queueCells.Count > validQueued)
+                queueCells.RemoveAt(queueCells.Count - 1);
+
+            for (int i = validQueued - 1; i >= 0; i--)
+            {
+                if (!queueTrees[i].IsValid || !queueCells[i].IsValid ||
+                    !pawn.Reserve(queueTrees[i], job, 1, -1, null, false) ||
+                    !pawn.Reserve(queueCells[i], job, 1, -1, null, false))
+                {
+                    queueTrees.RemoveAt(i);
+                    queueCells.RemoveAt(i);
+                }
+            }
+        }
+
+        job.count = 1 + (job.targetQueueA?.Count ?? 0);
+        return true;
     }
 
     protected override IEnumerable<Toil> MakeNewToils()
@@ -48,167 +77,316 @@ public class JobDriver_DeliverWastepack : JobDriver
         globalFailConditions.Clear();
         globalFinishActions.Clear();
 
-        globalFinishActions.Add(condition =>
+        globalFinishActions.Add(_ =>
         {
-            Coordinator?.EndClaim(claim, condition == JobCondition.Succeeded && ruptured,
-                pollutionIncreased);
+            Coordinator?.EndAllClaimsForJob(job);
+            activeClaim = null;
         });
 
         if (CurToilIndex >= 0)
         {
             // Resuming after a load. The map and its things may not be spawned
-            // during SetupToils, so rebuild the claim on the first driver tick.
-            AddEndCondition(EnsureClaimOnLoad);
+            // during SetupToils, so rebuild the claims on the first driver tick.
+            AddEndCondition(EnsureClaimsOnLoad);
         }
 
         AddEndCondition(CommonFailCondition);
 
-        this.FailOnDestroyedOrNull(TreeInd);
-        this.FailOn(() => Tree == null || !Tree.Spawned);
-        this.FailOnDestroyedOrNull(PackInd);
-        this.FailOnForbidden(PackInd);
+        Toil claimToil = MakeClaimToil();
+        Toil gotoSource = Toils_Goto.GotoThing(
+                PackInd, PathEndMode.ClosestTouch, canGotoSpawnedParent: true)
+            .FailOnDestroyedOrNull(PackInd)
+            .FailOnForbidden(PackInd)
+            .FailOnSomeonePhysicallyInteracting(PackInd);
+        Toil startCarry = Toils_Haul.StartCarryThing(
+                PackInd,
+                putRemainderInQueue: false,
+                subtractNumTakenFromJobCount: true,
+                failIfStackCountLessThanJobCount: false,
+                reserve: true,
+                canTakeFromInventory: true)
+            .FailOnDestroyedOrNull(PackInd)
+            .FailOnForbidden(PackInd);
+        Toil verifyCarriedToil = MakeVerifyCarriedToil();
 
+        Toil prepareStopToil = ToilMaker.MakeToil("PoluxPrepareStop");
+        Toil gotoDropCell = Toils_Goto.GotoCell(CellInd, PathEndMode.OnCell);
+        Toil dropOnePackToil = ToilMaker.MakeToil("PoluxDropPack");
+        Toil ruptureOnePackToil = ToilMaker.MakeToil("PoluxRupturePack");
+        Toil afterStopsToil = ToilMaker.MakeToil("PoluxAfterStops");
+        Toil gotoReturnStorage = Toils_Goto.GotoCell(CellInd, PathEndMode.ClosestTouch);
+        Toil dropLeftoverToil = ToilMaker.MakeToil("PoluxDropLeftover");
+
+        ConfigurePrepareStopToil(prepareStopToil, afterStopsToil);
+        ConfigureGotoDropCell(gotoDropCell, prepareStopToil);
+        ConfigureDropOnePackToil(dropOnePackToil, prepareStopToil, afterStopsToil);
+        ConfigureRuptureOnePackToil(ruptureOnePackToil, prepareStopToil, afterStopsToil);
+        ConfigureAfterStopsToil(afterStopsToil);
+        ConfigureDropLeftoverToil(dropLeftoverToil);
+
+        yield return claimToil;
+        yield return gotoSource;
+        yield return startCarry;
+        yield return verifyCarriedToil;
+        yield return prepareStopToil;
+        yield return gotoDropCell;
+        yield return dropOnePackToil;
+        yield return ruptureOnePackToil;
+        yield return afterStopsToil;
+        yield return gotoReturnStorage;
+        yield return dropLeftoverToil;
+    }
+
+    private Toil MakeClaimToil()
+    {
         Toil claimToil = ToilMaker.MakeToil("PoluxWasteClaim");
         claimToil.initAction = () =>
         {
-            if (claim == null)
-                claim = Coordinator?.TryClaim(Tree, pawn, job, Pack, Cell);
-            if (claim == null)
+            PoluxWasteCoordinator coordinator = Coordinator;
+            if (coordinator == null || Pack == null || Pack.Destroyed || Pack.stackCount <= 0)
+            {
+                EndJobWith(JobCondition.Incompletable);
+                return;
+            }
+
+            List<PoluxWasteStop> requested = CollectPlannedStops();
+            List<PoluxWasteStop> claimed = new List<PoluxWasteStop>(requested.Count);
+            if (!coordinator.TryClaimBatch(pawn, job, Pack, requested, claimed) ||
+                claimed.Count == 0)
+            {
+                EndJobWith(JobCondition.Incompletable);
+                return;
+            }
+
+            int maxCarry = PoluxWasteCoordinator.MaxCarryFor(pawn);
+            int targetCount = PoluxWasteBatchRules.ComputeBatchCapacity(maxCarry, Pack.stackCount);
+            if (targetCount <= 0)
+            {
+                EndJobWith(JobCondition.Incompletable);
+                return;
+            }
+
+            while (claimed.Count > targetCount)
+            {
+                PoluxWasteStop excess = claimed[claimed.Count - 1];
+                claimed.RemoveAt(claimed.Count - 1);
+                PoluxWasteClaim excessClaim = coordinator.GetClaimForTree(excess.Tree, pawn, job);
+                coordinator.EndClaim(excessClaim, false, false);
+            }
+
+            WriteStopsToJob(claimed);
+            job.count = claimed.Count;
+            activeClaim = coordinator.GetClaimForTree(Tree, pawn, job);
+            claimsInitialized = true;
+            if (activeClaim == null)
                 EndJobWith(JobCondition.Incompletable);
         };
         claimToil.defaultCompleteMode = ToilCompleteMode.Instant;
-        yield return claimToil;
-
-        Toil gotoSource = Toils_Goto.GotoThing(
-                PackInd, PathEndMode.ClosestTouch, canGotoSpawnedParent: true)
-            .FailOnSomeonePhysicallyInteracting(PackInd);
-        yield return gotoSource;
-
-        yield return Toils_Haul.StartCarryThing(
-            PackInd,
-            putRemainderInQueue: false,
-            subtractNumTakenFromJobCount: true,
-            failIfStackCountLessThanJobCount: false,
-            reserve: true,
-            canTakeFromInventory: true);
-
-        yield return VerifySinglePackToil();
-        yield return Toils_Goto.GotoCell(CellInd, PathEndMode.OnCell);
-        yield return DropPackToil();
-        yield return RuptureToil();
+        return claimToil;
     }
 
-    private Toil VerifySinglePackToil()
+    private Toil MakeVerifyCarriedToil()
     {
-        Toil toil = ToilMaker.MakeToil("PoluxVerifySinglePack");
+        Toil toil = ToilMaker.MakeToil("PoluxVerifyCarriedPacks");
         toil.initAction = () =>
         {
             Thing carried = pawn.carryTracker.CarriedThing;
             if (carried == null ||
                 carried.def != PoluxWasteUtility.WastepackDef ||
-                carried.stackCount != 1)
+                carried.stackCount <= 0)
             {
                 EndJobWith(JobCondition.Incompletable);
                 return;
             }
 
-            if (claim != null)
+            // If fewer packs were picked up than planned stops, release excess
+            // trailing stops so other haulers can service those trees.
+            TrimExcessStops(carried.stackCount);
+
+            activeClaim = Coordinator?.GetClaimForTree(Tree, pawn, job);
+            if (activeClaim != null)
             {
-                claim.Pack = carried;
-                claim.Delivered = false;
+                activeClaim.Pack = carried;
+                activeClaim.Delivered = false;
             }
         };
         toil.defaultCompleteMode = ToilCompleteMode.Instant;
         return toil;
     }
 
-    private Toil DropPackToil()
+    private void ConfigurePrepareStopToil(Toil toil, Toil afterStopsToil)
     {
-        Toil toil = ToilMaker.MakeToil("PoluxDropPack");
+        toil.initAction = () =>
+        {
+            PoluxWasteCoordinator coordinator = Coordinator;
+            if (coordinator == null)
+            {
+                EndJobWith(JobCondition.Incompletable);
+                return;
+            }
+
+            for (int guard = 0; guard <= PoluxWasteBatchRules.MaxBatchSize + 2; guard++)
+            {
+                Thing carried = pawn.carryTracker.CarriedThing;
+                if (carried == null ||
+                    carried.def != PoluxWasteUtility.WastepackDef ||
+                    carried.stackCount <= 0)
+                {
+                    JumpToToil(afterStopsToil);
+                    return;
+                }
+
+                Plant tree = Tree;
+                activeClaim = coordinator.GetClaimForTree(tree, pawn, job);
+                if (IsTreeEligibleForStop(tree) && activeClaim != null)
+                {
+                    IntVec3 cell = Cell;
+                    if (IsCellReadyForStop(tree, cell))
+                    {
+                        activeClaim.Pack = carried;
+                        activeClaim.Cell = cell;
+                        activeClaim.Delivered = false;
+                        return;
+                    }
+
+                    // If the pre-selected cell became dirty or blocked while
+                    // servicing an earlier tree, pick another clear cell around
+                    // this same tree before giving up on it.
+                    if (coordinator.TryFindReplacementDropCell(
+                            pawn, tree, job, pawn.Position, out IntVec3 replacement) &&
+                        pawn.Reserve(replacement, job, 1, -1, null, false))
+                    {
+                        job.SetTarget(CellInd, replacement);
+                        activeClaim.Pack = carried;
+                        activeClaim.Cell = replacement;
+                        activeClaim.Delivered = false;
+                        return;
+                    }
+                }
+
+                // Skip this stop cleanly without dropping remaining packs.
+                coordinator.EndClaim(activeClaim, false, false);
+                activeClaim = null;
+                if (!TryAdvanceToNextStop())
+                {
+                    JumpToToil(afterStopsToil);
+                    return;
+                }
+            }
+
+            JumpToToil(afterStopsToil);
+        };
+        toil.defaultCompleteMode = ToilCompleteMode.Instant;
+    }
+
+    private void ConfigureGotoDropCell(Toil gotoDropCell, Toil prepareStopToil)
+    {
+        gotoDropCell.tickAction = () =>
+        {
+            if (!pawn.IsHashIntervalTick(15))
+                return;
+            if (!IsTreeEligibleForStop(Tree) ||
+                Coordinator?.GetClaimForTree(Tree, pawn, job) == null ||
+                !Cell.InAllowedArea(pawn))
+            {
+                JumpToToil(prepareStopToil);
+            }
+        };
+    }
+
+    private void ConfigureDropOnePackToil(
+        Toil toil,
+        Toil prepareStopToil,
+        Toil afterStopsToil)
+    {
         toil.initAction = () =>
         {
             Thing carried = pawn.carryTracker.CarriedThing;
             if (carried == null ||
                 carried.def != PoluxWasteUtility.WastepackDef ||
-                carried.stackCount != 1)
+                carried.stackCount <= 0)
             {
-                EndJobWith(JobCondition.Incompletable);
+                JumpToToil(afterStopsToil);
                 return;
             }
 
-            if (!CanRuptureAt(Cell))
-            {
-                EndJobWith(JobCondition.Incompletable);
-                return;
-            }
-
-            // Check and drop in the same toil: another stack cannot merge in
-            // between, and Direct placement refuses a blocked cell instead of
-            // silently falling back to a nearby one.
-            if (!PoluxWasteUtility.IsCellClearForDrop(pawn.Map, Cell) ||
+            if (!CanRuptureAt(Cell) ||
+                !PoluxWasteUtility.IsCellClearForDrop(pawn.Map, Cell) ||
                 !PoluxWasteUtility.HasCleanDissolutionPocket(
                     pawn.Map, Tree, PoluxWasteUtility.PumpProps(Tree), Cell))
             {
-                EndJobWith(JobCondition.Incompletable);
+                JumpToToil(prepareStopToil);
                 return;
             }
 
+            // Drop exactly 1 pack from the carried stack (which may hold up to 5)
+            // using Direct placement so it never falls back to a nearby cell.
             if (!pawn.carryTracker.TryDropCarriedThing(
-                    Cell, ThingPlaceMode.Direct, out Thing dropped) ||
-                dropped != carried ||
+                    Cell, 1, ThingPlaceMode.Direct, out Thing dropped) ||
+                dropped == null ||
+                dropped.def != PoluxWasteUtility.WastepackDef ||
                 !dropped.Spawned ||
                 dropped.Position != Cell ||
-                dropped.stackCount != 1)
+                dropped.stackCount != 1 ||
+                pawn.carryTracker.CarriedThing == dropped)
             {
-                EndJobWith(JobCondition.Incompletable);
+                JumpToToil(prepareStopToil);
                 return;
             }
 
-            // TryStartCarry already reserved the carried thing; keep it
-            // reserved while it sits on the ground. The reservation is released
-            // by the job tracker on success, failure, death, or downing.
+            // Keep the dropped pack reserved during the drop-to-rupture window.
             if (!pawn.Reserve(dropped, job, 1, 1, null, false))
             {
-                EndJobWith(JobCondition.Incompletable);
+                Coordinator?.EndClaim(activeClaim, false, false);
+                activeClaim = null;
+                if (TryAdvanceToNextStop())
+                    JumpToToil(prepareStopToil);
+                else
+                    JumpToToil(afterStopsToil);
                 return;
             }
 
-            if (claim != null)
+            if (activeClaim != null)
             {
-                claim.Pack = dropped;
-                claim.Cell = Cell;
-                claim.Delivered = true;
+                activeClaim.Pack = dropped;
+                activeClaim.Cell = Cell;
+                activeClaim.Delivered = true;
             }
         };
         toil.defaultCompleteMode = ToilCompleteMode.Instant;
-        return toil;
     }
 
-    private Toil RuptureToil()
+    private void ConfigureRuptureOnePackToil(
+        Toil toil,
+        Toil prepareStopToil,
+        Toil afterStopsToil)
     {
-        Toil toil = ToilMaker.MakeToil("PoluxRupturePack");
         toil.initAction = () =>
         {
-            Thing pack = claim?.Pack;
+            Thing pack = activeClaim?.Pack;
             if (pack == null || pack.Destroyed || !pack.Spawned ||
                 pack.def != PoluxWasteUtility.WastepackDef ||
                 pack.Position != Cell || pack.stackCount != 1 ||
-                pack.IsForbidden(pawn))
+                pack.IsForbidden(pawn) || !CanRuptureAt(Cell))
             {
-                EndJobWith(JobCondition.Incompletable);
-                return;
-            }
-
-            if (!CanRuptureAt(Cell))
-            {
-                EndJobWith(JobCondition.Incompletable);
+                Coordinator?.EndClaim(activeClaim, false, false);
+                activeClaim = null;
+                if (TryAdvanceToNextStop())
+                    JumpToToil(prepareStopToil);
+                else
+                    JumpToToil(afterStopsToil);
                 return;
             }
 
             CompDissolution dissolution = pack.TryGetComp<CompDissolution>();
             if (dissolution == null)
             {
-                EndJobWith(JobCondition.Incompletable);
+                Coordinator?.EndClaim(activeClaim, false, false);
+                activeClaim = null;
+                if (TryAdvanceToNextStop())
+                    JumpToToil(prepareStopToil);
+                else
+                    JumpToToil(afterStopsToil);
                 return;
             }
 
@@ -228,76 +406,243 @@ public class JobDriver_DeliverWastepack : JobDriver
             }
 
             int after = pawn.Map.pollutionGrid.TotalPollution;
-            pollutionIncreased = after > before;
-            ruptured = true;
+            bool pollutionIncreased = after > before;
             if (!pollutionIncreased)
             {
                 Log.Warning("PoluxKeeper: a delivered wastepack released no " +
                     "pollution; pausing automation for this tree.");
             }
+
+            Coordinator?.EndClaim(activeClaim, true, pollutionIncreased);
+            activeClaim = null;
+
+            Thing carried = pawn.carryTracker.CarriedThing;
+            if (carried != null && carried.stackCount > 0 && TryAdvanceToNextStop())
+                JumpToToil(prepareStopToil);
+            else
+                JumpToToil(afterStopsToil);
+        };
+        toil.defaultCompleteMode = ToilCompleteMode.Instant;
+    }
+
+    private void ConfigureAfterStopsToil(Toil toil)
+    {
+        toil.initAction = () =>
+        {
+            Coordinator?.EndAllClaimsForJob(job);
+            activeClaim = null;
+            job.SetTarget(TreeInd, LocalTargetInfo.Invalid);
+
+            Thing carried = pawn.carryTracker.CarriedThing;
+            if (carried == null || carried.stackCount <= 0)
+            {
+                finished = true;
+                EndJobWith(JobCondition.Succeeded);
+                return;
+            }
+
+            // A stop was skipped mid-trip and the pawn still holds leftover
+            // wastepacks; return them to central storage if available.
+            if (StoreUtility.TryFindBestBetterStoreCellFor(
+                    carried, pawn, pawn.Map, StoragePriority.Unstored, pawn.Faction, out IntVec3 storeCell) &&
+                storeCell.IsValid &&
+                pawn.CanReach(storeCell, PathEndMode.ClosestTouch, pawn.NormalMaxDanger()) &&
+                pawn.Reserve(storeCell, job, 1, -1, null, false))
+            {
+                job.SetTarget(CellInd, storeCell);
+                return;
+            }
+
+            pawn.carryTracker.TryDropCarriedThing(pawn.Position, ThingPlaceMode.Near, out _);
+            finished = true;
             EndJobWith(JobCondition.Succeeded);
         };
         toil.defaultCompleteMode = ToilCompleteMode.Instant;
-        return toil;
     }
 
-    private JobCondition EnsureClaimOnLoad()
+    private void ConfigureDropLeftoverToil(Toil toil)
     {
-        if (claim != null)
+        toil.initAction = () =>
+        {
+            if (pawn.carryTracker.CarriedThing != null)
+                pawn.carryTracker.TryDropCarriedThing(Cell, ThingPlaceMode.Near, out _);
+            finished = true;
+            EndJobWith(JobCondition.Succeeded);
+        };
+        toil.defaultCompleteMode = ToilCompleteMode.Instant;
+    }
+
+    private List<PoluxWasteStop> CollectPlannedStops()
+    {
+        List<PoluxWasteStop> stops = new List<PoluxWasteStop>();
+        if (Tree != null && Cell.IsValid)
+            stops.Add(new PoluxWasteStop(Tree, Cell));
+
+        List<LocalTargetInfo> queueTrees = job.targetQueueA;
+        List<LocalTargetInfo> queueCells = job.targetQueueB;
+        if (queueTrees != null && queueCells != null)
+        {
+            int count = Math.Min(queueTrees.Count, queueCells.Count);
+            for (int i = 0; i < count; i++)
+            {
+                if (queueTrees[i].Thing is Plant tree && queueCells[i].Cell.IsValid)
+                    stops.Add(new PoluxWasteStop(tree, queueCells[i].Cell));
+            }
+        }
+        return stops;
+    }
+
+    private void WriteStopsToJob(List<PoluxWasteStop> stops)
+    {
+        if (stops.Count == 0)
+            return;
+
+        job.SetTarget(TreeInd, stops[0].Tree);
+        job.SetTarget(CellInd, stops[0].Cell);
+
+        job.targetQueueA?.Clear();
+        job.targetQueueB?.Clear();
+
+        if (stops.Count > 1)
+        {
+            job.targetQueueA ??= new List<LocalTargetInfo>(stops.Count - 1);
+            job.targetQueueB ??= new List<LocalTargetInfo>(stops.Count - 1);
+            for (int i = 1; i < stops.Count; i++)
+            {
+                job.targetQueueA.Add(stops[i].Tree);
+                job.targetQueueB.Add(stops[i].Cell);
+            }
+        }
+    }
+
+    private void TrimExcessStops(int maxStops)
+    {
+        if (maxStops < 1)
+            return;
+
+        List<LocalTargetInfo> queueTrees = job.targetQueueA;
+        List<LocalTargetInfo> queueCells = job.targetQueueB;
+        if (queueTrees == null || queueCells == null)
+            return;
+
+        PoluxWasteCoordinator coordinator = Coordinator;
+        while (1 + queueTrees.Count > maxStops && queueTrees.Count > 0)
+        {
+            int last = queueTrees.Count - 1;
+            if (queueTrees[last].Thing is Plant excessTree && coordinator != null)
+            {
+                PoluxWasteClaim excessClaim = coordinator.GetClaimForTree(excessTree, pawn, job);
+                coordinator.EndClaim(excessClaim, false, false);
+            }
+            queueTrees.RemoveAt(last);
+            if (last < queueCells.Count)
+                queueCells.RemoveAt(last);
+        }
+    }
+
+    private bool TryAdvanceToNextStop()
+    {
+        List<LocalTargetInfo> queueTrees = job.targetQueueA;
+        List<LocalTargetInfo> queueCells = job.targetQueueB;
+        if (queueTrees == null || queueCells == null ||
+            queueTrees.Count == 0 || queueCells.Count == 0)
+        {
+            job.SetTarget(TreeInd, LocalTargetInfo.Invalid);
+            return false;
+        }
+
+        LocalTargetInfo nextTree = queueTrees[0];
+        LocalTargetInfo nextCell = queueCells[0];
+        queueTrees.RemoveAt(0);
+        queueCells.RemoveAt(0);
+
+        job.SetTarget(TreeInd, nextTree);
+        job.SetTarget(CellInd, nextCell);
+        return nextTree.Thing is Plant && nextCell.IsValid;
+    }
+
+    private bool IsTreeEligibleForStop(Plant tree)
+    {
+        if (tree == null || tree.Destroyed || !tree.Spawned)
+            return false;
+        Building_PoluxRootEnricher terraformer =
+            PoluxTerraformerUtility.FindTerraformerAt(tree.Map, tree.Position);
+        if (terraformer == null || !terraformer.WasteAutomationEnabled ||
+            terraformer.WasteRuptureFailed)
+            return false;
+        PoluxWasteCoordinator coordinator = Coordinator;
+        return coordinator != null && coordinator.IsTreeReady(tree, true);
+    }
+
+    private bool IsCellReadyForStop(Plant tree, IntVec3 cell)
+    {
+        if (pawn?.Map == null || !cell.IsValid)
+            return false;
+        if (!cell.InAllowedArea(pawn) || cell.IsForbidden(pawn))
+            return false;
+        if (!PoluxWasteUtility.IsCellClearForDrop(pawn.Map, cell))
+            return false;
+        CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
+        if (props == null ||
+            !PoluxWasteUtility.HasCleanDissolutionPocket(pawn.Map, tree, props, cell))
+            return false;
+        return pawn.CanReach(cell, PathEndMode.OnCell, pawn.NormalMaxDanger());
+    }
+
+    private JobCondition EnsureClaimsOnLoad()
+    {
+        if (claimsInitialized)
             return JobCondition.Ongoing;
         if (pawn?.Map == null)
             return JobCondition.Ongoing;
 
-        // Re-assert the reservations in case an older or interrupted save did
-        // not retain them. Reserve is idempotent for this pawn and job.
-        if (!pawn.Reserve(job.targetB, job, 1, -1, null, false) ||
-            !pawn.Reserve(job.targetC, job, 1, -1, null, false))
-            return JobCondition.Incompletable;
+        // Resuming while returning leftover packs to storage (no tree target).
+        if (Tree == null && pawn.carryTracker?.CarriedThing != null)
+        {
+            claimsInitialized = true;
+            if (Cell.IsValid)
+                pawn.Reserve(job.targetB, job, 1, -1, null, false);
+            return JobCondition.Ongoing;
+        }
+
+        if (job.targetB.IsValid)
+            pawn.Reserve(job.targetB, job, 1, -1, null, false);
+        if (job.targetC.IsValid)
+            pawn.Reserve(job.targetC, job, 1, -1, null, false);
 
         Thing pack = job.targetA.Thing;
-        if (pack != null && !pawn.Reserve(pack, job, 1, -1, null, false))
+        if (pack != null && !pack.Destroyed)
+            pawn.Reserve(pack, job, 1, -1, null, false);
+
+        List<LocalTargetInfo> queueTrees = job.targetQueueA;
+        List<LocalTargetInfo> queueCells = job.targetQueueB;
+        if (queueTrees != null && queueCells != null)
+        {
+            int count = Math.Min(queueTrees.Count, queueCells.Count);
+            for (int i = 0; i < count; i++)
+            {
+                if (queueTrees[i].IsValid)
+                    pawn.Reserve(queueTrees[i], job, 1, -1, null, false);
+                if (queueCells[i].IsValid)
+                    pawn.Reserve(queueCells[i], job, 1, -1, null, false);
+            }
+        }
+
+        PoluxWasteCoordinator coordinator = Coordinator;
+        if (coordinator == null || !coordinator.RebuildClaimsForJob(pawn, job))
             return JobCondition.Incompletable;
 
-        claim = Coordinator?.GetOrRebuildClaim(pawn, job);
-        return claim != null ? JobCondition.Ongoing : JobCondition.Incompletable;
+        activeClaim = coordinator.GetClaimForTree(Tree, pawn, job);
+        claimsInitialized = true;
+        return JobCondition.Ongoing;
     }
 
     private JobCondition CommonFailCondition()
     {
-        if (ruptured)
+        if (finished)
             return JobCondition.Ongoing;
         if (pawn?.Map == null || !PoluxWasteUtility.FeatureAvailable(pawn.Map))
             return JobCondition.Incompletable;
-
-        Plant tree = Tree;
-        Building_PoluxRootEnricher terraformer = Terraformer;
-        if (tree == null || tree.Destroyed || !tree.Spawned ||
-            terraformer == null || !terraformer.WasteAutomationEnabled ||
-            terraformer.WasteRuptureFailed)
-            return JobCondition.Incompletable;
-
-        if (!Cell.InAllowedArea(pawn))
-            return JobCondition.Incompletable;
-
-        if (claim == null)
-            return CurToilIndex <= 0 ? JobCondition.Ongoing : JobCondition.Incompletable;
-
-        PoluxWasteCoordinator coordinator = Coordinator;
-        if (coordinator == null ||
-            !coordinator.IsClaimActive(claim, pawn, job))
-            return JobCondition.Incompletable;
-
-        if (CurToilIndex > 0 && !coordinator.IsTreeOperational(tree, false))
-            return JobCondition.Incompletable;
-
-        if (claim.Delivered)
-        {
-            Thing pack = claim.Pack;
-            if (pack == null || pack.Destroyed || !pack.Spawned ||
-                pack.Position != claim.Cell || pack.IsForbidden(pawn))
-                return JobCondition.Incompletable;
-        }
-
         return JobCondition.Ongoing;
     }
 
@@ -315,8 +660,8 @@ public class JobDriver_DeliverWastepack : JobDriver
             return false;
 
         PoluxWasteCoordinator coordinator = Coordinator;
-        if (coordinator == null || claim == null ||
-            !coordinator.IsClaimActive(claim, pawn, job))
+        if (coordinator == null || activeClaim == null ||
+            !coordinator.IsClaimActive(activeClaim, pawn, job))
             return false;
         if (!coordinator.IsTreeOperational(tree, true))
             return false;
