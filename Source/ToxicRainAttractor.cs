@@ -25,6 +25,7 @@ namespace BetterRimworlds.PoluxKeeper;
 // faster. After the storm stops, the capacitor recharges to 2,000 watt-days
 // on its own. The selected intensity then draws up to 10,000 W while it runs.
 // A grid that cannot cover the draw pauses the work without draining charge.
+[StaticConstructorOnStartup]
 public class Building_ToxicRainAttractor : Building
 {
     public const int Radius = 25;
@@ -36,9 +37,11 @@ public class Building_ToxicRainAttractor : Building
     private const float TicksPerDay = 60000f;
     private const float ChargeIntervalDays = GenTicks.TickRareInterval / TicksPerDay;
 
-    private static Texture2D chargeIcon;
-    private static Texture2D intensityIcon;
-    private static Texture2D stopIcon;
+    private static readonly Texture2D chargeIcon = TexCommand.DesirePower;
+    private static readonly Texture2D intensityIcon =
+        ContentFinder<Texture2D>.Get("UI/Commands/SetTargetFuelLevel");
+    private static readonly Texture2D stopIcon =
+        ContentFinder<Texture2D>.Get("UI/Designators/Cancel");
 
     private CompPowerTrader power;
     private int percent = ToxicRainEvent.MinPercent;
@@ -249,11 +252,6 @@ public class Building_ToxicRainAttractor : Building
     {
         foreach (Gizmo gizmo in base.GetGizmos())
             yield return gizmo;
-
-        // Save loading can construct buildings off-thread. Load textures only when building the UI.
-        chargeIcon ??= TexCommand.DesirePower;
-        intensityIcon ??= ContentFinder<Texture2D>.Get("UI/Commands/SetTargetFuelLevel");
-        stopIcon ??= ContentFinder<Texture2D>.Get("UI/Designators/Cancel");
 
         Command_Action intensity = new Command_Action();
         intensity.defaultLabel = "PoluxKeeper_AttractorIntensity".Translate(percent);
