@@ -392,8 +392,10 @@ cargo are not passengers. Once everyone has boarded, use **Launch passenger shut
 and choose any other loaded, player-owned map with a commissioned Dispatch Terminal
 or Receiving Beacon. The facilities can be the same type or different types. Both
 ends need clear, unroofed space for a 5×3 shuttle. There is no passenger mass limit.
-The shuttle lands at the destination and unloads automatically. Use **Dismiss empty
-shuttle** to free up its landing space when you don't need a return flight.
+The shuttle lands at the destination and unloads automatically. The vessel
+descends onto the pad when called and lifts off when launched or dismissed. Use
+**Dismiss empty shuttle** to free up its landing space when you don't need a
+return flight.
 
 Passenger flights are Empire-funded and do not need a freight route, a wastepack
 batch, or room in the receiving zone. If the destination becomes unavailable

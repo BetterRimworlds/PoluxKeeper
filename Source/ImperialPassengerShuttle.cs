@@ -98,6 +98,12 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
     internal static ThingDef ShuttleDef =>
         DefDatabase<ThingDef>.GetNamed("PoluxKeeper_ImperialLandedShuttle");
 
+    private static ThingDef ShuttleIncomingDef =>
+        DefDatabase<ThingDef>.GetNamedSilentFail("PoluxKeeper_ImperialShuttleIncoming");
+
+    private static ThingDef ShuttleLeavingDef =>
+        DefDatabase<ThingDef>.GetNamedSilentFail("PoluxKeeper_ImperialShuttleLeaving");
+
     private static JobDef BoardAnimalJob =>
         DefDatabase<JobDef>.GetNamed("PoluxKeeper_BoardImperialShuttle");
 
@@ -207,11 +213,46 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         return false;
     }
 
-    internal static Thing SpawnVessel(Map map, IntVec3 cell)
+    private static Thing MakeVessel()
     {
         var shuttle = ThingMaker.MakeThing(ShuttleDef);
         shuttle.SetFaction(Faction.OfPlayer);
-        return GenSpawn.Spawn(shuttle, cell, map, Rot4.North);
+        return shuttle;
+    }
+
+    internal static Thing SpawnVesselImmediately(Map map, IntVec3 cell) =>
+        GenSpawn.Spawn(MakeVessel(), cell, map, Rot4.North);
+
+    // Stage the vessel (and any passengers) in a landing skyfaller so the
+    // shuttle descends from the sky instead of appearing fully formed.
+    internal static Skyfaller SpawnVesselArrival(Map map, IntVec3 cell, ThingOwner passengers,
+        string arrivalMessageKey, string arrivalMessageArg)
+    {
+        ThingDef incomingDef = ShuttleIncomingDef;
+        if (incomingDef == null)
+            return null;
+
+        var skyfaller = (Skyfaller_ImperialShuttleIncoming)SkyfallerMaker.MakeSkyfaller(incomingDef);
+        skyfaller.ConfigureArrival(arrivalMessageKey, arrivalMessageArg);
+        if (!skyfaller.innerContainer.TryAdd(MakeVessel()))
+        {
+            skyfaller.Destroy();
+            return null;
+        }
+        passengers?.TryTransferAllToContainer(skyfaller.GetDirectlyHeldThings(), false);
+        GenSpawn.Spawn(skyfaller, cell, map, Rot4.North);
+        return skyfaller;
+    }
+
+    internal static Thing SpawnVessel(Map map, IntVec3 cell) =>
+        SpawnVesselArrival(map, cell, null, "PoluxKeeper_Shuttle_Ready", null) ??
+        SpawnVesselImmediately(map, cell);
+
+    internal static void SpawnDepartureEffect(Map map, IntVec3 cell)
+    {
+        ThingDef leavingDef = ShuttleLeavingDef;
+        if (leavingDef != null && cell.InBounds(map))
+            SkyfallerMaker.SpawnSkyfaller(leavingDef, cell, map);
     }
 
     internal static bool TryFindLandingCell(Map map, IntVec3 near, out IntVec3 cell)
@@ -307,7 +348,12 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
                 {
                     if (parent.Spawned && Transporter != null && !Transporter.AnythingLeftToLoad &&
                         (Transporter.innerContainer?.Count ?? 0) == 0)
+                    {
+                        Map map = parent.Map;
+                        IntVec3 cell = parent.Position;
                         parent.Destroy(DestroyMode.Vanish);
+                        SpawnDepartureEffect(map, cell);
+                    }
                 }
             };
         }
@@ -319,7 +365,9 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
             return;
 
         Map map = parent.Map;
-        Thing vessel = map.listerThings.ThingsOfDef(ShuttleDef).FirstOrDefault(t => t.Faction == Faction.OfPlayer);
+        Thing vessel = map.listerThings.ThingsOfDef(ShuttleDef)
+                .FirstOrDefault(t => t.Faction == Faction.OfPlayer) ??
+            map.listerThings.AllThings.OfType<Skyfaller_ImperialShuttleIncoming>().FirstOrDefault();
         if (vessel == null)
         {
             if (!TryFindShuttlePad(map, parent.Position, out IntVec3 cell))
@@ -329,7 +377,6 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
                 return;
             }
             vessel = SpawnVessel(map, cell);
-            Messages.Message("PoluxKeeper_Shuttle_Ready".Translate(), vessel, MessageTypeDefOf.TaskCompletion);
         }
 
         CameraJumper.TryJumpAndSelect(vessel);
@@ -391,7 +438,11 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         Transporter.CancelLoad(map);
         Find.WorldObjects.Add(flight);
         if (IsVessel)
+        {
+            IntVec3 cell = parent.Position;
             parent.Destroy(DestroyMode.Vanish);
+            SpawnDepartureEffect(map, cell);
+        }
     }
 
     // Mobile animals can walk aboard even when every colonist is on the manifest.
@@ -411,6 +462,53 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
             if (animal.CanReach(parent, PathEndMode.Touch, Danger.Deadly))
                 animal.jobs.TryTakeOrderedJob(JobMaker.MakeJob(BoardAnimalJob, parent), JobTag.Misc);
         }
+    }
+}
+
+// Carries the landed vessel and its passengers down from the sky, then puts
+// the vessel in the reserved pad and lets the base skyfaller place the rest.
+public sealed class Skyfaller_ImperialShuttleIncoming : Skyfaller
+{
+    private string arrivalMessageKey;
+    private string arrivalMessageArg;
+
+    internal void ConfigureArrival(string messageKey, string messageArg)
+    {
+        arrivalMessageKey = messageKey;
+        arrivalMessageArg = messageArg;
+    }
+
+    public override void ExposeData()
+    {
+        base.ExposeData();
+        Scribe_Values.Look(ref arrivalMessageKey, "arrivalMessageKey");
+        Scribe_Values.Look(ref arrivalMessageArg, "arrivalMessageArg");
+    }
+
+    protected override void SpawnThings()
+    {
+        ThingDef shuttleDef = CompImperialPassengerShuttle.ShuttleDef;
+        Thing vessel = innerContainer.FirstOrDefault(thing => thing.def == shuttleDef);
+        if (vessel != null)
+        {
+            innerContainer.Remove(vessel);
+            GenSpawn.Spawn(vessel, Position, Map, Rot4.North);
+        }
+        base.SpawnThings();
+    }
+
+    protected override void Impact()
+    {
+        Map map = Map;
+        IntVec3 position = Position;
+        base.Impact();
+        if (arrivalMessageKey.NullOrEmpty() || map == null)
+            return;
+
+        TaggedString text = arrivalMessageArg.NullOrEmpty()
+            ? arrivalMessageKey.Translate()
+            : arrivalMessageKey.Translate(arrivalMessageArg);
+        Messages.Message(text, new TargetInfo(position, map), MessageTypeDefOf.TaskCompletion);
     }
 }
 
@@ -528,16 +626,32 @@ public sealed class WorldObject_ImperialPassengerShuttle : WorldObject, IThingHo
 
     private void DisembarkAt(Map map, IntVec3 cell, bool landVessel = false)
     {
-        CellRect footprint = landVessel
-            ? GenAdj.OccupiedRect(cell, Rot4.North, CompImperialPassengerShuttle.ShuttleDef.size)
-            : default;
+        if (landVessel)
+        {
+            Skyfaller skyfaller = CompImperialPassengerShuttle.SpawnVesselArrival(
+                map, cell, passengers, "PoluxKeeper_Shuttle_Arrived", map.Parent.LabelCap);
+            if (skyfaller == null)
+            {
+                passengers.TryDropAll(cell, map, ThingPlaceMode.Near,
+                    nearPlaceValidator: c => CompImperialPassengerShuttle.IsLandingCell(c, map));
+                CompImperialPassengerShuttle.SpawnVesselImmediately(map, cell);
+            }
+            else if (passengers.Count > 0)
+            {
+                CellRect footprint = GenAdj.OccupiedRect(cell, Rot4.North,
+                    CompImperialPassengerShuttle.ShuttleDef.size);
+                passengers.TryDropAll(cell, map, ThingPlaceMode.Near,
+                    nearPlaceValidator: c => CompImperialPassengerShuttle.IsLandingCell(c, map) &&
+                        !footprint.Contains(c));
+            }
+            Destroy();
+            return;
+        }
+
         passengers.TryDropAll(cell, map, ThingPlaceMode.Near,
-            nearPlaceValidator: c => CompImperialPassengerShuttle.IsLandingCell(c, map) &&
-                (!landVessel || !footprint.Contains(c)));
+            nearPlaceValidator: c => CompImperialPassengerShuttle.IsLandingCell(c, map));
         if (passengers.Count == 0)
         {
-            if (landVessel)
-                CompImperialPassengerShuttle.SpawnVessel(map, cell);
             Messages.Message("PoluxKeeper_Shuttle_Arrived".Translate(map.Parent.LabelCap),
                 new TargetInfo(cell, map), MessageTypeDefOf.TaskCompletion);
             Destroy();
