@@ -16,6 +16,10 @@ public static class PollutionCleanSpacingRules
     public const int PreferredSpacingRadiusSquared = 400;
     public const int SuspendSpacingThreshold = 30;
 
+    // Cluster labels stored in the coordinator's component grid.
+    public const int ComponentNotCleanable = -2;
+    public const int ComponentUnlabeled = -1;
+
     // Predicts the up-to-6 polluted cells that a ClearPollution job rooted at
     // (rootX, rootZ) will absorb, mirroring vanilla's two-pass radial order:
     //   Pass 1: cells in PollutionClear with distSq < 100, same room, unclaimed
@@ -110,9 +114,122 @@ public static class PollutionCleanSpacingRules
         return count;
     }
 
-    public static bool ShouldEnforceSpacing(int cleanablePollutedCount, bool anyUnclaimedOutsideSpacingHalo)
+    // Spacing is a per-cluster decision. A compact cluster whose unclaimed cells
+    // all sit inside an active cleaner's 20-tile halo must not be starved just
+    // because some unrelated pocket elsewhere on the map has cells outside a
+    // halo: another cleaner may join and claim its own 6-cell batch.
+    public static bool ShouldEnforceSpacing(int clusterCellCount, bool anyUnclaimedOutsideSpacingHalo)
     {
-        return cleanablePollutedCount > SuspendSpacingThreshold && anyUnclaimedOutsideSpacingHalo;
+        return clusterCellCount > SuspendSpacingThreshold && anyUnclaimedOutsideSpacingHalo;
+    }
+
+    // Labels the 4-connected clusters of cleanable cells and reports, per cluster,
+    // its cell count and whether any unclaimed cell lies outside every active
+    // cleaner's spacing halo. Only cleaned cells inside the pollution-removal area
+    // are passed in, so pollution left inside Polux groves never joins a cluster.
+    //
+    // Component ids are kept in componentIds: ComponentNotCleanable for cells that
+    // are not part of the input, ComponentUnlabeled while the flood fill is running,
+    // and a cluster index once labeled. labeledCells remembers the previous run's
+    // output so the next run can reset only those cells instead of the whole grid.
+    public static int LabelSpacingClusters(
+        int mapWidth,
+        int mapHeight,
+        IReadOnlyList<int> cleanableCells,
+        int[] cellOwnerJobId,
+        bool[] spacingHaloGrid,
+        int[] componentIds,
+        List<int> labeledCells,
+        List<int> componentCellCounts,
+        List<bool> componentHasUnclaimedOutsideHalo,
+        List<int> stack)
+    {
+        if (mapWidth <= 0 || mapHeight <= 0 ||
+            cleanableCells == null || componentIds == null ||
+            labeledCells == null || componentCellCounts == null ||
+            componentHasUnclaimedOutsideHalo == null || stack == null)
+            return 0;
+
+        int totalCells = mapWidth * mapHeight;
+        if (componentIds.Length < totalCells)
+            return 0;
+
+        for (int i = 0; i < labeledCells.Count; i++)
+        {
+            int index = labeledCells[i];
+            if (index >= 0 && index < totalCells)
+                componentIds[index] = ComponentNotCleanable;
+        }
+
+        labeledCells.Clear();
+        componentCellCounts.Clear();
+        componentHasUnclaimedOutsideHalo.Clear();
+        stack.Clear();
+
+        for (int i = 0; i < cleanableCells.Count; i++)
+        {
+            int index = cleanableCells[i];
+            if (index >= 0 && index < totalCells)
+                componentIds[index] = ComponentUnlabeled;
+        }
+
+        int componentCount = 0;
+        for (int i = 0; i < cleanableCells.Count; i++)
+        {
+            int seed = cleanableCells[i];
+            if (seed < 0 || seed >= totalCells || componentIds[seed] != ComponentUnlabeled)
+                continue;
+
+            int componentId = componentCount++;
+            componentIds[seed] = componentId;
+            stack.Add(seed);
+            int cellCount = 0;
+            bool hasUnclaimedOutsideHalo = false;
+
+            while (stack.Count > 0)
+            {
+                int last = stack.Count - 1;
+                int index = stack[last];
+                stack.RemoveAt(last);
+
+                cellCount++;
+                labeledCells.Add(index);
+
+                if (!hasUnclaimedOutsideHalo)
+                {
+                    int owner = index < cellOwnerJobId?.Length ? cellOwnerJobId[index] : -1;
+                    bool insideHalo = index < spacingHaloGrid?.Length && spacingHaloGrid[index];
+                    if (owner == -1 && !insideHalo)
+                        hasUnclaimedOutsideHalo = true;
+                }
+
+                int x = index % mapWidth;
+                if (x > 0)
+                    TryEnqueue(index - 1, componentId);
+                if (x < mapWidth - 1)
+                    TryEnqueue(index + 1, componentId);
+                if (index >= mapWidth)
+                    TryEnqueue(index - mapWidth, componentId);
+                if (index + mapWidth < totalCells)
+                    TryEnqueue(index + mapWidth, componentId);
+            }
+
+            componentCellCounts.Add(cellCount);
+            componentHasUnclaimedOutsideHalo.Add(hasUnclaimedOutsideHalo);
+        }
+
+        return componentCount;
+
+        void TryEnqueue(int index, int componentId)
+        {
+            if (index < 0 || index >= totalCells)
+                return;
+            if (componentIds[index] != ComponentUnlabeled)
+                return;
+
+            componentIds[index] = componentId;
+            stack.Add(index);
+        }
     }
 
     // Returns true when (cellX, cellZ) is strictly closer than the spacing
@@ -137,16 +254,18 @@ public static class PollutionCleanSpacingRules
         return false;
     }
 
+    // clusterCellCount and anyUnclaimedOutsideSpacingHalo describe the polluted
+    // cluster that (cellX, cellZ) belongs to, not the whole map.
     public static bool CanAssignCell(
         bool isClaimedByOther,
         bool isWithinSpacingHalo,
-        int cleanablePollutedCount,
+        int clusterCellCount,
         bool anyUnclaimedOutsideSpacingHalo)
     {
         if (isClaimedByOther)
             return false;
 
-        if (ShouldEnforceSpacing(cleanablePollutedCount, anyUnclaimedOutsideSpacingHalo) && isWithinSpacingHalo)
+        if (ShouldEnforceSpacing(clusterCellCount, anyUnclaimedOutsideSpacingHalo) && isWithinSpacingHalo)
             return false;
 
         return true;

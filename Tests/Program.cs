@@ -689,7 +689,7 @@ Console.WriteLine("All pollution-clean-speed assertions passed.");
             Assert(!PollutionCleanSpacingRules.CanAssignCell(
                 isClaimedByOther: true,
                 isWithinSpacingHalo: true,
-                cleanablePollutedCount: 5,
+                clusterCellCount: 5,
                 anyUnclaimedOutsideSpacingHalo: false),
                 "Other cleaners cannot be assigned any cell in Cleaner #1's 5-cell puddle");
         }
@@ -712,25 +712,25 @@ Console.WriteLine("All pollution-clean-speed assertions passed.");
         Assert(!PollutionCleanSpacingRules.CanAssignCell(
             isClaimedByOther: false,
             isWithinSpacingHalo: true,
-            cleanablePollutedCount: 31,
+            clusterCellCount: 31,
             anyUnclaimedOutsideSpacingHalo: true),
             "At 31 tiles, unclaimed cells inside 20-tile halo are deferred");
         Assert(PollutionCleanSpacingRules.CanAssignCell(
             isClaimedByOther: false,
             isWithinSpacingHalo: false,
-            cleanablePollutedCount: 31,
+            clusterCellCount: 31,
             anyUnclaimedOutsideSpacingHalo: true),
             "At 31 tiles, unclaimed cells at 20+ tiles are assignable");
         Assert(PollutionCleanSpacingRules.CanAssignCell(
             isClaimedByOther: false,
             isWithinSpacingHalo: true,
-            cleanablePollutedCount: 30,
+            clusterCellCount: 30,
             anyUnclaimedOutsideSpacingHalo: true),
             "At 30 tiles, unclaimed cells inside 20-tile halo become assignable");
         Assert(!PollutionCleanSpacingRules.CanAssignCell(
             isClaimedByOther: true,
             isWithinSpacingHalo: true,
-            cleanablePollutedCount: 30,
+            clusterCellCount: 30,
             anyUnclaimedOutsideSpacingHalo: true),
             "At 30 tiles, 6-cell batch claims remain protected");
     }
@@ -782,13 +782,13 @@ Console.WriteLine("All pollution-clean-speed assertions passed.");
         Assert(PollutionCleanSpacingRules.CanAssignCell(
             isClaimedByOther: false,
             isWithinSpacingHalo: true,
-            cleanablePollutedCount: 35,
+            clusterCellCount: 35,
             anyUnclaimedOutsideSpacingHalo: false),
             "Second cleaner can take an unclaimed cell inside the compact cluster");
         Assert(!PollutionCleanSpacingRules.CanAssignCell(
             isClaimedByOther: true,
             isWithinSpacingHalo: true,
-            cleanablePollutedCount: 35,
+            clusterCellCount: 35,
             anyUnclaimedOutsideSpacingHalo: false),
             "Fallback still respects existing 6-cell claims");
     }
@@ -865,6 +865,101 @@ Console.WriteLine("All pollution-clean-speed assertions passed.");
         Equal(areaFar, passOrder[1], "Pass 1 picks PollutionClear cell with distSq < 100 before Pass 2");
         Equal(nonAreaNear, passOrder[2], "Pass 2 picks nearest remaining polluted cell");
         Equal(areaEdge10, passOrder[3], "Pass 2 includes distSq == 100 boundary cell");
+    }
+
+    // 7. Spacing is decided per cluster, not map-wide. A compact blob must not be
+    //    monopolized by one cleaner just because a distant pocket has cells
+    //    outside the halo (the reported "one cleaner on a huge blob" bug).
+    {
+        bool[] halo = new bool[width * height];
+        int[] owner = new int[width * height];
+        for (int i = 0; i < owner.Length; i++)
+            owner[i] = -1;
+
+        int[] componentIds = new int[width * height];
+        for (int i = 0; i < componentIds.Length; i++)
+            componentIds[i] = PollutionCleanSpacingRules.ComponentNotCleanable;
+
+        var labeled = new List<int>();
+        var counts = new List<int>();
+        var outside = new List<bool>();
+        var stack = new List<int>();
+        var cleanable = new List<int>();
+
+        // Compact central blob (radius 8): everything fits inside one halo.
+        const int blobX = 20, blobZ = 20, blobRadius = 8;
+        for (int dz = -blobRadius; dz <= blobRadius; dz++)
+        {
+            for (int dx = -blobRadius; dx <= blobRadius; dx++)
+            {
+                if (dx * dx + dz * dz <= blobRadius * blobRadius)
+                    cleanable.Add(CellIdx(blobX + dx, blobZ + dz));
+            }
+        }
+
+        // Distant cluster (radius 4) with cells far outside the blob's halo.
+        const int farX = 50, farZ = 50, farRadius = 4;
+        for (int dz = -farRadius; dz <= farRadius; dz++)
+        {
+            for (int dx = -farRadius; dx <= farRadius; dx++)
+            {
+                if (dx * dx + dz * dz <= farRadius * farRadius)
+                    cleanable.Add(CellIdx(farX + dx, farZ + dz));
+            }
+        }
+
+        for (int dz = -20; dz <= 20; dz++)
+        {
+            for (int dx = -20; dx <= 20; dx++)
+            {
+                if (dx * dx + dz * dz < PollutionCleanSpacingRules.PreferredSpacingRadiusSquared)
+                    halo[CellIdx(blobX + dx, blobZ + dz)] = true;
+            }
+        }
+
+        // One cleaner already stands on the blob's center.
+        owner[CellIdx(blobX, blobZ)] = 1;
+
+        int componentCount = PollutionCleanSpacingRules.LabelSpacingClusters(
+            width, height, cleanable, owner, halo, componentIds,
+            labeled, counts, outside, stack);
+
+        Equal(2, componentCount, "Compact blob and distant pocket label as two clusters");
+        Equal(cleanable.Count, labeled.Count, "Every cleanable cell is labeled");
+
+        int blobId = componentIds[CellIdx(blobX, blobZ)];
+        int farId = componentIds[CellIdx(farX, farZ)];
+        Assert(blobId >= 0 && blobId != farId, "The two clusters get different ids");
+        Assert(counts[blobId] > PollutionCleanSpacingRules.SuspendSpacingThreshold,
+            "The compact blob is larger than the spacing threshold");
+        Assert(!outside[blobId],
+            "The compact blob has no unclaimed cells outside the cleaner's halo");
+        Assert(outside[farId],
+            "The distant cluster does have unclaimed cells outside the halo");
+
+        // Old map-wide rule: global count > 30 and anything outside a halo anywhere
+        // enforced spacing, which blocked every other cleaner from the blob.
+        int globalCleanableCount = counts[blobId] + counts[farId];
+        Assert(PollutionCleanSpacingRules.ShouldEnforceSpacing(globalCleanableCount, outside[farId]),
+            "The map-wide flag would have enforced spacing for the compact blob");
+
+        // New per-cluster rule: the blob suspends spacing and accepts more cleaners.
+        Assert(!PollutionCleanSpacingRules.ShouldEnforceSpacing(counts[blobId], outside[blobId]),
+            "The compact blob suspends spacing when its unclaimed cells are all in the halo");
+        Assert(PollutionCleanSpacingRules.CanAssignCell(
+            isClaimedByOther: false,
+            isWithinSpacingHalo: true,
+            clusterCellCount: counts[blobId],
+            anyUnclaimedOutsideSpacingHalo: outside[blobId]),
+            "A second cleaner may claim an unclaimed cell inside the compact blob's halo");
+        Assert(PollutionCleanSpacingRules.ShouldEnforceSpacing(counts[farId], outside[farId]),
+            "The distant cluster still spreads cleaners within itself");
+        Assert(!PollutionCleanSpacingRules.CanAssignCell(
+            isClaimedByOther: false,
+            isWithinSpacingHalo: true,
+            clusterCellCount: counts[farId],
+            anyUnclaimedOutsideSpacingHalo: outside[farId]),
+            "Halo cells in the distant cluster stay deferred while it has outside cells");
     }
 }
 

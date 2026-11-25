@@ -184,16 +184,20 @@ automatically on load (no save-file changes):
 - **Non-clobber completion lock**: When a faster cleaner finishes nearby, it
   cannot unpollute any cell claimed by another active cleaner, preventing
   aborted jobs and wasted walking or scrubbing ticks.
-- **20-tile inter-cleaner spacing**: When more than **30** polluted cells
-  remain inside the **Pollution removal area**, new cleaners spread out at
-  least **20 tiles** apart (`2 ×` the 10-tile suction radius) so their cleanup
-  zones never overlap. Only polluted cells inside the removal area count toward
-  this threshold, so pollution intentionally left inside Polux groves does not
-  inflate it.
+- **20-tile inter-cleaner spacing, decided per polluted cluster**: Within each
+  connected cluster of cleanable polluted cells larger than **30** cells, new
+  cleaners spread out at least **20 tiles** apart (`2 ×` the 10-tile suction
+  radius) while that cluster still has unclaimed cells outside every cleaner's
+  spacing halo. A compact cluster whose remaining cells all sit inside a
+  cleaner's halo lets additional cleaners join and claim their own 6-cell
+  batches, so a large blob is split among several cleaners instead of being
+  monopolized by one. Only polluted cells inside the removal area form a
+  cluster, so pollution intentionally left inside Polux groves never affects
+  spacing.
 
-| Cleanable polluted tiles | Inter-cleaner spacing | 6-cell batch claims & lock |
+| Cleanable polluted tiles in a cluster | Inter-cleaner spacing within that cluster | 6-cell batch claims & lock |
 | --- | --- | --- |
-| **More than 30** | Enforced (**20+ tiles** apart; falls back gracefully if all unclaimed tiles sit inside one compact cluster) | Active |
+| **More than 30** | Enforced (**20+ tiles** apart while unclaimed cells remain outside the halo; compact clusters fall back so more cleaners can join) | Active |
 | **30 or fewer** | Suspended so cleaners can finish the final pockets side-by-side | Active |
 
 Smart pollution cleanup is enabled by default and can be toggled off in the mod

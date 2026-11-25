@@ -9,9 +9,11 @@ namespace BetterRimworlds.PoluxKeeper;
 
 // Coordinates active ClearPollution jobs on a map so cleaners claim their
 // predicted up-to-6-cell suction batches, avoid clobbering slower coworkers
-// during completion, and spread 20+ tiles apart while more than 30 cleanable
-// polluted tiles remain. All state is transient and rebuilt from live jobs on
-// load so nothing extra is written to save files.
+// during completion, and spread 20+ tiles apart within a polluted cluster while
+// that cluster still has unclaimed cells outside every cleaner's halo. Compact
+// clusters fall back to allowing additional cleaners so a large blob is split
+// into several 6-cell batches. All state is transient and rebuilt from live jobs
+// on load so nothing extra is written to save files.
 public sealed class PollutionCleanCoordinator
 {
     private const int SyncIntervalTicks = 60;
@@ -33,15 +35,20 @@ public sealed class PollutionCleanCoordinator
     private readonly Dictionary<int, CleanerClaim> claimsByJobId = new Dictionary<int, CleanerClaim>();
     private readonly List<int> staleJobIds = new List<int>();
     private readonly List<Pawn> pendingSyncPawns = new List<Pawn>();
+    private readonly List<int> cleanableCellIndices = new List<int>();
+    private readonly List<int> labeledCellIndices = new List<int>();
+    private readonly List<int> componentCellCounts = new List<int>();
+    private readonly List<bool> componentHasUnclaimedOutsideHalo = new List<bool>();
+    private readonly List<int> componentFloodStack = new List<int>();
 
     private int[] cellOwnerJobId;
     private bool[] spacingHaloGrid;
+    private int[] cellComponentId;
 
     private int snapshotTick = -1;
-    private int cleanablePollutedCount;
     private int unclaimedCleanableCount;
-    private bool anyUnclaimedOutsideHalo;
     private bool spacingHaloBuilt;
+    private bool spacingClustersBuilt;
 
     private int lastSyncTick = -1;
     private bool needsInitialSync = true;
@@ -143,11 +150,26 @@ public sealed class PollutionCleanCoordinator
         int cellIndex = map.cellIndices.CellToIndex(c);
         bool inHalo = spacingHaloBuilt && spacingHaloGrid[cellIndex];
 
+        // Everything outside a halo and outside another cleaner's batch is always
+        // assignable, so only look up the cluster for halo cells.
+        if (!inHalo && !claimedByOther)
+            return true;
+
+        int componentId = cellComponentId != null && cellIndex < cellComponentId.Length
+            ? cellComponentId[cellIndex]
+            : PollutionCleanSpacingRules.ComponentNotCleanable;
+        int componentCellCount = componentId >= 0 && componentId < componentCellCounts.Count
+            ? componentCellCounts[componentId]
+            : 0;
+        bool componentHasCellsOutsideHalo = componentId >= 0
+            && componentId < componentHasUnclaimedOutsideHalo.Count
+            && componentHasUnclaimedOutsideHalo[componentId];
+
         return PollutionCleanSpacingRules.CanAssignCell(
             claimedByOther,
             inHalo,
-            cleanablePollutedCount,
-            anyUnclaimedOutsideHalo);
+            componentCellCount,
+            componentHasCellsOutsideHalo);
     }
 
     public bool IsCellClaimedByOther(Pawn pawn, Job job, IntVec3 c)
@@ -232,9 +254,7 @@ public sealed class PollutionCleanCoordinator
             return;
 
         snapshotTick = tick;
-        cleanablePollutedCount = 0;
         unclaimedCleanableCount = 0;
-        anyUnclaimedOutsideHalo = false;
 
         Map map = Map;
         Area_PollutionClear area = map?.areaManager?.PollutionClear;
@@ -248,12 +268,8 @@ public sealed class PollutionCleanCoordinator
         {
             foreach (IntVec3 cell in area.ActiveCells)
             {
-                if (!pollutionGrid.IsPolluted(cell))
-                    continue;
-
-                cleanablePollutedCount++;
-                unclaimedCleanableCount++;
-                anyUnclaimedOutsideHalo = true;
+                if (pollutionGrid.IsPolluted(cell))
+                    unclaimedCleanableCount++;
             }
 
             return;
@@ -263,20 +279,47 @@ public sealed class PollutionCleanCoordinator
             RebuildSpacingHalo();
 
         CellIndices indices = map.cellIndices;
+        cleanableCellIndices.Clear();
         foreach (IntVec3 cell in area.ActiveCells)
         {
             if (!pollutionGrid.IsPolluted(cell))
                 continue;
 
-            cleanablePollutedCount++;
             int idx = indices.CellToIndex(cell);
+            cleanableCellIndices.Add(idx);
             if (cellOwnerJobId[idx] == -1)
-            {
                 unclaimedCleanableCount++;
-                if (!spacingHaloGrid[idx])
-                    anyUnclaimedOutsideHalo = true;
-            }
         }
+
+        RebuildSpacingClustersIfNeeded();
+    }
+
+    private void RebuildSpacingClustersIfNeeded()
+    {
+        if (spacingClustersBuilt)
+            return;
+
+        RebuildSpacingClusters();
+        spacingClustersBuilt = true;
+    }
+
+    private void RebuildSpacingClusters()
+    {
+        Map map = Map;
+        if (map == null || cellComponentId == null)
+            return;
+
+        PollutionCleanSpacingRules.LabelSpacingClusters(
+            map.Size.x,
+            map.Size.z,
+            cleanableCellIndices,
+            cellOwnerJobId,
+            spacingHaloGrid,
+            cellComponentId,
+            labeledCellIndices,
+            componentCellCounts,
+            componentHasUnclaimedOutsideHalo,
+            componentFloodStack);
     }
 
     private void RebuildSpacingHalo()
@@ -464,12 +507,24 @@ public sealed class PollutionCleanCoordinator
 
         spacingHaloGrid = new bool[numCells];
         spacingHaloBuilt = false;
+        spacingClustersBuilt = false;
+
+        cellComponentId = new int[numCells];
+        for (int i = 0; i < numCells; i++)
+            cellComponentId[i] = PollutionCleanSpacingRules.ComponentNotCleanable;
+
+        cleanableCellIndices.Clear();
+        labeledCellIndices.Clear();
+        componentCellCounts.Clear();
+        componentHasUnclaimedOutsideHalo.Clear();
+        componentFloodStack.Clear();
     }
 
     private void InvalidateSnapshot()
     {
         snapshotTick = -1;
         spacingHaloBuilt = false;
+        spacingClustersBuilt = false;
     }
 
     private static void EnsureRadialCache()
