@@ -12,8 +12,9 @@ public static class PollutionCleanSpacingRules
     public const int MaxCellsPerJob = 6;
     public const int SuctionRadius = 10;
     public const int SuctionRadiusSquared = 100;
-    public const int PreferredSpacingRadius = 20;
-    public const int PreferredSpacingRadiusSquared = 400;
+    // A cleaner's spacing halo is a 3x3 square centered on the tile it is
+    // cleaning, so cleaners may work within two tiles of each other.
+    public const int SpacingHaloHalfWidth = 1;
     public const int SuspendSpacingThreshold = 30;
 
     // Cluster labels stored in the coordinator's component grid.
@@ -115,7 +116,7 @@ public static class PollutionCleanSpacingRules
     }
 
     // Spacing is a per-cluster decision. A compact cluster whose unclaimed cells
-    // all sit inside an active cleaner's 20-tile halo must not be starved just
+    // all sit inside an active cleaner's 3x3 halo must not be starved just
     // because some unrelated pocket elsewhere on the map has cells outside a
     // halo: another cleaner may join and claim its own 6-cell batch.
     public static bool ShouldEnforceSpacing(int clusterCellCount, bool anyUnclaimedOutsideSpacingHalo)
@@ -232,22 +233,23 @@ public static class PollutionCleanSpacingRules
         }
     }
 
-    // Returns true when (cellX, cellZ) is strictly closer than the spacing
-    // radius (distSq < spacingRadiusSquared) to any active cleaner's root.
+    // Returns true when (cellX, cellZ) falls inside the 3x3 square centered on
+    // any active cleaner's root (Chebyshev distance <= spacingHalfWidth).
     public static bool IsWithinSpacingHalo(
         int cellX,
         int cellZ,
         IReadOnlyList<(int x, int z)> activeRoots,
-        int spacingRadiusSquared = PreferredSpacingRadiusSquared)
+        int spacingHalfWidth = SpacingHaloHalfWidth)
     {
-        if (activeRoots == null || activeRoots.Count == 0 || spacingRadiusSquared <= 0)
+        if (activeRoots == null || activeRoots.Count == 0 || spacingHalfWidth < 0)
             return false;
 
         for (int i = 0; i < activeRoots.Count; i++)
         {
             int dx = cellX - activeRoots[i].x;
             int dz = cellZ - activeRoots[i].z;
-            if (dx * dx + dz * dz < spacingRadiusSquared)
+            if (dx >= -spacingHalfWidth && dx <= spacingHalfWidth &&
+                dz >= -spacingHalfWidth && dz <= spacingHalfWidth)
                 return true;
         }
 

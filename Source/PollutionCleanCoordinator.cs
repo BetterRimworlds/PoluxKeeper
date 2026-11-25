@@ -9,11 +9,11 @@ namespace BetterRimworlds.PoluxKeeper;
 
 // Coordinates active ClearPollution jobs on a map so cleaners claim their
 // predicted up-to-6-cell suction batches, avoid clobbering slower coworkers
-// during completion, and spread 20+ tiles apart within a polluted cluster while
-// that cluster still has unclaimed cells outside every cleaner's halo. Compact
-// clusters fall back to allowing additional cleaners so a large blob is split
-// into several 6-cell batches. All state is transient and rebuilt from live jobs
-// on load so nothing extra is written to save files.
+// during completion, and keep a 3x3-tile halo around each cleaner's tile from
+// overlapping within a polluted cluster that still has unclaimed cells outside
+// the halos. Compact clusters fall back to allowing additional cleaners so a
+// large blob is split into several 6-cell batches. All state is transient and
+// rebuilt from live jobs on load so nothing extra is written to save files.
 public sealed class PollutionCleanCoordinator
 {
     private const int SyncIntervalTicks = 60;
@@ -29,7 +29,6 @@ public sealed class PollutionCleanCoordinator
     }
 
     private static (int dx, int dz)[] suctionRadialOffsets;
-    private static int spacingHaloPatternCount;
 
     private readonly PoluxTreeMapComponent component;
     private readonly Dictionary<int, CleanerClaim> claimsByJobId = new Dictionary<int, CleanerClaim>();
@@ -325,24 +324,22 @@ public sealed class PollutionCleanCoordinator
     private void RebuildSpacingHalo()
     {
         Array.Clear(spacingHaloGrid, 0, spacingHaloGrid.Length);
-        EnsureRadialCache();
 
         Map map = Map;
         CellIndices indices = map.cellIndices;
-        int patternCount = spacingHaloPatternCount;
+        int halfWidth = PollutionCleanSpacingRules.SpacingHaloHalfWidth;
 
         foreach (CleanerClaim claim in claimsByJobId.Values)
         {
             IntVec3 root = claim.Root;
-            for (int i = 0; i < patternCount; i++)
+            for (int dz = -halfWidth; dz <= halfWidth; dz++)
             {
-                IntVec3 offset = GenRadial.RadialPattern[i];
-                if (offset.LengthHorizontalSquared >= PollutionCleanSpacingRules.PreferredSpacingRadiusSquared)
-                    continue;
-
-                IntVec3 cell = root + offset;
-                if (cell.InBounds(map))
-                    spacingHaloGrid[indices.CellToIndex(cell)] = true;
+                for (int dx = -halfWidth; dx <= halfWidth; dx++)
+                {
+                    IntVec3 cell = new IntVec3(root.x + dx, 0, root.z + dz);
+                    if (cell.InBounds(map))
+                        spacingHaloGrid[indices.CellToIndex(cell)] = true;
+                }
             }
         }
 
@@ -543,9 +540,6 @@ public sealed class PollutionCleanCoordinator
         }
 
         suctionRadialOffsets = offsets;
-        spacingHaloPatternCount = Math.Min(
-            GenRadial.NumCellsInRadius(PollutionCleanSpacingRules.PreferredSpacingRadius),
-            GenRadial.RadialPattern.Length);
     }
 }
 

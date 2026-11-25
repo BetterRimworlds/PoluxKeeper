@@ -184,20 +184,19 @@ automatically on load (no save-file changes):
 - **Non-clobber completion lock**: When a faster cleaner finishes nearby, it
   cannot unpollute any cell claimed by another active cleaner, preventing
   aborted jobs and wasted walking or scrubbing ticks.
-- **20-tile inter-cleaner spacing, decided per polluted cluster**: Within each
-  connected cluster of cleanable polluted cells larger than **30** cells, new
-  cleaners spread out at least **20 tiles** apart (`2 ×` the 10-tile suction
-  radius) while that cluster still has unclaimed cells outside every cleaner's
-  spacing halo. A compact cluster whose remaining cells all sit inside a
-  cleaner's halo lets additional cleaners join and claim their own 6-cell
-  batches, so a large blob is split among several cleaners instead of being
-  monopolized by one. Only polluted cells inside the removal area form a
-  cluster, so pollution intentionally left inside Polux groves never affects
-  spacing.
+- **3×3-tile inter-cleaner spacing, decided per polluted cluster**: A cleaner's
+  spacing halo is a **3×3 square** centered on the tile it is cleaning, so
+  another cleaner may take any tile two or more tiles away. Within each
+  connected cluster of cleanable polluted cells larger than **30** cells, halo
+  tiles are deferred while the cluster still has unclaimed cells outside every
+  cleaner's halo; compact clusters fall back so additional cleaners can join
+  and claim their own 6-cell batches. Only polluted cells inside the removal
+  area form a cluster, so pollution intentionally left inside Polux groves
+  never affects spacing.
 
 | Cleanable polluted tiles in a cluster | Inter-cleaner spacing within that cluster | 6-cell batch claims & lock |
 | --- | --- | --- |
-| **More than 30** | Enforced (**20+ tiles** apart while unclaimed cells remain outside the halo; compact clusters fall back so more cleaners can join) | Active |
+| **More than 30** | Each cleaner keeps a **3×3 tile** halo clear while unclaimed cells remain outside the halos; compact clusters fall back so more cleaners can join | Active |
 | **30 or fewer** | Suspended so cleaners can finish the final pockets side-by-side | Active |
 
 Smart pollution cleanup is enabled by default and can be toggled off in the mod
