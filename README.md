@@ -162,6 +162,43 @@ speed also multiplies Moving, the Detoxifier bonus, and global work speed.
 Simple drugs such as smokeleaf joints and psychite tea use **Cooking**, not
 Intellectual.
 
+## Smart pollution cleanup
+
+Vanilla `ClearPollution` only reserves a single tile even though each completed
+job absorbs up to **6 polluted cells** within a **10-tile** radius, and its
+final cleanup pass ignores other cleaners' active targets. Without coordination,
+several colonists rush the same small Toxic Rain puddle and the fastest cleaner
+wipes out everyone else's progress mid-scrub.
+
+PoluxKeeper coordinates all active pollution cleaners—colonists, slaves, and
+**Cleansweeper** mechanoids alike—using transient in-memory claims rebuilt
+automatically on load (no save-file changes):
+
+- **6-cell suction batch claims**: Whenever a cleaner reserves a target cell,
+  the coordinator predicts and claims the up-to-6 same-room cells that job will
+  absorb (prioritizing cells inside the **Pollution removal area** within 10
+  tiles). Other cleaners skip those claimed cells automatically, so a 5-cell
+  puddle only draws one cleaner instead of the whole colony. Right-clicking a
+  covered neighbor reports that it is already covered by that cleaner's job,
+  while forcing the cleaner's primary target cell still allows vanilla takeover.
+- **Non-clobber completion lock**: When a faster cleaner finishes nearby, it
+  cannot unpollute any cell claimed by another active cleaner, preventing
+  aborted jobs and wasted walking or scrubbing ticks.
+- **20-tile inter-cleaner spacing**: When more than **30** polluted cells
+  remain inside the **Pollution removal area**, new cleaners spread out at
+  least **20 tiles** apart (`2 ×` the 10-tile suction radius) so their cleanup
+  zones never overlap. Only polluted cells inside the removal area count toward
+  this threshold, so pollution intentionally left inside Polux groves does not
+  inflate it.
+
+| Cleanable polluted tiles | Inter-cleaner spacing | 6-cell batch claims & lock |
+| --- | --- | --- |
+| **More than 30** | Enforced (**20+ tiles** apart; falls back gracefully if all unclaimed tiles sit inside one compact cluster) | Active |
+| **30 or fewer** | Suspended so cleaners can finish the final pockets side-by-side | Active |
+
+Smart pollution cleanup is enabled by default and can be toggled off in the mod
+settings (**Coordinate pollution cleaners to prevent overlap and wasted work**).
+
 ## Toxic rain
 
 Toxic rain is a weather event and incident. Each visit rolls one percentage from
