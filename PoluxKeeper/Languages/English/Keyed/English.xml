@@ -9,6 +9,8 @@
 	<PoluxKeeper_ShowMarkers>Show Polux tree markers at far zoom</PoluxKeeper_ShowMarkers>
 	<PoluxKeeper_EnableBiomeTransition>Advance map biome as Polux terraformers restore ground cover</PoluxKeeper_EnableBiomeTransition>
 	<PoluxKeeper_ClearPollutionAreaInPoluxRadius>Remove pollution-clearing area inside Polux tree radii</PoluxKeeper_ClearPollutionAreaInPoluxRadius>
+	<PoluxKeeper_ScalePollutionCleaningSpeed>Scale pollution cleaning speed with Movement, Intellectual, and Detoxifier bionics</PoluxKeeper_ScalePollutionCleaningSpeed>
+	<PoluxKeeper_StatsReport_DetoxifierBionic>Detoxifier bionic ({0})</PoluxKeeper_StatsReport_DetoxifierBionic>
 	<PoluxKeeper_ReadyToHarvest>Fully grown - ready to harvest</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>Cannot be harvested until fully grown</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>Toxic rain takes {0} of the pollution on each neighboring world tile</PoluxKeeper_ToxicRainPercent>

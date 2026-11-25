@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <StatDef MayRequire="Ludeon.RimWorld.Biotech">
+    <defName>PoluxKeeper_PollutionClearSpeed</defName>
+    <label>pollution clearing speed</label>
+    <description>How fast this person clears ground pollution. Movement, Intellectual skill, and installed Detoxifier bionics all affect this speed.</description>
+    <category>PawnWork</category>
+    <defaultBaseValue>1</defaultBaseValue>
+    <minValue>0.1</minValue>
+    <toStringStyle>PercentZero</toStringStyle>
+    <neverDisabled>true</neverDisabled>
+    <showOnPlayerMechanoids>true</showOnPlayerMechanoids>
+    <statFactors>
+      <li>WorkSpeedGlobal</li>
+    </statFactors>
+    <skillNeedFactors>
+      <li Class="SkillNeed_BaseBonus">
+        <skill>Intellectual</skill>
+        <baseValue>0.6</baseValue>
+        <bonusPerLevel>0.06</bonusPerLevel>
+        <required>false</required>
+      </li>
+    </skillNeedFactors>
+    <capacityFactors>
+      <li>
+        <capacity>Moving</capacity>
+        <weight>1</weight>
+      </li>
+    </capacityFactors>
+    <parts>
+      <li Class="BetterRimworlds.PoluxKeeper.StatPart_DetoxifierBionic" />
+    </parts>
+    <displayPriorityInCategory>4998</displayPriorityInCategory>
+  </StatDef>
+
+</Defs>

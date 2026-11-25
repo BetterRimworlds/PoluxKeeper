@@ -548,3 +548,82 @@ Console.WriteLine("All polux-waste-batch assertions passed.");
 }
 
 Console.WriteLine("All polux-clean-zone assertions passed.");
+
+// =========================================================================
+// Pollution cleaning speed tests
+// =========================================================================
+{
+    // 1. Intellect curve, with clamping above level 20 and below zero
+    Equal(0.60f, PollutionCleanSpeedRules.IntellectFactor(0), "Intellect 0 -> 60%");
+    Equal(0.72f, PollutionCleanSpeedRules.IntellectFactor(2), "Intellect 2 -> 72%");
+    Equal(1.02f, PollutionCleanSpeedRules.IntellectFactor(7), "Intellect 7 -> 102%");
+    Equal(1.44f, PollutionCleanSpeedRules.IntellectFactor(14), "Intellect 14 -> 144%");
+    Equal(1.80f, PollutionCleanSpeedRules.IntellectFactor(20), "Intellect 20 -> 180%");
+    Equal(1.80f, PollutionCleanSpeedRules.IntellectFactor(99), "Intellect above 20 clamps to 180%");
+    Equal(0.60f, PollutionCleanSpeedRules.IntellectFactor(-5), "Intellect below 0 clamps to 60%");
+
+    // 2. Mechanoids (null skill) keep a neutral Intellect factor
+    Equal(1f, PollutionCleanSpeedRules.ComputeSpeed(1f, null, 1f, false),
+        "No skill tracker -> neutral Intellect factor");
+    Equal(1.25f, PollutionCleanSpeedRules.ComputeSpeed(1f, null, 1.25f, false),
+        "No skill tracker still applies Moving capacity");
+
+    // 3. Moving capacity scaling
+    Equal(0.51f, PollutionCleanSpeedRules.ComputeSpeed(1f, 7, 0.5f, false),
+        "Half Moving halves the Intellect 7 speed");
+    Equal(1.02f, PollutionCleanSpeedRules.ComputeSpeed(1f, 7, 1f, false),
+        "Healthy Moving keeps the stat unchanged");
+    Equal(1.275f, PollutionCleanSpeedRules.ComputeSpeed(1f, 7, 1.25f, false),
+        "Bionic legs apply their Moving bonus");
+    Equal(1.53f, PollutionCleanSpeedRules.ComputeSpeed(1f, 7, 1.5f, false),
+        "Archotech legs apply their Moving bonus");
+
+    // 4. Detoxifier presence bonus is flat and non-stacking
+    Equal(1f, PollutionCleanSpeedRules.DetoxifierFactor(false), "No detoxifier -> x1");
+    Equal(1.5f, PollutionCleanSpeedRules.DetoxifierFactor(true), "One detoxifier -> x1.5");
+    Equal(1.5f, PollutionCleanSpeedRules.DetoxifierFactor(1), "One matched bionic -> x1.5");
+    Equal(1.5f, PollutionCleanSpeedRules.DetoxifierFactor(2), "Two matched bionics stay x1.5");
+    Equal(1.5f, PollutionCleanSpeedRules.DetoxifierFactor(4), "Four matched bionics stay x1.5");
+    Equal(2.295f, PollutionCleanSpeedRules.ComputeSpeed(1f, 7, 1.5f, true),
+        "Intellect, Moving, and detoxifier factors combine");
+
+    // 5. Global work speed and the 10% floor
+    Equal(0.51f, PollutionCleanSpeedRules.ComputeSpeed(1f, 7, 1f, false, 0.5f),
+        "Global work speed multiplies the result");
+    Equal(0.10f, PollutionCleanSpeedRules.ComputeSpeed(0.05f, 0, 0.5f, false),
+        "Extremely slow combinations clamp to 10%");
+    Equal(0.10f, PollutionCleanSpeedRules.ComputeSpeed(1f, 0, 0f, false),
+        "Zero Moving capacity clamps to 10%");
+
+    // 6. Official and modded Detoxifier names match; ordinary bionics do not
+    Assert(PollutionCleanSpeedRules.MatchesDetoxifierToken("DetoxifierLung", null, "detoxifier lung"),
+        "DetoxifierLung matches");
+    Assert(PollutionCleanSpeedRules.MatchesDetoxifierToken("DetoxifierKidney", null, "detoxifier kidney"),
+        "DetoxifierKidney matches");
+    Assert(PollutionCleanSpeedRules.MatchesDetoxifierToken("DetoxifierStomach", null, "sterilizing stomach"),
+        "Royalty DetoxifierStomach matches by defName");
+    Assert(PollutionCleanSpeedRules.MatchesDetoxifierToken("ArchotechDetoxifierLiver", null, "archotech detoxifier liver"),
+        "Modded archotech detoxifier matches");
+    Assert(PollutionCleanSpeedRules.MatchesDetoxifierToken("ModdedLung", "DetoxifierLung", "special lung"),
+        "Detoxifier spawnThingOnRemoved matches");
+    Assert(!PollutionCleanSpeedRules.MatchesDetoxifierToken("BionicLung", null, "bionic lung"),
+        "Ordinary bionic lung does not match");
+    Assert(!PollutionCleanSpeedRules.MatchesDetoxifierToken("BionicHeart", null, "bionic heart"),
+        "Ordinary bionic heart does not match");
+    Assert(!PollutionCleanSpeedRules.MatchesDetoxifierToken("NaturalLung", null, "lung"),
+        "Natural lung does not match");
+    Assert(!PollutionCleanSpeedRules.MatchesDetoxifierToken(null, null, null),
+        "Missing names do not match");
+
+    // 7. The pre-tick offset composes exactly with vanilla's own gain
+    const float workDone = 1234f;
+    const int delta = 250;
+    float fasterAdjustment = PollutionCleanSpeedRules.ComputeWorkDeltaAdjustment(1.8f, 1.02f, delta);
+    Assert(Math.Abs(workDone + fasterAdjustment + 1.02f * delta - (workDone + 1.8f * delta)) < 0.001f,
+        "Faster custom speed gains exactly effective * delta");
+    float slowerAdjustment = PollutionCleanSpeedRules.ComputeWorkDeltaAdjustment(0.6f, 1.02f, delta);
+    Assert(Math.Abs(workDone + slowerAdjustment + 1.02f * delta - (workDone + 0.6f * delta)) < 0.001f,
+        "Slower custom speed gains exactly effective * delta");
+}
+
+Console.WriteLine("All pollution-clean-speed assertions passed.");
