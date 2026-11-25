@@ -116,6 +116,52 @@ zero seeds, the harness marks an existing seed in storage for a grower to plant.
 The colony cannot sell or gift Polux seeds, but traders, including the orbital
 exotic trader, still stock them.
 
+## Pollution cleaning speed
+
+Manual ground-pollution cleanup now scales with the cleaner's **Intellectual**
+skill, **Moving** capacity, **Detoxifier bionics**, and global work speed. The
+result appears in the pawn's **Info Card → Stats → Work → pollution clearing
+speed** with a full breakdown. An endgame cleaner with high Intellect, boosted
+Moving, and a detoxifier bionic can finish a 5,600-work cleanup cycle in
+roughly a quarter of the vanilla time.
+
+| Factor | Multiplier |
+| --- | ---: |
+| Base | 100% |
+| Intellectual | `0.60 + 0.06 × level` (60% at level 0, 102% at level 7, 180% at level 20) |
+| Moving | Linear with health capacity (100% normal, 125% with a pair of bionic legs, 150% with a pair of archotech legs) |
+| Detoxifier bionic | ×150% for **any** installed detoxifier bionic; multiple detoxifier organs do not stack |
+| Global work speed | ×WorkSpeedGlobal |
+
+The detoxifier match covers Biotech's detoxifier lung and detoxifier kidney,
+Royalty's **sterilizing stomach** (internally `DetoxifierStomach`), and modded
+detoxifier livers, hearts, or other implants whose defName, removed item, or
+label contains “Detoxifier”. The speed scaling can be turned off in the mod
+settings.
+
+### What Intellectual affects
+
+Intellectual is broader than research. The same skill level that makes a
+colonist scrub pollution faster also speeds up complex drug production,
+hacking, reading, and DLC study work.
+
+| Stat / use | Availability | What it speeds up | Formula | Level 20 |
+| --- | --- | --- | --- | ---: |
+| **Pollution clearing speed** | PoluxKeeper | Manual ground-pollution cleanup | `0.60 + 0.06 × level` | **180%** |
+| **Drug synthesis speed** | Core | Complex drugs at a drug lab: flake, yayo, go-juice, wake-up, penoxycyline | `0.30 + 0.0875 × level` | **205%** |
+| **Research speed** | Core | Research benches and scanning equipment such as ground-penetrating and long-range mineral scanners | `0.08 + 0.115 × level` | **238%** |
+| **Hacking speed** | Ideology | Ancient-terminal hacking | `0.75 + 0.025 × level` | **125%** |
+| **Hacking stealth** | Ideology | Hacking progress before a temporary lockout | `1.0` at level 0, `2.0` at 10, `3.5` at 20 | **350%** |
+| **Reading speed** | Ideology | How quickly this person reads books | `1.00 + 0.02 × level` | **140%** |
+| **Entity study rate** | Anomaly | Generating knowledge from unnatural entities | `0.08 + 0.115 × level` | **238%** |
+| **Activity suppression speed** | Anomaly | Suppressing unnatural entities | Intellectual-based | — |
+| **Piloting ability** | Odyssey | Piloting vehicles | `0.20 + 0.075 × level` | **170%** |
+
+The pollution-clearing row shows the Intellectual factor alone; final cleaning
+speed also multiplies Moving, the Detoxifier bonus, and global work speed.
+Simple drugs such as smokeleaf joints and psychite tea use **Cooking**, not
+Intellectual.
+
 ## Toxic rain
 
 Toxic rain is a weather event and incident. Each visit rolls one percentage from
