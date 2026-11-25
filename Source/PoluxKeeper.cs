@@ -30,6 +30,11 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxTerraformerSelectPatch));
         ApplyPatch(harmony, typeof(WorkGiverPlantSeedPatch));
         ApplyPatch(harmony, typeof(JobDriverClearPollutionSpeedPatch));
+        ApplyPatch(harmony, typeof(WorkGiverClearPollutionShouldSkipPatch));
+        ApplyPatch(harmony, typeof(WorkGiverClearPollutionHasJobPatch));
+        ApplyPatch(harmony, typeof(JobDriverClearPollutionClaimPatch));
+        ApplyPatch(harmony, typeof(JobDriverClearPollutionFinishPatch));
+        ApplyPatch(harmony, typeof(JobDriverClearPollutionCanUnpollutePatch));
     }
 
     private static void ApplyPatch(Harmony harmony, Type patch)

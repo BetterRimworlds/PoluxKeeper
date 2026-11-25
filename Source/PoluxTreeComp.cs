@@ -204,10 +204,12 @@ public sealed class PoluxTreeMapComponent : MapComponent
     private int cleanEstimatePollution = int.MinValue;
 
     public PoluxWasteCoordinator Waste { get; }
+    public PollutionCleanCoordinator CleanSpacing { get; }
 
     public PoluxTreeMapComponent(Map map) : base(map)
     {
         Waste = new PoluxWasteCoordinator(this);
+        CleanSpacing = new PollutionCleanCoordinator(this);
     }
 
     public void Register(Plant plant)
@@ -410,7 +412,10 @@ public sealed class PoluxTreeMapComponent : MapComponent
     {
         base.MapComponentTick();
         if (Find.TickManager.TicksGame % 60 == 0)
+        {
             Waste.Tick();
+            CleanSpacing.Tick();
+        }
     }
 
     public override void MapComponentOnGUI()
@@ -454,6 +459,7 @@ public sealed class PoluxTreeMapComponent : MapComponent
     {
         base.FinalizeInit();
         Waste.ResetForLoad();
+        CleanSpacing.ResetForLoad();
         ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail("Plant_TreePolux");
         if (def == null)
             return;

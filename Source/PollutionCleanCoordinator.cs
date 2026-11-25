@@ -1,0 +1,593 @@
+using System;
+using System.Collections.Generic;
+using HarmonyLib;
+using RimWorld;
+using Verse;
+using Verse.AI;
+
+namespace BetterRimworlds.PoluxKeeper;
+
+// Coordinates active ClearPollution jobs on a map so cleaners claim their
+// predicted up-to-6-cell suction batches, avoid clobbering slower coworkers
+// during completion, and spread 20+ tiles apart while more than 30 cleanable
+// polluted tiles remain. All state is transient and rebuilt from live jobs on
+// load so nothing extra is written to save files.
+public sealed class PollutionCleanCoordinator
+{
+    private const int SyncIntervalTicks = 60;
+
+    private sealed class CleanerClaim
+    {
+        public int JobLoadId;
+        public Pawn Pawn;
+        public Job Job;
+        public IntVec3 Root;
+        public readonly int[] Cells = new int[PollutionCleanSpacingRules.MaxCellsPerJob];
+        public int Count;
+    }
+
+    private static (int dx, int dz)[] suctionRadialOffsets;
+    private static int spacingHaloPatternCount;
+
+    private readonly PoluxTreeMapComponent component;
+    private readonly Dictionary<int, CleanerClaim> claimsByJobId = new Dictionary<int, CleanerClaim>();
+    private readonly List<int> staleJobIds = new List<int>();
+    private readonly List<Pawn> pendingSyncPawns = new List<Pawn>();
+
+    private int[] cellOwnerJobId;
+    private bool[] spacingHaloGrid;
+
+    private int snapshotTick = -1;
+    private int cleanablePollutedCount;
+    private int unclaimedCleanableCount;
+    private bool anyUnclaimedOutsideHalo;
+    private bool spacingHaloBuilt;
+
+    private int lastSyncTick = -1;
+    private bool needsInitialSync = true;
+
+    private Map Map => component.map;
+
+    public PollutionCleanCoordinator(PoluxTreeMapComponent component)
+    {
+        this.component = component;
+    }
+
+    public static bool IsEnabled()
+    {
+        return ModsConfig.BiotechActive
+            && PoluxKeeper.Settings != null
+            && PoluxKeeper.Settings.smartPollutionCleanup;
+    }
+
+    public static PollutionCleanCoordinator For(Map map)
+    {
+        return map?.GetComponent<PoluxTreeMapComponent>()?.CleanSpacing;
+    }
+
+    public void ResetForLoad()
+    {
+        ClearAllClaims();
+        lastSyncTick = -1;
+        needsInitialSync = true;
+    }
+
+    public void Tick()
+    {
+        if (!IsEnabled())
+        {
+            if (claimsByJobId.Count > 0)
+                ClearAllClaims();
+            return;
+        }
+
+        EnsureSynchronized(force: true);
+    }
+
+    public void NotifyJobStarted(Pawn pawn, Job job)
+    {
+        if (!IsEnabled() || pawn == null || job == null || job.def != JobDefOf.ClearPollution)
+            return;
+
+        Map map = Map;
+        if (map == null)
+            return;
+
+        IntVec3 root = job.targetA.Cell;
+        if (!root.IsValid || !root.InBounds(map))
+            return;
+
+        EnsureGrids();
+        RegisterClaimInternal(pawn, job, root);
+        InvalidateSnapshot();
+    }
+
+    public void NotifyJobEnded(int jobLoadId)
+    {
+        if (ReleaseClaimInternal(jobLoadId))
+            InvalidateSnapshot();
+    }
+
+    public bool ShouldSkipAutomaticScan()
+    {
+        EnsureSnapshot();
+        return unclaimedCleanableCount == 0;
+    }
+
+    public bool CanAssignCellForWorkGiver(Pawn pawn, IntVec3 c, bool forced)
+    {
+        Map map = Map;
+        if (map == null || !c.InBounds(map))
+            return true;
+
+        if (forced)
+        {
+            EnsureSynchronized(force: false);
+            if (TryGetOtherActiveClaim(pawn, null, c, out CleanerClaim claim)
+                && c != claim.Root
+                && map.pollutionGrid != null
+                && map.pollutionGrid.IsPolluted(c))
+            {
+                JobFailReason.Is("PoluxKeeper_PollutionAlreadyClaimed".Translate(claim.Pawn.LabelShort));
+                return false;
+            }
+
+            return true;
+        }
+
+        EnsureSnapshot();
+        if (claimsByJobId.Count == 0)
+            return true;
+
+        bool claimedByOther = TryGetOtherActiveClaim(pawn, null, c, out _);
+        int cellIndex = map.cellIndices.CellToIndex(c);
+        bool inHalo = spacingHaloBuilt && spacingHaloGrid[cellIndex];
+
+        return PollutionCleanSpacingRules.CanAssignCell(
+            claimedByOther,
+            inHalo,
+            cleanablePollutedCount,
+            anyUnclaimedOutsideHalo);
+    }
+
+    public bool IsCellClaimedByOther(Pawn pawn, Job job, IntVec3 c)
+    {
+        EnsureSynchronized(force: false);
+        return TryGetOtherActiveClaim(pawn, job, c, out _);
+    }
+
+    private void EnsureSynchronized(bool force)
+    {
+        int tick = Find.TickManager.TicksGame;
+        if (!force && !needsInitialSync && lastSyncTick >= 0 && tick >= lastSyncTick && tick - lastSyncTick < SyncIntervalTicks)
+            return;
+
+        lastSyncTick = tick;
+        needsInitialSync = false;
+        ReconcileLiveJobs();
+    }
+
+    private void ReconcileLiveJobs()
+    {
+        Map map = Map;
+        if (map == null)
+            return;
+
+        EnsureGrids();
+        bool changed = false;
+
+        staleJobIds.Clear();
+        foreach (KeyValuePair<int, CleanerClaim> entry in claimsByJobId)
+        {
+            if (!IsClaimStillActive(entry.Value))
+                staleJobIds.Add(entry.Key);
+        }
+
+        for (int i = 0; i < staleJobIds.Count; i++)
+        {
+            if (ReleaseClaimInternal(staleJobIds[i]))
+                changed = true;
+        }
+
+        pendingSyncPawns.Clear();
+        IReadOnlyList<Pawn> allPawns = map.mapPawns?.AllPawnsSpawned;
+        if (allPawns != null)
+        {
+            for (int i = 0; i < allPawns.Count; i++)
+            {
+                Pawn pawn = allPawns[i];
+                Job curJob = pawn?.CurJob;
+                if (curJob == null || curJob.def != JobDefOf.ClearPollution)
+                    continue;
+                if (claimsByJobId.ContainsKey(curJob.loadID))
+                    continue;
+                if (!curJob.targetA.Cell.IsValid || !curJob.targetA.Cell.InBounds(map))
+                    continue;
+
+                pendingSyncPawns.Add(pawn);
+            }
+        }
+
+        if (pendingSyncPawns.Count > 1)
+            pendingSyncPawns.Sort((a, b) => a.CurJob.loadID.CompareTo(b.CurJob.loadID));
+
+        for (int i = 0; i < pendingSyncPawns.Count; i++)
+        {
+            Pawn pawn = pendingSyncPawns[i];
+            Job curJob = pawn.CurJob;
+            RegisterClaimInternal(pawn, curJob, curJob.targetA.Cell);
+            changed = true;
+        }
+
+        if (changed)
+            InvalidateSnapshot();
+    }
+
+    private void EnsureSnapshot()
+    {
+        EnsureSynchronized(force: false);
+
+        int tick = Find.TickManager.TicksGame;
+        if (snapshotTick == tick)
+            return;
+
+        snapshotTick = tick;
+        cleanablePollutedCount = 0;
+        unclaimedCleanableCount = 0;
+        anyUnclaimedOutsideHalo = false;
+
+        Map map = Map;
+        Area_PollutionClear area = map?.areaManager?.PollutionClear;
+        PollutionGrid pollutionGrid = map?.pollutionGrid;
+        if (area == null || pollutionGrid == null || area.TrueCount == 0)
+            return;
+
+        EnsureGrids();
+
+        if (claimsByJobId.Count == 0)
+        {
+            foreach (IntVec3 cell in area.ActiveCells)
+            {
+                if (!pollutionGrid.IsPolluted(cell))
+                    continue;
+
+                cleanablePollutedCount++;
+                unclaimedCleanableCount++;
+                anyUnclaimedOutsideHalo = true;
+            }
+
+            return;
+        }
+
+        if (!spacingHaloBuilt)
+            RebuildSpacingHalo();
+
+        CellIndices indices = map.cellIndices;
+        foreach (IntVec3 cell in area.ActiveCells)
+        {
+            if (!pollutionGrid.IsPolluted(cell))
+                continue;
+
+            cleanablePollutedCount++;
+            int idx = indices.CellToIndex(cell);
+            if (cellOwnerJobId[idx] == -1)
+            {
+                unclaimedCleanableCount++;
+                if (!spacingHaloGrid[idx])
+                    anyUnclaimedOutsideHalo = true;
+            }
+        }
+    }
+
+    private void RebuildSpacingHalo()
+    {
+        Array.Clear(spacingHaloGrid, 0, spacingHaloGrid.Length);
+        EnsureRadialCache();
+
+        Map map = Map;
+        CellIndices indices = map.cellIndices;
+        int patternCount = spacingHaloPatternCount;
+
+        foreach (CleanerClaim claim in claimsByJobId.Values)
+        {
+            IntVec3 root = claim.Root;
+            for (int i = 0; i < patternCount; i++)
+            {
+                IntVec3 offset = GenRadial.RadialPattern[i];
+                if (offset.LengthHorizontalSquared >= PollutionCleanSpacingRules.PreferredSpacingRadiusSquared)
+                    continue;
+
+                IntVec3 cell = root + offset;
+                if (cell.InBounds(map))
+                    spacingHaloGrid[indices.CellToIndex(cell)] = true;
+            }
+        }
+
+        spacingHaloBuilt = true;
+    }
+
+    private void RegisterClaimInternal(Pawn pawn, Job job, IntVec3 root)
+    {
+        Map map = Map;
+        EnsureRadialCache();
+
+        if (claimsByJobId.ContainsKey(job.loadID))
+            ReleaseClaimInternal(job.loadID);
+
+        // Release any leftover claim held by the same pawn under an earlier job ID.
+        staleJobIds.Clear();
+        foreach (KeyValuePair<int, CleanerClaim> entry in claimsByJobId)
+        {
+            if (entry.Value.Pawn == pawn)
+                staleJobIds.Add(entry.Key);
+        }
+
+        for (int i = 0; i < staleJobIds.Count; i++)
+            ReleaseClaimInternal(staleJobIds[i]);
+
+        // If another job previously owned this root (e.g. forced takeover or stale
+        // entry), release its ownership of the root cell before claiming.
+        int rootIndex = map.cellIndices.CellToIndex(root);
+        int existingOwner = cellOwnerJobId[rootIndex];
+        if (existingOwner != -1 && existingOwner != job.loadID)
+        {
+            if (!claimsByJobId.TryGetValue(existingOwner, out CleanerClaim otherClaim)
+                || !IsClaimStillActive(otherClaim)
+                || otherClaim.Root == root)
+            {
+                ReleaseClaimInternal(existingOwner);
+            }
+            else
+            {
+                cellOwnerJobId[rootIndex] = -1;
+            }
+        }
+
+        CleanerClaim claim = new CleanerClaim
+        {
+            JobLoadId = job.loadID,
+            Pawn = pawn,
+            Job = job,
+            Root = root
+        };
+
+        Area_PollutionClear area = map.areaManager?.PollutionClear;
+        PollutionGrid pollutionGrid = map.pollutionGrid;
+        CellIndices indices = map.cellIndices;
+        Room rootRoom = root.GetRoom(map);
+        int jobLoadId = job.loadID;
+
+        claim.Count = PollutionCleanSpacingRules.PredictSuctionBatch(
+            root.x,
+            root.z,
+            map.Size.x,
+            map.Size.z,
+            suctionRadialOffsets,
+            area != null ? idx => area[idx] : null,
+            pollutionGrid != null ? idx => pollutionGrid.IsPolluted(indices.IndexToCell(idx)) : null,
+            idx => indices.IndexToCell(idx).GetRoom(map) == rootRoom,
+            idx => cellOwnerJobId[idx] != -1 && cellOwnerJobId[idx] != jobLoadId,
+            claim.Cells);
+
+        claimsByJobId[jobLoadId] = claim;
+        for (int i = 0; i < claim.Count; i++)
+            cellOwnerJobId[claim.Cells[i]] = jobLoadId;
+    }
+
+    private bool ReleaseClaimInternal(int jobLoadId)
+    {
+        if (!claimsByJobId.TryGetValue(jobLoadId, out CleanerClaim claim))
+            return false;
+
+        claimsByJobId.Remove(jobLoadId);
+        if (cellOwnerJobId != null)
+        {
+            for (int i = 0; i < claim.Count; i++)
+            {
+                int idx = claim.Cells[i];
+                if (idx >= 0 && idx < cellOwnerJobId.Length && cellOwnerJobId[idx] == jobLoadId)
+                    cellOwnerJobId[idx] = -1;
+            }
+        }
+
+        return true;
+    }
+
+    private void ClearAllClaims()
+    {
+        claimsByJobId.Clear();
+        if (cellOwnerJobId != null)
+        {
+            for (int i = 0; i < cellOwnerJobId.Length; i++)
+                cellOwnerJobId[i] = -1;
+        }
+
+        if (spacingHaloGrid != null)
+            Array.Clear(spacingHaloGrid, 0, spacingHaloGrid.Length);
+
+        InvalidateSnapshot();
+    }
+
+    private bool TryGetOtherActiveClaim(Pawn pawn, Job job, IntVec3 c, out CleanerClaim claim)
+    {
+        claim = null;
+        Map map = Map;
+        if (map == null || !c.InBounds(map) || claimsByJobId.Count == 0 || cellOwnerJobId == null)
+            return false;
+
+        int idx = map.cellIndices.CellToIndex(c);
+        int ownerJobId = cellOwnerJobId[idx];
+        if (ownerJobId == -1)
+            return false;
+        if (job != null && ownerJobId == job.loadID)
+            return false;
+
+        if (!claimsByJobId.TryGetValue(ownerJobId, out CleanerClaim ownerClaim) || !IsClaimStillActive(ownerClaim))
+        {
+            if (ReleaseClaimInternal(ownerJobId))
+                InvalidateSnapshot();
+            else
+                cellOwnerJobId[idx] = -1;
+            return false;
+        }
+
+        if (pawn != null && ownerClaim.Pawn == pawn)
+            return false;
+
+        claim = ownerClaim;
+        return true;
+    }
+
+    private bool IsClaimStillActive(CleanerClaim claim)
+    {
+        if (claim == null || claim.Pawn == null || claim.Job == null)
+            return false;
+        if (!claim.Pawn.Spawned || claim.Pawn.Dead || claim.Pawn.Map != Map)
+            return false;
+
+        Job curJob = claim.Pawn.CurJob;
+        if (curJob == null || curJob.loadID != claim.JobLoadId || curJob.def != JobDefOf.ClearPollution)
+            return false;
+
+        return curJob.targetA.Cell == claim.Root;
+    }
+
+    private void EnsureGrids()
+    {
+        int numCells = Map.cellIndices.NumGridCells;
+        if (cellOwnerJobId != null && cellOwnerJobId.Length == numCells)
+            return;
+
+        cellOwnerJobId = new int[numCells];
+        for (int i = 0; i < numCells; i++)
+            cellOwnerJobId[i] = -1;
+
+        spacingHaloGrid = new bool[numCells];
+        spacingHaloBuilt = false;
+    }
+
+    private void InvalidateSnapshot()
+    {
+        snapshotTick = -1;
+        spacingHaloBuilt = false;
+    }
+
+    private static void EnsureRadialCache()
+    {
+        if (suctionRadialOffsets != null)
+            return;
+
+        int suctionCount = Math.Min(
+            GenRadial.NumCellsInRadius(PollutionCleanSpacingRules.SuctionRadius),
+            GenRadial.RadialPattern.Length);
+        (int dx, int dz)[] offsets = new (int dx, int dz)[suctionCount];
+        for (int i = 0; i < suctionCount; i++)
+        {
+            IntVec3 p = GenRadial.RadialPattern[i];
+            offsets[i] = (p.x, p.z);
+        }
+
+        suctionRadialOffsets = offsets;
+        spacingHaloPatternCount = Math.Min(
+            GenRadial.NumCellsInRadius(PollutionCleanSpacingRules.PreferredSpacingRadius),
+            GenRadial.RadialPattern.Length);
+    }
+}
+
+[HarmonyPatch(typeof(WorkGiver_ClearPollution), nameof(WorkGiver_ClearPollution.ShouldSkip))]
+public static class WorkGiverClearPollutionShouldSkipPatch
+{
+    [HarmonyPostfix]
+    public static void Postfix(Pawn pawn, bool forced, ref bool __result)
+    {
+        if (__result || forced || pawn?.Map == null || !PollutionCleanCoordinator.IsEnabled())
+            return;
+
+        PollutionCleanCoordinator coordinator = PollutionCleanCoordinator.For(pawn.Map);
+        if (coordinator != null && coordinator.ShouldSkipAutomaticScan())
+            __result = true;
+    }
+}
+
+[HarmonyPatch(typeof(WorkGiver_ClearPollution), nameof(WorkGiver_ClearPollution.HasJobOnCell))]
+public static class WorkGiverClearPollutionHasJobPatch
+{
+    [HarmonyPrefix]
+    public static bool Prefix(Pawn pawn, IntVec3 c, bool forced, ref bool __result)
+    {
+        if (pawn?.Map == null || !PollutionCleanCoordinator.IsEnabled())
+            return true;
+
+        PollutionCleanCoordinator coordinator = PollutionCleanCoordinator.For(pawn.Map);
+        if (coordinator == null)
+            return true;
+
+        if (!coordinator.CanAssignCellForWorkGiver(pawn, c, forced))
+        {
+            __result = false;
+            return false;
+        }
+
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(JobDriver_ClearPollution), nameof(JobDriver_ClearPollution.TryMakePreToilReservations))]
+public static class JobDriverClearPollutionClaimPatch
+{
+    [HarmonyPostfix]
+    public static void Postfix(JobDriver_ClearPollution __instance, bool __result)
+    {
+        if (!__result || __instance == null || !PollutionCleanCoordinator.IsEnabled())
+            return;
+
+        Pawn pawn = __instance.pawn;
+        Job job = __instance.job;
+        Map map = pawn?.Map;
+        if (pawn == null || job == null || map == null)
+            return;
+
+        PollutionCleanCoordinator.For(map)?.NotifyJobStarted(pawn, job);
+    }
+}
+
+[HarmonyPatch(typeof(JobDriver_ClearPollution), "MakeNewToils")]
+public static class JobDriverClearPollutionFinishPatch
+{
+    [HarmonyPostfix]
+    public static void Postfix(JobDriver_ClearPollution __instance)
+    {
+        if (__instance == null)
+            return;
+
+        Job job = __instance.job;
+        Map map = __instance.pawn?.Map;
+        if (job == null || map == null)
+            return;
+
+        int jobLoadId = job.loadID;
+        __instance.AddFinishAction(_ =>
+        {
+            PollutionCleanCoordinator.For(map)?.NotifyJobEnded(jobLoadId);
+        });
+    }
+}
+
+[HarmonyPatch(typeof(JobDriver_ClearPollution), "CanUnpollute")]
+public static class JobDriverClearPollutionCanUnpollutePatch
+{
+    [HarmonyPostfix]
+    public static void Postfix(
+        JobDriver_ClearPollution __instance,
+        Map map,
+        IntVec3 c,
+        ref bool __result)
+    {
+        if (!__result || __instance == null || map == null || !PollutionCleanCoordinator.IsEnabled())
+            return;
+
+        PollutionCleanCoordinator coordinator = PollutionCleanCoordinator.For(map);
+        if (coordinator != null && coordinator.IsCellClaimedByOther(__instance.pawn, __instance.job, c))
+            __result = false;
+    }
+}

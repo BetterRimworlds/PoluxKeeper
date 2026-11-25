@@ -20,6 +20,7 @@ public class Settings : ModSettings
     public bool enableBiomeTransition = true;
     public bool clearPollutionAreaInPoluxRadius = true;
     public bool scalePollutionCleaningSpeed = true;
+    public bool smartPollutionCleanup = true;
 
     public override void ExposeData()
     {
@@ -27,6 +28,7 @@ public class Settings : ModSettings
         Scribe_Values.Look(ref enableBiomeTransition, "brw.BetterRimworlds.PoluxKeeper.enableBiomeTransition", true);
         Scribe_Values.Look(ref clearPollutionAreaInPoluxRadius, "brw.BetterRimworlds.PoluxKeeper.clearPollutionAreaInPoluxRadius", true);
         Scribe_Values.Look(ref scalePollutionCleaningSpeed, "brw.BetterRimworlds.PoluxKeeper.scalePollutionCleaningSpeed", true);
+        Scribe_Values.Look(ref smartPollutionCleanup, "brw.BetterRimworlds.PoluxKeeper.smartPollutionCleanup", true);
     }
 
     public void DoSettingsWindowContents(Rect inRect)
@@ -38,6 +40,7 @@ public class Settings : ModSettings
         listing_Standard.CheckboxLabeled("PoluxKeeper_EnableBiomeTransition".Translate(), ref enableBiomeTransition);
         listing_Standard.CheckboxLabeled("PoluxKeeper_ClearPollutionAreaInPoluxRadius".Translate(), ref clearPollutionAreaInPoluxRadius);
         listing_Standard.CheckboxLabeled("PoluxKeeper_ScalePollutionCleaningSpeed".Translate(), ref scalePollutionCleaningSpeed);
+        listing_Standard.CheckboxLabeled("PoluxKeeper_SmartPollutionCleanup".Translate(), ref smartPollutionCleanup);
 
         listing_Standard.End();
 

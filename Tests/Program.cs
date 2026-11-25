@@ -627,3 +627,245 @@ Console.WriteLine("All polux-clean-zone assertions passed.");
 }
 
 Console.WriteLine("All pollution-clean-speed assertions passed.");
+
+// =========================================================================
+// Smart pollution cleanup spacing & suction batch tests
+// =========================================================================
+{
+    // Build radial offsets sorted by squared distance (matching GenRadial.RadialPattern).
+    var radialOffsets = new List<(int dx, int dz)>();
+    for (int dz = -PollutionCleanSpacingRules.SuctionRadius; dz <= PollutionCleanSpacingRules.SuctionRadius; dz++)
+    {
+        for (int dx = -PollutionCleanSpacingRules.SuctionRadius; dx <= PollutionCleanSpacingRules.SuctionRadius; dx++)
+        {
+            if (dx * dx + dz * dz <= PollutionCleanSpacingRules.SuctionRadiusSquared)
+                radialOffsets.Add((dx, dz));
+        }
+    }
+    radialOffsets.Sort((a, b) =>
+    {
+        int cmp = (a.dx * a.dx + a.dz * a.dz).CompareTo(b.dx * b.dx + b.dz * b.dz);
+        if (cmp != 0) return cmp;
+        cmp = a.dx.CompareTo(b.dx);
+        return cmp != 0 ? cmp : a.dz.CompareTo(b.dz);
+    });
+
+    const int width = 60;
+    const int height = 60;
+    int CellIdx(int x, int z) => z * width + x;
+
+    // 1. Single 5-cell puddle claims all 5 cells and blocks Cleaners #2-#8.
+    {
+        bool[] polluted = new bool[width * height];
+        bool[] clearArea = new bool[width * height];
+        var puddle = new (int x, int z)[] { (10, 10), (11, 10), (9, 10), (10, 11), (10, 9) };
+        foreach (var (x, z) in puddle)
+        {
+            int idx = CellIdx(x, z);
+            polluted[idx] = true;
+            clearArea[idx] = true;
+        }
+
+        int[] batch = new int[PollutionCleanSpacingRules.MaxCellsPerJob];
+        int count = PollutionCleanSpacingRules.PredictSuctionBatch(
+            10, 10, width, height, radialOffsets,
+            idx => clearArea[idx],
+            idx => polluted[idx],
+            _ => true,
+            _ => false,
+            batch);
+
+        Equal(5, count, "Single 5-cell puddle claims all 5 cells");
+        Equal(CellIdx(10, 10), batch[0], "Claimed batch always starts with root cell");
+
+        var claimed = new HashSet<int>();
+        for (int i = 0; i < count; i++)
+            claimed.Add(batch[i]);
+
+        foreach (var (x, z) in puddle)
+        {
+            int idx = CellIdx(x, z);
+            Assert(claimed.Contains(idx), $"Puddle cell ({x},{z}) is claimed by Cleaner #1");
+            Assert(!PollutionCleanSpacingRules.CanAssignCell(
+                isClaimedByOther: true,
+                isWithinSpacingHalo: true,
+                cleanablePollutedCount: 5,
+                anyUnclaimedOutsideSpacingHalo: false),
+                "Other cleaners cannot be assigned any cell in Cleaner #1's 5-cell puddle");
+        }
+    }
+
+    // 2. Threshold boundary: 31 enforces 20-tile spacing halo, 30 suspends it.
+    {
+        var activeRoots = new List<(int x, int z)> { (10, 10) };
+
+        Assert(PollutionCleanSpacingRules.ShouldEnforceSpacing(31, anyUnclaimedOutsideSpacingHalo: true),
+            "31 cleanable polluted tiles with distant pockets enforces spacing");
+        Assert(!PollutionCleanSpacingRules.ShouldEnforceSpacing(30, anyUnclaimedOutsideSpacingHalo: true),
+            "30 cleanable polluted tiles suspends spacing");
+
+        Assert(PollutionCleanSpacingRules.IsWithinSpacingHalo(29, 10, activeRoots),
+            "Distance 19 (distSq 361 < 400) is inside the 20-tile spacing halo");
+        Assert(!PollutionCleanSpacingRules.IsWithinSpacingHalo(30, 10, activeRoots),
+            "Distance 20 (distSq 400 >= 400) is outside the 20-tile spacing halo");
+
+        Assert(!PollutionCleanSpacingRules.CanAssignCell(
+            isClaimedByOther: false,
+            isWithinSpacingHalo: true,
+            cleanablePollutedCount: 31,
+            anyUnclaimedOutsideSpacingHalo: true),
+            "At 31 tiles, unclaimed cells inside 20-tile halo are deferred");
+        Assert(PollutionCleanSpacingRules.CanAssignCell(
+            isClaimedByOther: false,
+            isWithinSpacingHalo: false,
+            cleanablePollutedCount: 31,
+            anyUnclaimedOutsideSpacingHalo: true),
+            "At 31 tiles, unclaimed cells at 20+ tiles are assignable");
+        Assert(PollutionCleanSpacingRules.CanAssignCell(
+            isClaimedByOther: false,
+            isWithinSpacingHalo: true,
+            cleanablePollutedCount: 30,
+            anyUnclaimedOutsideSpacingHalo: true),
+            "At 30 tiles, unclaimed cells inside 20-tile halo become assignable");
+        Assert(!PollutionCleanSpacingRules.CanAssignCell(
+            isClaimedByOther: true,
+            isWithinSpacingHalo: true,
+            cleanablePollutedCount: 30,
+            anyUnclaimedOutsideSpacingHalo: true),
+            "At 30 tiles, 6-cell batch claims remain protected");
+    }
+
+    // 3. Fast cleaner completion cannot unpollute any cell owned by a slower active cleaner.
+    {
+        Assert(!PollutionCleanSpacingRules.CanUnpolluteCell(vanillaCanUnpollute: true, isClaimedByOther: true),
+            "CanUnpollute blocks cells claimed by another active cleaner even on Pass 3");
+        Assert(PollutionCleanSpacingRules.CanUnpolluteCell(vanillaCanUnpollute: true, isClaimedByOther: false),
+            "CanUnpollute allows own or unclaimed cells when vanilla permits");
+        Assert(!PollutionCleanSpacingRules.CanUnpolluteCell(vanillaCanUnpollute: false, isClaimedByOther: false),
+            "CanUnpollute preserves vanilla false results");
+    }
+
+    // 4. Room walls prevent cross-room batch claiming.
+    {
+        bool[] polluted = new bool[width * height];
+        bool[] clearArea = new bool[width * height];
+        int[] roomId = new int[width * height];
+
+        // Room 1 at x <= 10 (3 cells), Room 2 at x >= 11 (3 cells) right next door.
+        for (int x = 8; x <= 13; x++)
+        {
+            int idx = CellIdx(x, 10);
+            polluted[idx] = true;
+            clearArea[idx] = true;
+            roomId[idx] = x <= 10 ? 1 : 2;
+        }
+
+        int rootIdx = CellIdx(10, 10);
+        int[] batch = new int[PollutionCleanSpacingRules.MaxCellsPerJob];
+        int count = PollutionCleanSpacingRules.PredictSuctionBatch(
+            10, 10, width, height, radialOffsets,
+            idx => clearArea[idx],
+            idx => polluted[idx],
+            idx => roomId[idx] == roomId[rootIdx],
+            _ => false,
+            batch);
+
+        Equal(3, count, "Room boundary restricts suction batch to the 3 cells in Room 1");
+        for (int i = 0; i < count; i++)
+            Equal(1, roomId[batch[i]], "Every claimed cell stays in the root's room");
+    }
+
+    // 5. Compact >30-cell cluster (anyUnclaimedOutsideHalo == false) falls back cleanly.
+    {
+        Assert(!PollutionCleanSpacingRules.ShouldEnforceSpacing(35, anyUnclaimedOutsideSpacingHalo: false),
+            "Compact cluster with no cells outside 20 tiles falls back without deadlock");
+        Assert(PollutionCleanSpacingRules.CanAssignCell(
+            isClaimedByOther: false,
+            isWithinSpacingHalo: true,
+            cleanablePollutedCount: 35,
+            anyUnclaimedOutsideSpacingHalo: false),
+            "Second cleaner can take an unclaimed cell inside the compact cluster");
+        Assert(!PollutionCleanSpacingRules.CanAssignCell(
+            isClaimedByOther: true,
+            isWithinSpacingHalo: true,
+            cleanablePollutedCount: 35,
+            anyUnclaimedOutsideSpacingHalo: false),
+            "Fallback still respects existing 6-cell claims");
+    }
+
+    // 6. Two 6-cell puddles 8 tiles apart: Cleaner #1 and Cleaner #2 claim disjoint batches;
+    //    Pass 1 (PollutionClear, distSq < 100) precedes Pass 2 (outside area or distSq == 100).
+    {
+        bool[] polluted = new bool[width * height];
+        bool[] clearArea = new bool[width * height];
+        var puddleA = new (int x, int z)[] { (10, 10), (11, 10), (9, 10), (10, 11), (10, 9), (11, 11) };
+        var puddleB = new (int x, int z)[] { (18, 10), (19, 10), (17, 10), (18, 11), (18, 9), (19, 11) };
+
+        foreach (var (x, z) in puddleA)
+        {
+            int idx = CellIdx(x, z);
+            polluted[idx] = true;
+            clearArea[idx] = true;
+        }
+        foreach (var (x, z) in puddleB)
+        {
+            int idx = CellIdx(x, z);
+            polluted[idx] = true;
+            clearArea[idx] = true;
+        }
+
+        int[] batchA = new int[PollutionCleanSpacingRules.MaxCellsPerJob];
+        int countA = PollutionCleanSpacingRules.PredictSuctionBatch(
+            10, 10, width, height, radialOffsets,
+            idx => clearArea[idx],
+            idx => polluted[idx],
+            _ => true,
+            _ => false,
+            batchA);
+        Equal(6, countA, "Cleaner #1 claims all 6 cells of Puddle A");
+
+        var claimedByA = new HashSet<int>();
+        for (int i = 0; i < countA; i++)
+            claimedByA.Add(batchA[i]);
+
+        int[] batchB = new int[PollutionCleanSpacingRules.MaxCellsPerJob];
+        int countB = PollutionCleanSpacingRules.PredictSuctionBatch(
+            18, 10, width, height, radialOffsets,
+            idx => clearArea[idx],
+            idx => polluted[idx],
+            _ => true,
+            idx => claimedByA.Contains(idx),
+            batchB);
+        Equal(6, countB, "Cleaner #2 claims all 6 cells of Puddle B");
+
+        for (int i = 0; i < countB; i++)
+            Assert(!claimedByA.Contains(batchB[i]), "Cleaner #1 and #2 batches are completely disjoint");
+
+        // Pass 1 vs Pass 2 priority check: distant clearArea cell (distSq = 25 < 100) beats
+        // adjacent non-clearArea cell (distSq = 1), and distSq == 100 is picked in Pass 2.
+        Array.Clear(polluted, 0, polluted.Length);
+        Array.Clear(clearArea, 0, clearArea.Length);
+        int rIdx = CellIdx(20, 20);
+        int nonAreaNear = CellIdx(21, 20);   // distSq = 1, outside PollutionClear
+        int areaFar = CellIdx(25, 20);       // distSq = 25 < 100, inside PollutionClear
+        int areaEdge10 = CellIdx(30, 20);    // distSq = 100, only eligible in Pass 2
+        polluted[rIdx] = polluted[nonAreaNear] = polluted[areaFar] = polluted[areaEdge10] = true;
+        clearArea[rIdx] = clearArea[areaFar] = clearArea[areaEdge10] = true;
+
+        int[] passOrder = new int[PollutionCleanSpacingRules.MaxCellsPerJob];
+        int passCount = PollutionCleanSpacingRules.PredictSuctionBatch(
+            20, 20, width, height, radialOffsets,
+            idx => clearArea[idx],
+            idx => polluted[idx],
+            _ => true,
+            _ => false,
+            passOrder);
+        Equal(4, passCount, "Two-pass prediction collects root, Pass 1 cell, and Pass 2 cells");
+        Equal(rIdx, passOrder[0], "Slot 0 is root");
+        Equal(areaFar, passOrder[1], "Pass 1 picks PollutionClear cell with distSq < 100 before Pass 2");
+        Equal(nonAreaNear, passOrder[2], "Pass 2 picks nearest remaining polluted cell");
+        Equal(areaEdge10, passOrder[3], "Pass 2 includes distSq == 100 boundary cell");
+    }
+}
+
+Console.WriteLine("All smart-pollution-cleanup assertions passed.");

@@ -11,6 +11,7 @@
     <Compile Include="../Source/ImperialLogisticsRules.cs" Link="ImperialLogisticsRules.cs" />
     <Compile Include="../Source/PoluxWasteBatchRules.cs" Link="PoluxWasteBatchRules.cs" />
     <Compile Include="../Source/PollutionCleanSpeedRules.cs" Link="PollutionCleanSpeedRules.cs" />
+    <Compile Include="../Source/PollutionCleanSpacingRules.cs" Link="PollutionCleanSpacingRules.cs" />
     <Compile Include="../Source/PoluxCleanZoneRules.cs" Link="PoluxCleanZoneRules.cs" />
   </ItemGroup>
 </Project>
