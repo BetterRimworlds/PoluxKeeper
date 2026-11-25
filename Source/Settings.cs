@@ -18,11 +18,13 @@ public class Settings : ModSettings
 {
     public bool showFarZoomMarkers = true;
     public bool enableBiomeTransition = true;
+    public bool clearPollutionAreaInPoluxRadius = true;
 
     public override void ExposeData()
     {
         Scribe_Values.Look(ref showFarZoomMarkers, "brw.BetterRimworlds.PoluxKeeper.showFarZoomMarkers", true);
         Scribe_Values.Look(ref enableBiomeTransition, "brw.BetterRimworlds.PoluxKeeper.enableBiomeTransition", true);
+        Scribe_Values.Look(ref clearPollutionAreaInPoluxRadius, "brw.BetterRimworlds.PoluxKeeper.clearPollutionAreaInPoluxRadius", true);
     }
 
     public void DoSettingsWindowContents(Rect inRect)
@@ -32,6 +34,7 @@ public class Settings : ModSettings
 
         listing_Standard.CheckboxLabeled("PoluxKeeper_ShowMarkers".Translate(), ref showFarZoomMarkers);
         listing_Standard.CheckboxLabeled("PoluxKeeper_EnableBiomeTransition".Translate(), ref enableBiomeTransition);
+        listing_Standard.CheckboxLabeled("PoluxKeeper_ClearPollutionAreaInPoluxRadius".Translate(), ref clearPollutionAreaInPoluxRadius);
 
         listing_Standard.End();
 

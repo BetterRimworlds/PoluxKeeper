@@ -31,6 +31,7 @@ public sealed class CompPoluxTree : ThingComp
             PoluxTerraformerUtility.FindTerraformerAt(parent.Map, parent.Position) != null)
             PoluxTerraformerUtility.ClearReplantTask(parent.Map, parent.Position);
         SyncHarvestGate();
+        TryClearPollutionRemovalArea();
     }
 
     public override void PostExposeData()
@@ -44,6 +45,38 @@ public sealed class CompPoluxTree : ThingComp
         base.CompTick();
         if (parent.IsHashIntervalTick(60))
             SyncHarvestGate();
+        if (parent.IsHashIntervalTick(GenTicks.TickLongInterval))
+            TryClearPollutionRemovalArea();
+    }
+
+    // Vanilla cancels pollution-cleaning jobs whose cell leaves the
+    // PollutionClear area, so carving the tree's radius out of the area both
+    // stops new cleaners and aborts anyone already walking to those cells.
+    private void TryClearPollutionRemovalArea()
+    {
+        if (!ModsConfig.BiotechActive ||
+            !PoluxKeeper.Settings.clearPollutionAreaInPoluxRadius)
+            return;
+        if (!parent.Spawned || parent.Map == null)
+            return;
+
+        Map map = parent.Map;
+        Area_PollutionClear area = map.areaManager?.PollutionClear;
+        if (area == null || area.TrueCount == 0)
+            return;
+
+        CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(Plant);
+        if (!PoluxWasteUtility.IsOperational(map, Plant, props))
+            return;
+
+        int count = GenRadial.NumCellsInRadius(props.radius);
+        IntVec3 origin = parent.Position;
+        for (int i = 0; i < count; i++)
+        {
+            IntVec3 cell = origin + GenRadial.RadialPattern[i];
+            if (cell.InBounds(map) && area[cell])
+                area[cell] = false;
+        }
     }
 
     private void SyncHarvestGate()

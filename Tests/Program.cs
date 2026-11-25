@@ -489,3 +489,62 @@ Console.WriteLine("All biome-progression assertions passed.");
 }
 
 Console.WriteLine("All polux-waste-batch assertions passed.");
+
+// =========================================================================
+// Polux clean-zone radius tests
+// =========================================================================
+{
+    var square1 = new List<(int dx, int dz)>();
+    for (int dz = -1; dz <= 1; dz++)
+        for (int dx = -1; dx <= 1; dx++)
+            square1.Add((dx, dz));
+
+    static bool[] Filled(int width, int height)
+    {
+        bool[] grid = new bool[width * height];
+        for (int i = 0; i < grid.Length; i++)
+            grid[i] = true;
+        return grid;
+    }
+
+    static int TrueCount(bool[] grid)
+    {
+        int count = 0;
+        for (int i = 0; i < grid.Length; i++)
+            if (grid[i]) count++;
+        return count;
+    }
+
+    // 1. Center clearing removes the whole 3x3 footprint.
+    bool[] center = Filled(5, 5);
+    Assert(PoluxCleanZoneRules.ClearRadialCells(center, 5, 5, 2, 2, square1) == 9,
+        "Center footprint clears 9 cells");
+    Assert(TrueCount(center) == 16, "Center leaves the other 16 cells designated");
+
+    // 2. A corner footprint clips to the map edge instead of wrapping.
+    bool[] corner = Filled(3, 3);
+    Assert(PoluxCleanZoneRules.ClearRadialCells(corner, 3, 3, 0, 0, square1) == 4,
+        "Corner footprint clears only the 4 in-bounds cells");
+    Assert(TrueCount(corner) == 5, "Corner leaves the other 5 cells designated");
+
+    // 3. An overlapping second tree clears only its newly covered cells.
+    bool[] overlap = Filled(6, 5);
+    Assert(PoluxCleanZoneRules.ClearRadialCells(overlap, 6, 5, 2, 2, square1) == 9,
+        "First overlapping tree clears 9 cells");
+    Assert(PoluxCleanZoneRules.ClearRadialCells(overlap, 6, 5, 3, 2, square1) == 3,
+        "Second overlapping tree clears only the 3 new cells");
+
+    // 4. Repeating the same pass is a no-op.
+    Assert(PoluxCleanZoneRules.ClearRadialCells(overlap, 6, 5, 3, 2, square1) == 0,
+        "Repeat pass reports no changes");
+    Assert(PoluxCleanZoneRules.ClearRadialCells(overlap, 6, 5, 2, 2, square1) == 0,
+        "Repeat pass on the first tree also reports no changes");
+
+    // 5. Invalid inputs are ignored rather than throwing.
+    Assert(PoluxCleanZoneRules.ClearRadialCells(null, 5, 5, 2, 2, square1) == 0,
+        "Null grid clears nothing");
+    Assert(PoluxCleanZoneRules.ClearRadialCells(center, 0, 5, 2, 2, square1) == 0,
+        "Zero width clears nothing");
+}
+
+Console.WriteLine("All polux-clean-zone assertions passed.");

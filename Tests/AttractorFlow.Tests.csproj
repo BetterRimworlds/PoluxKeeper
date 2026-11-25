@@ -10,5 +10,6 @@
     <Compile Include="../Source/FertilizerMath.cs" Link="FertilizerMath.cs" />
     <Compile Include="../Source/ImperialLogisticsRules.cs" Link="ImperialLogisticsRules.cs" />
     <Compile Include="../Source/PoluxWasteBatchRules.cs" Link="PoluxWasteBatchRules.cs" />
+    <Compile Include="../Source/PoluxCleanZoneRules.cs" Link="PoluxCleanZoneRules.cs" />
   </ItemGroup>
 </Project>
