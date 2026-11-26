@@ -28,6 +28,10 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxTerraformerConstructionPatch));
         ApplyPatch(harmony, typeof(PoluxTerraformerSpawnPatch));
         ApplyPatch(harmony, typeof(PoluxTerraformerSelectPatch));
+        ApplyPatch(harmony, typeof(PoluxTerrainFloorPlacementPatch));
+        ApplyPatch(harmony, typeof(PoluxTerrainLoadPatch));
+        ApplyPatch(harmony, typeof(PoluxTerrainFinishFramePatch));
+        ApplyPatch(harmony, typeof(PoluxTerrainCanConstructPatch));
         ApplyPatch(harmony, typeof(WorkGiverPlantSeedPatch));
         ApplyPatch(harmony, typeof(JobDriverClearPollutionSpeedPatch));
         ApplyPatch(harmony, typeof(WorkGiverClearPollutionShouldSkipPatch));

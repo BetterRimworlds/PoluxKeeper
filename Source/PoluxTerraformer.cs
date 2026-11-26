@@ -90,6 +90,33 @@ public static class PoluxTerraformerUtility
         return overlapping;
     }
 
+    // Reuses the vanilla plant-placement rules for the Polux tree. The tree
+    // already standing on the cell is not a reason to reject the harness.
+    public static AcceptanceReport TerrainCanSupportPoluxTree(Map map, IntVec3 cell)
+    {
+        ThingDef treeDef = PoluxWasteUtility.TreeDef;
+        if (treeDef == null || map == null || !cell.InBounds(map))
+            return true;
+
+        AcceptanceReport report = treeDef.CanEverPlantAt(
+            cell,
+            map,
+            out Thing blockingThing,
+            canWipePlantsExceptTree: true,
+            checkMapTemperature: false);
+        if (report.Accepted)
+            return true;
+
+        if (blockingThing is Plant plant &&
+            plant.def.defName == PoluxWasteUtility.TreeDefName)
+            return true;
+
+        if (blockingThing != null && IsTerraformer(blockingThing.def))
+            return true;
+
+        return report;
+    }
+
     public static bool HasTerraformerAt(Map map, IntVec3 cell, Thing thingToIgnore)
     {
         if (map == null || !cell.InBounds(map))
@@ -177,11 +204,18 @@ public class PlaceWorker_PoluxTerraformer : PlaceWorker
         if (map == null || !loc.InBounds(map))
             return false;
 
+        if (PoluxTerrainProtection.HasPendingTerrain(map, loc))
+            return "BRW_CannotPlaceTerraformerOverPendingFloor".Translate();
+
         if (PoluxTerraformerUtility.FindPoluxTreeAt(map, loc) == null)
             return "PoluxKeeper_MustPlaceOnPoluxTree".Translate();
 
         if (PoluxTerraformerUtility.HasTerraformerAt(map, loc, thingToIgnore))
             return "PoluxKeeper_AlreadyHasTerraformer".Translate();
+
+        AcceptanceReport terrain = PoluxTerraformerUtility.TerrainCanSupportPoluxTree(map, loc);
+        if (!terrain.Accepted)
+            return terrain;
 
         return true;
     }

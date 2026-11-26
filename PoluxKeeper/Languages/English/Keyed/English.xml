@@ -88,6 +88,8 @@
 	<PoluxKeeper_AttractorConditionLabel>attracted toxic rain</PoluxKeeper_AttractorConditionLabel>
 	<PoluxKeeper_AttractorConditionDesc>The toxic rain attractor is pulling pollution in from world tiles within 25 tiles and forcing toxic rain over this map.</PoluxKeeper_AttractorConditionDesc>
 	<PoluxKeeper_AttractorEnded>The toxic rain attractor has stopped.</PoluxKeeper_AttractorEnded>
+	<BRW_CannotBuildFloorUnderTerraformer>Cannot build flooring beneath a polux terraformer.</BRW_CannotBuildFloorUnderTerraformer>
+	<BRW_CannotPlaceTerraformerOverPendingFloor>Cancel the planned flooring before placing a polux terraformer.</BRW_CannotPlaceTerraformerOverPendingFloor>
 	<PoluxKeeper_MustPlaceOnPoluxTree>Must be placed on the base of a polux tree.</PoluxKeeper_MustPlaceOnPoluxTree>
 	<PoluxKeeper_AlreadyHasTerraformer>This polux tree already has a terraformer.</PoluxKeeper_AlreadyHasTerraformer>
 	<PoluxKeeper_TerraformerStatus>Pollution rehabilitated: {0} units ({1} fertilizer packs)</PoluxKeeper_TerraformerStatus>
