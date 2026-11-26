@@ -1,0 +1,314 @@
+/*
+ * This file is part of BetterRimworlds.PoluxKeeper, a Better Rimworlds Project.
+ *
+ * Copyright © 2026 Theodore R. Smith
+ * Author: Theodore R. Smith <hopeseekr@gmail.com>
+ *   GPG Fingerprint: D8EA 6E4D 5952 159D 7759  2BB4 EEB6 CE72 F441 EC41
+ *   https://github.com/BetterRimworlds/BetterRimworlds.PoluxKeeper
+ *
+ * This file is licensed under the MIT License.
+ */
+
+using System;
+using System.Collections.Generic;
+
+namespace BetterRimworlds.PoluxKeeper;
+
+public readonly struct AutoCleanCursor : IEquatable<AutoCleanCursor>
+{
+    public readonly int X;
+    public readonly int TopZ;
+
+    public AutoCleanCursor(int x, int topZ)
+    {
+        X = x;
+        TopZ = topZ;
+    }
+
+    public bool Equals(AutoCleanCursor other) => X == other.X && TopZ == other.TopZ;
+    public override bool Equals(object obj) => obj is AutoCleanCursor other && Equals(other);
+    public override int GetHashCode() => (X * 397) ^ TopZ;
+    public static bool operator ==(AutoCleanCursor left, AutoCleanCursor right) => left.Equals(right);
+    public static bool operator !=(AutoCleanCursor left, AutoCleanCursor right) => !left.Equals(right);
+    public override string ToString() => $"({X}, {TopZ})";
+}
+
+public readonly struct AutoCleanSquare : IEquatable<AutoCleanSquare>
+{
+    public readonly int MinX;
+    public readonly int MaxX;
+    public readonly int MinZ;
+    public readonly int MaxZ;
+
+    public AutoCleanSquare(int minX, int maxX, int minZ, int maxZ)
+    {
+        MinX = minX;
+        MaxX = maxX;
+        MinZ = minZ;
+        MaxZ = maxZ;
+    }
+
+    public int Width => MaxX - MinX + 1;
+    public int Height => MaxZ - MinZ + 1;
+    public int CellCount => Width * Height;
+
+    public bool Contains(int x, int z) => x >= MinX && x <= MaxX && z >= MinZ && z <= MaxZ;
+
+    public bool Equals(AutoCleanSquare other) =>
+        MinX == other.MinX && MaxX == other.MaxX && MinZ == other.MinZ && MaxZ == other.MaxZ;
+    public override bool Equals(object obj) => obj is AutoCleanSquare other && Equals(other);
+    public override int GetHashCode() => (((MinX * 397) ^ MaxX) * 397 ^ MinZ) * 397 ^ MaxZ;
+    public static bool operator ==(AutoCleanSquare left, AutoCleanSquare right) => left.Equals(right);
+    public static bool operator !=(AutoCleanSquare left, AutoCleanSquare right) => !left.Equals(right);
+    public override string ToString() => $"[{MinX}..{MaxX}, {MinZ}..{MaxZ}]";
+}
+
+public enum AutoCleanSweepOutcome
+{
+    FoundSquare,
+    DeferredByBudget,
+    FullPassEmpty
+}
+
+public interface IAutoCleanSquareScanner
+{
+    // Prepares per-square state (such as grove exclusions) and returns any
+    // extra work cost to deduct from the update's search budget.
+    int PrepareSquare(AutoCleanSquare square);
+
+    // Returns true when cell (x, z) at localIndex within the square is
+    // currently polluted and eligible for automatic designation.
+    bool IsCellEligible(int x, int z, int localIndex);
+
+    // Collects an eligible cell for the current candidate square.
+    void CollectCell(int x, int z);
+}
+
+// Pure sweep geometry, bounds clipping, bounded search, and exclusion helpers
+// for automatic pollution-removal area expansion. Kept free of Verse/RimWorld
+// types so the standalone test suite can exercise every edge case directly.
+public static class AutoPollutionCleanupRules
+{
+    public const int DefaultSquareSize = 16;
+    public const int MinSquareSize = 4;
+    public const int MaxSquareSize = 32;
+
+    public const int UpdateIntervalTicks = 2000;
+    public const int IdleRetryIntervalTicks = 10000;
+
+    public const int MaxSearchCellsPerUpdate = 4096;
+    public const int MaxBatchAdditions = 1024;
+    public const int MaxRetireCellsPerUpdate = 1024;
+
+    public static int ClampSquareSize(int squareSize)
+    {
+        if (squareSize < MinSquareSize)
+            return MinSquareSize;
+        if (squareSize > MaxSquareSize)
+            return MaxSquareSize;
+        return squareSize;
+    }
+
+    public static AutoCleanCursor StartCursor(int mapWidth, int mapHeight)
+    {
+        if (mapWidth <= 0 || mapHeight <= 0)
+            return new AutoCleanCursor(0, 0);
+        return new AutoCleanCursor(0, mapHeight - 1);
+    }
+
+    public static bool IsValidCursor(AutoCleanCursor cursor, int mapWidth, int mapHeight, int squareSize)
+    {
+        if (mapWidth <= 0 || mapHeight <= 0 || squareSize < MinSquareSize || squareSize > MaxSquareSize)
+            return false;
+        if (cursor.X < 0 || cursor.X >= mapWidth || cursor.TopZ < 0 || cursor.TopZ >= mapHeight)
+            return false;
+        if (cursor.X % squareSize != 0)
+            return false;
+        if (((mapHeight - 1) - cursor.TopZ) % squareSize != 0)
+            return false;
+        return true;
+    }
+
+    public static int TotalSquareCount(int mapWidth, int mapHeight, int squareSize)
+    {
+        if (mapWidth <= 0 || mapHeight <= 0)
+            return 0;
+        int size = ClampSquareSize(squareSize);
+        int cols = (mapWidth + size - 1) / size;
+        int rows = (mapHeight + size - 1) / size;
+        return cols * rows;
+    }
+
+    public static AutoCleanSquare GetClippedSquare(
+        AutoCleanCursor cursor, int mapWidth, int mapHeight, int squareSize)
+    {
+        int size = ClampSquareSize(squareSize);
+        int minX = cursor.X;
+        int maxX = Math.Min(mapWidth - 1, cursor.X + size - 1);
+        int maxZ = cursor.TopZ;
+        int minZ = Math.Max(0, cursor.TopZ - size + 1);
+        return new AutoCleanSquare(minX, maxX, minZ, maxZ);
+    }
+
+    public static AutoCleanCursor AdvanceCursor(
+        AutoCleanCursor cursor, int mapWidth, int mapHeight, int squareSize, out bool wrapped)
+    {
+        int size = ClampSquareSize(squareSize);
+        int nextX = cursor.X + size;
+        if (nextX < mapWidth)
+        {
+            wrapped = false;
+            return new AutoCleanCursor(nextX, cursor.TopZ);
+        }
+
+        int nextTopZ = cursor.TopZ - size;
+        if (nextTopZ >= 0)
+        {
+            wrapped = false;
+            return new AutoCleanCursor(0, nextTopZ);
+        }
+
+        wrapped = true;
+        return StartCursor(mapWidth, mapHeight);
+    }
+
+    public static bool SquareIntersectsBounds(
+        AutoCleanSquare square, int centerX, int centerZ, int radiusCeil)
+    {
+        if (radiusCeil < 0)
+            return false;
+        return centerX + radiusCeil >= square.MinX
+            && centerX - radiusCeil <= square.MaxX
+            && centerZ + radiusCeil >= square.MinZ
+            && centerZ - radiusCeil <= square.MaxZ;
+    }
+
+    public static int MarkRadialExclusionsInSquare(
+        bool[] scratchBuffer,
+        AutoCleanSquare square,
+        int centerX,
+        int centerZ,
+        IReadOnlyList<(int dx, int dz)> radialOffsets)
+    {
+        if (scratchBuffer == null || radialOffsets == null || scratchBuffer.Length < square.CellCount)
+            return 0;
+
+        int width = square.Width;
+        int count = radialOffsets.Count;
+        for (int i = 0; i < count; i++)
+        {
+            int x = centerX + radialOffsets[i].dx;
+            int z = centerZ + radialOffsets[i].dz;
+            if (x < square.MinX || x > square.MaxX || z < square.MinZ || z > square.MaxZ)
+                continue;
+
+            int localIndex = (z - square.MinZ) * width + (x - square.MinX);
+            scratchBuffer[localIndex] = true;
+        }
+
+        return count;
+    }
+
+    public static void ValidateOwnedIndices(List<int> ownedIndices, int numGridCells)
+    {
+        if (ownedIndices == null || ownedIndices.Count == 0)
+            return;
+
+        if (numGridCells <= 0)
+        {
+            ownedIndices.Clear();
+            return;
+        }
+
+        HashSet<int> seen = new HashSet<int>();
+        int write = 0;
+        for (int read = 0; read < ownedIndices.Count; read++)
+        {
+            int index = ownedIndices[read];
+            if (index < 0 || index >= numGridCells || !seen.Add(index))
+                continue;
+
+            ownedIndices[write++] = index;
+        }
+
+        if (write < ownedIndices.Count)
+            ownedIndices.RemoveRange(write, ownedIndices.Count - write);
+    }
+
+    // Walks non-overlapping clipped squares starting from cursor until it finds
+    // the first nonempty square, exhausts the per-update search budget (deferring
+    // the next square whole), or finishes a full pass with no eligible target.
+    public static AutoCleanSweepOutcome StepSweep<TScanner>(
+        ref AutoCleanCursor cursor,
+        ref int scannedSquaresInPass,
+        int mapWidth,
+        int mapHeight,
+        int squareSize,
+        int searchBudget,
+        int maxAdditions,
+        TScanner scanner)
+        where TScanner : IAutoCleanSquareScanner
+    {
+        if (mapWidth <= 0 || mapHeight <= 0 || maxAdditions <= 0)
+            return AutoCleanSweepOutcome.FullPassEmpty;
+
+        int size = ClampSquareSize(squareSize);
+        if (!IsValidCursor(cursor, mapWidth, mapHeight, size))
+        {
+            cursor = StartCursor(mapWidth, mapHeight);
+            scannedSquaresInPass = 0;
+        }
+
+        int totalSquares = TotalSquareCount(mapWidth, mapHeight, size);
+        if (totalSquares <= 0)
+            return AutoCleanSweepOutcome.FullPassEmpty;
+
+        if (scannedSquaresInPass < 0)
+            scannedSquaresInPass = 0;
+        else if (scannedSquaresInPass > totalSquares)
+            scannedSquaresInPass = totalSquares;
+
+        int remainingBudget = searchBudget;
+
+        while (scannedSquaresInPass < totalSquares)
+        {
+            AutoCleanSquare square = GetClippedSquare(cursor, mapWidth, mapHeight, size);
+            if (square.CellCount > remainingBudget)
+                return AutoCleanSweepOutcome.DeferredByBudget;
+
+            remainingBudget -= square.CellCount;
+            int exclusionCost = scanner.PrepareSquare(square);
+            if (exclusionCost > 0)
+                remainingBudget -= exclusionCost;
+
+            int collected = 0;
+            int width = square.Width;
+            for (int z = square.MaxZ; z >= square.MinZ && collected < maxAdditions; z--)
+            {
+                int rowOffset = (z - square.MinZ) * width;
+                for (int x = square.MinX; x <= square.MaxX && collected < maxAdditions; x++)
+                {
+                    int localIndex = rowOffset + (x - square.MinX);
+                    if (scanner.IsCellEligible(x, z, localIndex))
+                    {
+                        scanner.CollectCell(x, z);
+                        collected++;
+                    }
+                }
+            }
+
+            cursor = AdvanceCursor(cursor, mapWidth, mapHeight, size, out _);
+
+            if (collected > 0)
+            {
+                scannedSquaresInPass = 0;
+                return AutoCleanSweepOutcome.FoundSquare;
+            }
+
+            scannedSquaresInPass++;
+        }
+
+        scannedSquaresInPass = 0;
+        return AutoCleanSweepOutcome.FullPassEmpty;
+    }
+}

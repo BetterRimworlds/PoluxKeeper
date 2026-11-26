@@ -21,6 +21,8 @@ public class Settings : ModSettings
     public bool clearPollutionAreaInPoluxRadius = true;
     public bool scalePollutionCleaningSpeed = true;
     public bool smartPollutionCleanup = true;
+    public bool autoExpandPollutionClearArea = false;
+    public int autoCleanSquareSize = AutoPollutionCleanupRules.DefaultSquareSize;
 
     public override void ExposeData()
     {
@@ -29,6 +31,9 @@ public class Settings : ModSettings
         Scribe_Values.Look(ref clearPollutionAreaInPoluxRadius, "brw.BetterRimworlds.PoluxKeeper.clearPollutionAreaInPoluxRadius", true);
         Scribe_Values.Look(ref scalePollutionCleaningSpeed, "brw.BetterRimworlds.PoluxKeeper.scalePollutionCleaningSpeed", true);
         Scribe_Values.Look(ref smartPollutionCleanup, "brw.BetterRimworlds.PoluxKeeper.smartPollutionCleanup", true);
+        Scribe_Values.Look(ref autoExpandPollutionClearArea, "brw.BetterRimworlds.PoluxKeeper.autoExpandPollutionClearArea", false);
+        Scribe_Values.Look(ref autoCleanSquareSize, "brw.BetterRimworlds.PoluxKeeper.autoCleanSquareSize", AutoPollutionCleanupRules.DefaultSquareSize);
+        autoCleanSquareSize = AutoPollutionCleanupRules.ClampSquareSize(autoCleanSquareSize);
     }
 
     public void DoSettingsWindowContents(Rect inRect)
@@ -41,6 +46,18 @@ public class Settings : ModSettings
         listing_Standard.CheckboxLabeled("PoluxKeeper_ClearPollutionAreaInPoluxRadius".Translate(), ref clearPollutionAreaInPoluxRadius);
         listing_Standard.CheckboxLabeled("PoluxKeeper_ScalePollutionCleaningSpeed".Translate(), ref scalePollutionCleaningSpeed);
         listing_Standard.CheckboxLabeled("PoluxKeeper_SmartPollutionCleanup".Translate(), ref smartPollutionCleanup);
+        listing_Standard.CheckboxLabeled(
+            "PoluxKeeper_AutoExpandPollutionClearArea".Translate(),
+            ref autoExpandPollutionClearArea,
+            "PoluxKeeper_AutoExpandPollutionClearAreaDesc".Translate());
+        listing_Standard.Label(
+            "PoluxKeeper_AutoCleanSquareSize".Translate(autoCleanSquareSize),
+            tooltip: "PoluxKeeper_AutoCleanSquareSizeDesc".Translate());
+        autoCleanSquareSize = AutoPollutionCleanupRules.ClampSquareSize(
+            Mathf.RoundToInt(listing_Standard.Slider(
+                autoCleanSquareSize,
+                AutoPollutionCleanupRules.MinSquareSize,
+                AutoPollutionCleanupRules.MaxSquareSize)));
 
         listing_Standard.End();
 

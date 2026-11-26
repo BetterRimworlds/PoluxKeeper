@@ -1,0 +1,460 @@
+/*
+ * This file is part of BetterRimworlds.PoluxKeeper, a Better Rimworlds Project.
+ *
+ * Copyright © 2026 Theodore R. Smith
+ * Author: Theodore R. Smith <hopeseekr@gmail.com>
+ *   GPG Fingerprint: D8EA 6E4D 5952 159D 7759  2BB4 EEB6 CE72 F441 EC41
+ *   https://github.com/BetterRimworlds/BetterRimworlds.PoluxKeeper
+ *
+ * This file is licensed under the MIT License.
+ */
+
+using System;
+using System.Collections.Generic;
+using RimWorld;
+using UnityEngine;
+using Verse;
+
+namespace BetterRimworlds.PoluxKeeper;
+
+// Periodically designates one non-overlapping square of polluted ground at a
+// time in the vanilla PollutionClear area, sweeping from the north-west corner
+// eastward row by row. Retires its own finished batch before painting the next
+// so vanilla and smart-cleanup job scans stay bounded to one active batch.
+public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanSquareScanner
+{
+    private struct TreeCandidate
+    {
+        public Plant Tree;
+        public CompProperties_PollutionPump Props;
+        public int CenterX;
+        public int CenterZ;
+        public int RadiusCeil;
+        public int RadialCount;
+        // -1 = unchecked this update, 0 = not operational, 1 = operational
+        public sbyte OperationalState;
+    }
+
+    private static WeatherDef toxicRainWeatherDef;
+    private static bool toxicRainWeatherChecked;
+
+    private int cursorX;
+    private int cursorTopZ = -1;
+    private int appliedSquareSize;
+    private int scannedSquaresInPass;
+    private List<int> ownedCellIndices = new List<int>();
+
+    private int nextUpdateTick = -1;
+    private readonly List<GameCondition> activeConditionsBuffer = new List<GameCondition>();
+    private readonly List<IntVec3> pendingBatchCells = new List<IntVec3>();
+    private readonly bool[] exclusionScratch =
+        new bool[AutoPollutionCleanupRules.MaxSquareSize * AutoPollutionCleanupRules.MaxSquareSize];
+    private readonly List<TreeCandidate> treeCandidates = new List<TreeCandidate>();
+
+    private bool checkTreeExclusions;
+    private bool squareHasExclusions;
+    private Area_PollutionClear activeArea;
+    private PollutionGrid activePollutionGrid;
+
+    private static WeatherDef ToxicRainWeatherDef
+    {
+        get
+        {
+            if (!toxicRainWeatherChecked)
+            {
+                toxicRainWeatherDef = DefDatabase<WeatherDef>.GetNamedSilentFail("ToxicRain");
+                toxicRainWeatherChecked = true;
+            }
+            return toxicRainWeatherDef;
+        }
+    }
+
+    public AutoPollutionCleanupMapComponent(Map map) : base(map)
+    {
+    }
+
+    public override void ExposeData()
+    {
+        base.ExposeData();
+        Scribe_Values.Look(ref cursorX, "poluxAutoCleanCursorX", 0);
+        Scribe_Values.Look(ref cursorTopZ, "poluxAutoCleanCursorTopZ", -1);
+        Scribe_Values.Look(ref appliedSquareSize, "poluxAutoCleanSquareSize", 0);
+        Scribe_Values.Look(ref scannedSquaresInPass, "poluxAutoCleanScannedSquares", 0);
+        Scribe_Collections.Look(ref ownedCellIndices, "poluxAutoCleanOwnedCells", LookMode.Value);
+
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            ValidateStateAfterLoad();
+    }
+
+    public override void FinalizeInit()
+    {
+        base.FinalizeInit();
+        ValidateStateAfterLoad();
+        ScheduleInitialUpdate();
+    }
+
+    public override void MapComponentTick()
+    {
+        base.MapComponentTick();
+
+        int now = Find.TickManager.TicksGame;
+        if (nextUpdateTick < 0)
+        {
+            ScheduleInitialUpdate();
+            if (now < nextUpdateTick)
+                return;
+        }
+        else if (now < nextUpdateTick)
+        {
+            return;
+        }
+
+        nextUpdateTick = now + AutoPollutionCleanupRules.UpdateIntervalTicks;
+        RunScheduledUpdate(now);
+    }
+
+    private void ScheduleInitialUpdate()
+    {
+        if (Find.TickManager == null)
+        {
+            nextUpdateTick = -1;
+            return;
+        }
+
+        int uniqueId = map?.uniqueID ?? 0;
+        int stagger = (int)((uint)(uniqueId * 131 + 17) % AutoPollutionCleanupRules.UpdateIntervalTicks);
+        nextUpdateTick = Find.TickManager.TicksGame + stagger;
+    }
+
+    private void ValidateStateAfterLoad()
+    {
+        ownedCellIndices ??= new List<int>();
+        if (map == null)
+            return;
+
+        int mapWidth = map.Size.x;
+        int mapHeight = map.Size.z;
+        int numGridCells = map.cellIndices.NumGridCells;
+        AutoPollutionCleanupRules.ValidateOwnedIndices(ownedCellIndices, numGridCells);
+
+        if (appliedSquareSize <= 0)
+        {
+            appliedSquareSize = AutoPollutionCleanupRules.ClampSquareSize(
+                PoluxKeeper.Settings?.autoCleanSquareSize ?? AutoPollutionCleanupRules.DefaultSquareSize);
+            ResetCursorToNorthWest();
+            return;
+        }
+
+        appliedSquareSize = AutoPollutionCleanupRules.ClampSquareSize(appliedSquareSize);
+        AutoCleanCursor cursor = new AutoCleanCursor(cursorX, cursorTopZ);
+        if (!AutoPollutionCleanupRules.IsValidCursor(cursor, mapWidth, mapHeight, appliedSquareSize))
+        {
+            ResetCursorToNorthWest();
+            return;
+        }
+
+        int totalSquares = AutoPollutionCleanupRules.TotalSquareCount(mapWidth, mapHeight, appliedSquareSize);
+        if (scannedSquaresInPass < 0)
+            scannedSquaresInPass = 0;
+        else if (scannedSquaresInPass > totalSquares)
+            scannedSquaresInPass = totalSquares;
+    }
+
+    private void ResetCursorToNorthWest()
+    {
+        if (map == null)
+            return;
+        AutoCleanCursor start = AutoPollutionCleanupRules.StartCursor(map.Size.x, map.Size.z);
+        cursorX = start.X;
+        cursorTopZ = start.TopZ;
+        scannedSquaresInPass = 0;
+    }
+
+    private void RunScheduledUpdate(int now)
+    {
+        if (!ModsConfig.BiotechActive)
+            return;
+
+        Settings settings = PoluxKeeper.Settings;
+        if (settings == null || !settings.autoExpandPollutionClearArea)
+            return;
+
+        if (map == null || !map.IsPlayerHome)
+            return;
+
+        PollutionGrid pollutionGrid = map.pollutionGrid;
+        Area_PollutionClear area = map.areaManager?.PollutionClear;
+        if (pollutionGrid == null || area == null)
+            return;
+
+        // Gate 1: at least one spawned free colonist on this map.
+        if (map.mapPawns == null || map.mapPawns.FreeColonistsSpawnedCount <= 0)
+            return;
+
+        // Gate 2: no active Toxic Rain (weather or condition) on this map.
+        if (IsToxicRainActive())
+            return;
+
+        // Gate 3: no currently polluted cell anywhere in PollutionClear.
+        int totalPollution = pollutionGrid.TotalPollution;
+        if (totalPollution > 0 && area.TrueCount > 0 && HasAnyPollutedCellInArea(area, pollutionGrid))
+            return;
+
+        // All gates passed. Retire the finished automatic batch before painting
+        // a new square or applying a square-size reset.
+        if (ownedCellIndices.Count > 0)
+        {
+            RetireOwnedBatch(area);
+            if (ownedCellIndices.Count > 0)
+                return;
+        }
+
+        int desiredSize = AutoPollutionCleanupRules.ClampSquareSize(settings.autoCleanSquareSize);
+        if (appliedSquareSize != desiredSize)
+        {
+            appliedSquareSize = desiredSize;
+            ResetCursorToNorthWest();
+        }
+
+        if (totalPollution <= 0)
+        {
+            ResetCursorToNorthWest();
+            return;
+        }
+
+        FindAndPaintNextSquare(now, settings, area, pollutionGrid);
+    }
+
+    private bool IsToxicRainActive()
+    {
+        WeatherDef rainWeather = ToxicRainWeatherDef;
+        if (rainWeather != null && map.weatherManager?.curWeather == rainWeather)
+            return true;
+
+        GameConditionManager conditionManager = map.gameConditionManager;
+        if (conditionManager == null)
+            return false;
+
+        GameConditionDef incidentDef = PoluxKeeperDefOf.ToxicRain;
+        GameConditionDef weatherDef = PoluxKeeperDefOf.ToxicRainWeather;
+        GameConditionDef attractorDef = AttractorDef.Condition;
+
+        activeConditionsBuffer.Clear();
+        try
+        {
+            conditionManager.GetAllGameConditionsAffectingMap(map, activeConditionsBuffer);
+            for (int i = 0; i < activeConditionsBuffer.Count; i++)
+            {
+                GameConditionDef def = activeConditionsBuffer[i]?.def;
+                if (def == null)
+                    continue;
+                if ((incidentDef != null && def == incidentDef)
+                    || (weatherDef != null && def == weatherDef)
+                    || (attractorDef != null && def == attractorDef))
+                {
+                    return true;
+                }
+            }
+        }
+        finally
+        {
+            activeConditionsBuffer.Clear();
+        }
+
+        return false;
+    }
+
+    private static bool HasAnyPollutedCellInArea(Area_PollutionClear area, PollutionGrid pollutionGrid)
+    {
+        foreach (IntVec3 cell in area.ActiveCells)
+        {
+            if (pollutionGrid.IsPolluted(cell))
+                return true;
+        }
+        return false;
+    }
+
+    private void RetireOwnedBatch(Area_PollutionClear area)
+    {
+        CellIndices indices = map.cellIndices;
+        int numGridCells = indices.NumGridCells;
+        int retired = 0;
+
+        while (ownedCellIndices.Count > 0 && retired < AutoPollutionCleanupRules.MaxRetireCellsPerUpdate)
+        {
+            int last = ownedCellIndices.Count - 1;
+            int index = ownedCellIndices[last];
+            ownedCellIndices.RemoveAt(last);
+            retired++;
+
+            if (index >= 0 && index < numGridCells)
+            {
+                IntVec3 cell = indices.IndexToCell(index);
+                if (area[cell])
+                    area[cell] = false;
+            }
+        }
+    }
+
+    private void FindAndPaintNextSquare(
+        int now, Settings settings, Area_PollutionClear area, PollutionGrid pollutionGrid)
+    {
+        pendingBatchCells.Clear();
+        treeCandidates.Clear();
+        checkTreeExclusions = settings.clearPollutionAreaInPoluxRadius;
+
+        if (checkTreeExclusions)
+            CollectLiveTreeCandidates();
+
+        activeArea = area;
+        activePollutionGrid = pollutionGrid;
+
+        AutoCleanCursor cursor = new AutoCleanCursor(cursorX, cursorTopZ);
+        AutoCleanSweepOutcome outcome;
+        try
+        {
+            outcome = AutoPollutionCleanupRules.StepSweep(
+                ref cursor,
+                ref scannedSquaresInPass,
+                map.Size.x,
+                map.Size.z,
+                appliedSquareSize,
+                AutoPollutionCleanupRules.MaxSearchCellsPerUpdate,
+                AutoPollutionCleanupRules.MaxBatchAdditions,
+                this);
+        }
+        finally
+        {
+            activeArea = null;
+            activePollutionGrid = null;
+            treeCandidates.Clear();
+            squareHasExclusions = false;
+        }
+
+        cursorX = cursor.X;
+        cursorTopZ = cursor.TopZ;
+
+        if (outcome == AutoCleanSweepOutcome.FoundSquare)
+        {
+            CellIndices indices = map.cellIndices;
+            for (int i = 0; i < pendingBatchCells.Count; i++)
+            {
+                IntVec3 cell = pendingBatchCells[i];
+                if (!area[cell])
+                {
+                    area[cell] = true;
+                    ownedCellIndices.Add(indices.CellToIndex(cell));
+                }
+            }
+        }
+        else if (outcome == AutoCleanSweepOutcome.FullPassEmpty)
+        {
+            nextUpdateTick = now + AutoPollutionCleanupRules.IdleRetryIntervalTicks;
+        }
+
+        pendingBatchCells.Clear();
+    }
+
+    private void CollectLiveTreeCandidates()
+    {
+        PoluxTreeMapComponent treeComp = map.GetComponent<PoluxTreeMapComponent>();
+        if (treeComp == null)
+            return;
+
+        foreach (Plant plant in treeComp.LiveTrees())
+        {
+            CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(plant);
+            if (props == null || props.radius <= 0f)
+                continue;
+
+            int radialCount = GenRadial.NumCellsInRadius(props.radius);
+            if (radialCount <= 0)
+                continue;
+
+            treeCandidates.Add(new TreeCandidate
+            {
+                Tree = plant,
+                Props = props,
+                CenterX = plant.Position.x,
+                CenterZ = plant.Position.z,
+                RadiusCeil = Mathf.CeilToInt(props.radius),
+                RadialCount = radialCount,
+                OperationalState = -1
+            });
+        }
+    }
+
+    int IAutoCleanSquareScanner.PrepareSquare(AutoCleanSquare square)
+    {
+        squareHasExclusions = false;
+        if (!checkTreeExclusions || treeCandidates.Count == 0)
+            return 0;
+
+        int workCost = 0;
+        int width = square.Width;
+
+        for (int i = 0; i < treeCandidates.Count; i++)
+        {
+            TreeCandidate candidate = treeCandidates[i];
+            if (!AutoPollutionCleanupRules.SquareIntersectsBounds(
+                square, candidate.CenterX, candidate.CenterZ, candidate.RadiusCeil))
+                continue;
+
+            if (candidate.OperationalState < 0)
+            {
+                candidate.OperationalState =
+                    PoluxWasteUtility.IsOperational(map, candidate.Tree, candidate.Props) ? (sbyte)1 : (sbyte)0;
+                treeCandidates[i] = candidate;
+            }
+
+            if (candidate.OperationalState == 0)
+                continue;
+
+            if (!squareHasExclusions)
+            {
+                Array.Clear(exclusionScratch, 0, square.CellCount);
+                squareHasExclusions = true;
+            }
+
+            int count = candidate.RadialCount;
+            int centerX = candidate.CenterX;
+            int centerZ = candidate.CenterZ;
+            for (int n = 0; n < count; n++)
+            {
+                IntVec3 offset = GenRadial.RadialPattern[n];
+                int x = centerX + offset.x;
+                int z = centerZ + offset.z;
+                if (x < square.MinX || x > square.MaxX || z < square.MinZ || z > square.MaxZ)
+                    continue;
+
+                int localIndex = (z - square.MinZ) * width + (x - square.MinX);
+                exclusionScratch[localIndex] = true;
+            }
+
+            workCost += count;
+        }
+
+        return workCost;
+    }
+
+    bool IAutoCleanSquareScanner.IsCellEligible(int x, int z, int localIndex)
+    {
+        if (squareHasExclusions && exclusionScratch[localIndex])
+            return false;
+
+        IntVec3 cell = new IntVec3(x, 0, z);
+        if (!activePollutionGrid.IsPolluted(cell))
+            return false;
+        if (cell.Fogged(map))
+            return false;
+        if (activeArea[cell])
+            return false;
+
+        return true;
+    }
+
+    void IAutoCleanSquareScanner.CollectCell(int x, int z)
+    {
+        pendingBatchCells.Add(new IntVec3(x, 0, z));
+    }
+}

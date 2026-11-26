@@ -11,6 +11,10 @@
 	<PoluxKeeper_ClearPollutionAreaInPoluxRadius>Remove pollution-clearing area inside Polux tree radii</PoluxKeeper_ClearPollutionAreaInPoluxRadius>
 	<PoluxKeeper_ScalePollutionCleaningSpeed>Scale pollution cleaning speed with Movement, Intellectual, and Detoxifier bionics</PoluxKeeper_ScalePollutionCleaningSpeed>
 	<PoluxKeeper_SmartPollutionCleanup>Coordinate pollution cleaners to prevent overlap and wasted work</PoluxKeeper_SmartPollutionCleanup>
+	<PoluxKeeper_AutoExpandPollutionClearArea>Automatically expand pollution-removal area</PoluxKeeper_AutoExpandPollutionClearArea>
+	<PoluxKeeper_AutoExpandPollutionClearAreaDesc>Periodically designate one square of polluted ground at a time in the vanilla pollution-removal area, starting from the north-west corner. Pauses when no colonists are on the map, during Toxic Rain, or while any designated cell is still polluted.</PoluxKeeper_AutoExpandPollutionClearAreaDesc>
+	<PoluxKeeper_AutoCleanSquareSize>Auto-clean square size: {0}×{0} tiles</PoluxKeeper_AutoCleanSquareSize>
+	<PoluxKeeper_AutoCleanSquareSizeDesc>Side length in tiles for each automatic pollution-cleaning square (4 to 32). Changes take effect from the north-west corner after the current designated area is clean.</PoluxKeeper_AutoCleanSquareSizeDesc>
 	<PoluxKeeper_PollutionAlreadyClaimed>already covered by {0}'s cleanup</PoluxKeeper_PollutionAlreadyClaimed>
 	<PoluxKeeper_StatsReport_DetoxifierBionic>Detoxifier bionic ({0})</PoluxKeeper_StatsReport_DetoxifierBionic>
 	<PoluxKeeper_ReadyToHarvest>Fully grown - ready to harvest</PoluxKeeper_ReadyToHarvest>
