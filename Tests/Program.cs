@@ -8,18 +8,20 @@ static void Equal(float expected, float actual, string label)
 
 static float Step(Dictionary<int, float> pollution, Dictionary<int, int> distances,
     Dictionary<int, List<int>> routes, float allowance, bool sinkOpen = true,
-    Dictionary<int, float> budgets = null)
+    Dictionary<int, float> budgets = null, bool deliverToColony = true)
 {
     budgets ??= pollution.Keys.ToDictionary(t => t, _ => 1f);
     float delivered = 0f;
     AttractorFlow.Move(pollution, distances, routes, budgets, allowance, (source, target, requested) =>
     {
+        if (target < 0 && !deliverToColony)
+            throw new Exception("Border-only migration must never transfer to colony (target < 0).");
         if (target < 0 && !sinkOpen)
             return 0f;
         if (target < 0)
             delivered += requested;
         return requested;
-    });
+    }, deliverToColony);
     return delivered;
 }
 
@@ -70,6 +72,28 @@ for (int day = 0; day < 8; day++)
     total += Step(p, distance, chain, rate);
 Equal(0.10f, total, "10% draw over eight days");
 Equal(0.40f, p[1], "Eight-day balance");
+
+// Border-only migration (deliverToColony: false): stops at distance-1 tiles without dropping wastepacks.
+p = new() { [1] = 0.5f, [2] = 0f, [3] = 0f };
+Equal(0f, Step(p, distance, chain, rate, deliverToColony: false), "Border-only: distance-1 never delivers to colony");
+Equal(0.5f, p[1], "Border-only: distance-1 pollution stays on bordering tile");
+
+p = new() { [1] = 0f, [2] = 0f, [3] = 0.10f };
+Equal(0f, Step(p, distance, chain, rate, deliverToColony: false), "Border-only day 1: no colony delivery");
+Equal(rate, p[2], "Border-only day 1: distance 3 -> distance 2");
+Equal(0f, p[1], "Border-only day 1: distance 1 still clean");
+Equal(0f, Step(p, distance, chain, rate, deliverToColony: false), "Border-only day 2: no colony delivery");
+Equal(rate, p[1], "Border-only day 2: arrives on bordering tile");
+Equal(0f, Step(p, distance, chain, rate, deliverToColony: false), "Border-only day 3: stops at bordering tile");
+Equal(2f * rate, p[1], "Border-only day 3: accumulates on bordering tile without dropping");
+Equal(0.10f, p.Values.Sum(), "Border-only: total world pollution conserved");
+
+p = new() { [1] = 0.995f, [2] = 0.6f, [3] = 0f };
+Equal(0f, Step(p, distance, chain, rate, deliverToColony: false), "Border-only saturated: no colony delivery");
+Equal(1f, p[1], "Border-only: bordering tile fills to 100%");
+Equal(0.595f, p[2], "Border-only: distance-2 capped by bordering tile remaining capacity");
+Equal(0f, Step(p, distance, chain, rate, deliverToColony: false), "Border-only full border: blocked");
+Equal(0.595f, p[2], "Border-only: full bordering tile blocks distance-2");
 Console.WriteLine("All attractor-flow assertions passed.");
 
 // FertilizerMath tests

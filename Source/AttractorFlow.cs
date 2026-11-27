@@ -16,7 +16,7 @@ public static class AttractorFlow
 {
     public static void Move(Dictionary<int, float> pollution, Dictionary<int, int> distances,
         Dictionary<int, List<int>> neighbors, Dictionary<int, float> budgets, float allowance,
-        Func<int, int, float, float> transfer)
+        Func<int, int, float, float> transfer, bool deliverToColony = true)
     {
         var snapshot = new Dictionary<int, float>(pollution);
         foreach (int source in snapshot.Keys.OrderBy(t => distances[t]).ThenBy(t => t))
@@ -26,6 +26,8 @@ public static class AttractorFlow
                 continue;
             if (distances[source] == 1)
             {
+                if (!deliverToColony)
+                    continue;
                 float moved = transfer(source, -1, available);
                 pollution[source] -= moved;
                 continue;

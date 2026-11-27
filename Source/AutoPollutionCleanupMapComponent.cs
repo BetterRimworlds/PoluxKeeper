@@ -237,7 +237,6 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
         GameConditionDef incidentDef = PoluxKeeperDefOf.ToxicRain;
         GameConditionDef weatherDef = PoluxKeeperDefOf.ToxicRainWeather;
-        GameConditionDef attractorDef = AttractorDef.Condition;
 
         activeConditionsBuffer.Clear();
         try
@@ -249,8 +248,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                 if (def == null)
                     continue;
                 if ((incidentDef != null && def == incidentDef)
-                    || (weatherDef != null && def == weatherDef)
-                    || (attractorDef != null && def == attractorDef))
+                    || (weatherDef != null && def == weatherDef))
                 {
                     return true;
                 }

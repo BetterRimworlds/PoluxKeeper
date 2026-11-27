@@ -18,20 +18,23 @@ using Verse;
 
 namespace BetterRimworlds.PoluxKeeper;
 
-// A weather controller the colony operates. The capacitor has to fill before
+// A pollution controller the colony operates. The capacitor has to fill before
 // the machine will run, and the grid draw is written onto CompPowerTrader.
 // Setting the intensity starts charging toward that intensity. Charging takes
 // every spare watt of grid generation, so a larger grid fills the capacitor
-// faster. After the storm stops, the capacitor recharges to 2,000 watt-days
-// on its own. The selected intensity then draws up to 10,000 W while it runs.
-// A grid that cannot cover the draw pauses the work without draining charge.
+// faster. After a run stops, the capacitor recharges to 2,000 watt-days on its
+// own. The selected intensity then draws up to 10,000 W while it runs. A grid
+// that cannot cover the draw pauses the work without draining charge.
+// Attract pollution migrates world pollution inward up to the tiles bordering
+// the colony without dropping wastepacks or forcing rain; the separate local
+// toxic rain action pulls bordering tiles onto the map as standard toxic rain.
 [StaticConstructorOnStartup]
 public class Building_ToxicRainAttractor : Building
 {
     public const int Radius = 25;
     public const float MaxRunWatts = 10000f;
 
-    // Post-storm recharge, in watt-days. The readout shows this as 2 kW-days.
+    // Post-run recharge, in watt-days. The readout shows this as 2 kW-days.
     public const float DefaultChargeWattDays = 2000f;
 
     private const float TicksPerDay = 60000f;
@@ -51,7 +54,6 @@ public class Building_ToxicRainAttractor : Building
     private bool poweringUp;
     private bool rechargePending;
     private bool running;
-    private bool weatherHeld;
     private bool warnedPower;
     private readonly ToxicRainCycle cycle = new ToxicRainCycle();
 
@@ -90,7 +92,6 @@ public class Building_ToxicRainAttractor : Building
         Scribe_Values.Look(ref poweringUp, "poweringUp", false);
         Scribe_Values.Look(ref rechargePending, "rechargePending", false);
         Scribe_Values.Look(ref running, "running", false);
-        Scribe_Values.Look(ref weatherHeld, "weatherHeld", false);
         cycle.percent = percent;
         cycle.radius = Radius;
         cycle.ExposeProgress();
@@ -101,7 +102,6 @@ public class Building_ToxicRainAttractor : Building
             if (legacyLocalCycle)
             {
                 running = false;
-                weatherHeld = false;
                 cycle.Clear();
             }
         }
@@ -122,7 +122,7 @@ public class Building_ToxicRainAttractor : Building
     public override void Destroy(DestroyMode mode)
     {
         if (Spawned)
-            StopCycle(keepFinalRain: false, recharge: false);
+            StopCycle(recharge: false);
         base.Destroy(mode);
     }
 
@@ -144,13 +144,18 @@ public class Building_ToxicRainAttractor : Building
 
             if (!HasGridPower || power.PowerOutput >= 0f)
             {
-                HoldWeather();
+                if (!warnedPower)
+                {
+                    warnedPower = true;
+                    Messages.Message(
+                        "PoluxKeeper_AttractorPowerLost".Translate(InKiloUnits(RunWatts)),
+                        this,
+                        MessageTypeDefOf.NegativeEvent);
+                }
                 return;
             }
 
             warnedPower = false;
-            if (weatherHeld)
-                ResumeWeather();
             AdvanceCycle();
             return;
         }
@@ -222,10 +227,7 @@ public class Building_ToxicRainAttractor : Building
                 percent,
                 days.ToString("0.0"),
                 done.ToString("0"),
-                InKiloUnits(RunWatts),
-                cycle.packsThisCycle);
-            if (weatherHeld)
-                text += "\n" + "PoluxKeeper_AttractorWaiting".Translate(InKiloUnits(RunWatts));
+                InKiloUnits(RunWatts));
         }
         else if (poweringUp)
         {
@@ -382,8 +384,8 @@ public class Building_ToxicRainAttractor : Building
         poweringUp = chargeTargetWattDays > 0f && !TargetMet;
     }
 
-    // After a storm the capacitor refills to 2,000 watt-days without another
-    // intensity choice. A stronger storm still waits for the player to set
+    // After a run the capacitor refills to 2,000 watt-days without another
+    // intensity choice. A stronger run still waits for the player to set
     // the intensity, which raises the target to that setting.
     private void BeginDefaultRecharge()
     {
@@ -476,28 +478,22 @@ public class Building_ToxicRainAttractor : Building
             Messages.Message("PoluxKeeper_AttractorNeedCharge".Translate(), this, MessageTypeDefOf.RejectInput);
             return;
         }
-        if (!cycle.Start(map, percent, Radius))
+        if (!cycle.Start(map, percent, Radius, deliverToMap: false))
         {
-            Messages.Message("PoluxKeeper_AttractorNoPollution".Translate(), this, MessageTypeDefOf.RejectInput);
-            return;
-        }
-
-        ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
-        if (record == null)
-        {
-            cycle.Clear();
+            string message = HasLocalPollution()
+                ? "PoluxKeeper_AttractorOnlyBorderPollution".Translate()
+                : "PoluxKeeper_AttractorNoPollution".Translate();
+            Messages.Message(message, this, MessageTypeDefOf.RejectInput);
             return;
         }
 
         running = true;
-        weatherHeld = false;
         warnedPower = false;
         poweringUp = false;
         storedWattDays = 0f;
         chargeTargetWattDays = 0f;
         rechargePending = true;
 
-        record.BeginAttractorVisit(percent, cycle.durationTicks);
         AttractorPollution.WarnSettlements(map.Tile, cycle.sources);
 
         Find.LetterStack.ReceiveLetter(
@@ -513,91 +509,17 @@ public class Building_ToxicRainAttractor : Building
 
     private void AdvanceCycle()
     {
-        cycle.Step(Map, GenTicks.TickRareInterval, out bool dumped, out _, out bool final);
-        if (dumped)
-        {
-            Map.GetComponent<ToxicRainMapComponent>()?.RecordDump(cycle.packsThisCycle);
-            if (!cycle.receivingPollution)
-                ReleaseWeather(announce: false);
-        }
-
+        cycle.Step(Map, GenTicks.TickRareInterval, out _, out _, out bool final, deliverToMap: false);
         if (final)
-        {
-            // Let the final delivery produce rain before closing the run.
-            bool finalDelivery = cycle.receivingPollution;
-            if (finalDelivery)
-                EnsureWeatherFor(ToxicRainEvent.RollDumpIntervalTicks(ToxicRainEvent.MaxDumpIntervalTicks));
-            StopCycle(finalDelivery);
-            return;
-        }
-
-        EnsureWeather();
+            StopCycle();
     }
 
-    private void EnsureWeather()
-    {
-        if (!cycle.receivingPollution)
-            return;
-        EnsureWeatherFor(Mathf.Max(GenTicks.TickRareInterval, cycle.TicksUntilNextDump));
-    }
+    private void StopCycle() => StopCycle(recharge: true);
 
-    private void EnsureWeatherFor(int remaining)
-    {
-        Map map = Map;
-        if (map == null)
-            return;
-
-        GameConditionDef conditionDef = AttractorDef.Condition;
-        if (conditionDef == null)
-            return;
-
-        GameCondition condition = map.gameConditionManager.GetActiveCondition(conditionDef);
-        if (condition != null)
-        {
-            condition.Duration = condition.TicksPassed + remaining + GenTicks.TickRareInterval;
-            weatherHeld = false;
-            return;
-        }
-
-        map.GetComponent<ToxicRainMapComponent>()?.SetAttractorRemaining(remaining);
-        GameCondition created = GameConditionMaker.MakeCondition(conditionDef, remaining);
-        if (created != null)
-            map.gameConditionManager.RegisterCondition(created);
-        weatherHeld = false;
-    }
-
-    private void HoldWeather()
-    {
-        if (!weatherHeld)
-        {
-            weatherHeld = true;
-            ReleaseWeather(announce: false);
-            if (!warnedPower)
-            {
-                warnedPower = true;
-                Messages.Message(
-                    "PoluxKeeper_AttractorPowerLost".Translate(InKiloUnits(RunWatts)),
-                    this,
-                    MessageTypeDefOf.NegativeEvent);
-            }
-        }
-    }
-
-    private void ResumeWeather()
-    {
-        weatherHeld = false;
-        EnsureWeather();
-    }
-
-    private void StopCycle() => StopCycle(keepFinalRain: false);
-
-    private void StopCycle(bool keepFinalRain) => StopCycle(keepFinalRain, recharge: true);
-
-    private void StopCycle(bool keepFinalRain, bool recharge)
+    private void StopCycle(bool recharge)
     {
         bool wasRunning = running;
         running = false;
-        weatherHeld = false;
         poweringUp = false;
         storedWattDays = 0f;
         chargeTargetWattDays = 0f;
@@ -609,27 +531,9 @@ public class Building_ToxicRainAttractor : Building
             return;
 
         cycle.Clear();
-        Map?.GetComponent<ToxicRainMapComponent>()?.EndVisit();
-        if (!keepFinalRain)
-            ReleaseWeather(announce: wasRunning);
 
         if (recharge && wasRunning)
             BeginDefaultRecharge();
-    }
-
-    private void ReleaseWeather(bool announce)
-    {
-        Map map = Map;
-        GameConditionDef conditionDef = AttractorDef.Condition;
-        if (map == null || conditionDef == null)
-            return;
-
-        GameCondition condition = map.gameConditionManager.GetActiveCondition(conditionDef);
-        if (condition == null)
-            return;
-
-        condition.suppressEndMessage = !announce;
-        condition.End();
     }
 }
 
@@ -662,15 +566,6 @@ public static class ToxicRainAttractorText
             thing.label = Text("PoluxKeeper_AttractorBuildingLabel", thing.label);
             thing.description = Text("PoluxKeeper_AttractorFlowBuildingDesc", thing.description);
             ClearLabel(thing);
-        }
-
-        GameConditionDef condition = DefDatabase<GameConditionDef>.GetNamedSilentFail("ToxicRainAttractor");
-        if (condition != null)
-        {
-            condition.label = Text("PoluxKeeper_AttractorConditionLabel", condition.label);
-            condition.description = Text("PoluxKeeper_AttractorFlowConditionDesc", condition.description);
-            condition.endMessage = Text("PoluxKeeper_AttractorEnded", condition.endMessage);
-            ClearLabel(condition);
         }
     }
 

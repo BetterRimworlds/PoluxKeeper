@@ -128,14 +128,26 @@ public sealed class AttractorPollution : WorldComponent
         return collected;
     }
 
-    public static bool HasPollutedSource(List<AttractorSource> sources)
+    public static bool HasPollutedSource(List<AttractorSource> sources, Map map = null, bool includeBorder = true)
     {
         if (sources == null || sources.Count == 0)
             return false;
 
+        HashSet<PlanetTile> border = null;
+        if (!includeBorder && map?.Tile.Valid == true)
+        {
+            var neighbors = new List<PlanetTile>();
+            Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
+            border = new HashSet<PlanetTile>(neighbors);
+        }
+
         for (int i = 0; i < sources.Count; i++)
         {
-            Tile worldTile = Find.WorldGrid[new PlanetTile(sources[i].tileId, sources[i].layerId)];
+            PlanetTile tile = new PlanetTile(sources[i].tileId, sources[i].layerId);
+            if (border != null && border.Contains(tile))
+                continue;
+
+            Tile worldTile = Find.WorldGrid[tile];
             if (worldTile != null && worldTile.pollution > 0f)
                 return true;
         }
@@ -144,7 +156,7 @@ public sealed class AttractorPollution : WorldComponent
     }
 
     public int Transfer(Map map, List<AttractorSource> sources, float allowance, List<IntVec3> cells,
-        int radius = Building_ToxicRainAttractor.Radius)
+        int radius = Building_ToxicRainAttractor.Radius, bool deliverToMap = true)
     {
         if (map?.Tile.Valid != true || sources == null || sources.Count == 0 || allowance <= 0f || radius <= 0)
             return 0;
@@ -173,6 +185,8 @@ public sealed class AttractorPollution : WorldComponent
             PlanetTile tile = new PlanetTile(source.tileId, source.layerId);
             if (targetId < 0)
             {
+                if (!deliverToMap)
+                    return 0f;
                 var pull = new PollutionPull { Tile = tile, Requested = requested, FinalSlice = true };
                 // Transfer records the net result for every tile below, so the
                 // terminal slice must not write the same cleanup a second time.
@@ -190,7 +204,7 @@ public sealed class AttractorPollution : WorldComponent
             Changed(target, requested, allowNegative: true);
             source.delivered += requested;
             return requested;
-        });
+        }, deliverToColony: deliverToMap);
         RecordNetRemovals(map, sources, snapshot);
         return packs;
     }

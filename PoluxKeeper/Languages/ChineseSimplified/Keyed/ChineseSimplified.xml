@@ -46,38 +46,26 @@
 	<PoluxKeeper_WasteStatus_WaitingForPack>垃圾包自动化：等待可到达的有毒垃圾包</PoluxKeeper_WasteStatus_WaitingForPack>
 	<PoluxKeeper_WasteStatus_Ready>垃圾包自动化：等待搬运者</PoluxKeeper_WasteStatus_Ready>
 	<PoluxKeeper_AttractorIntensity>强度 {0}%</PoluxKeeper_AttractorIntensity>
-	<PoluxKeeper_AttractorIntensityDesc>从 25 个地块范围内的每个受污染世界地块上抽取 {0} 个百分点。毒雨随后持续 {1} 天，与 {0}% 强度的自然毒雨持续时间相同。运行期间，电网必须提供 {2} 千瓦。</PoluxKeeper_AttractorIntensityDesc>
 	<PoluxKeeper_AttractorIntensityLocked>吸引器运行时无法更改强度。</PoluxKeeper_AttractorIntensityLocked>
 	<PoluxKeeper_AttractorSlider>{0}%，持续 {1} 天</PoluxKeeper_AttractorSlider>
-	<PoluxKeeper_AttractorCharge>充能</PoluxKeeper_AttractorCharge>
-	<PoluxKeeper_AttractorChargeDesc>抽取全部富余发电量，直到电容器储存 {0} 千瓦日，即所选强度所需的充能量。20% 需要 10 千瓦日。</PoluxKeeper_AttractorChargeDesc>
-	<PoluxKeeper_AttractorStopCharge>停止充能</PoluxKeeper_AttractorStopCharge>
-	<PoluxKeeper_AttractorStopChargeDesc>停止抽取电力。已储存的充能量仍保留在电容器中。</PoluxKeeper_AttractorStopChargeDesc>
-	<PoluxKeeper_AttractorAlreadyCharged>电容器已储存该强度所需的充能。</PoluxKeeper_AttractorAlreadyCharged>
-	<PoluxKeeper_AttractorStart>吸引毒雨</PoluxKeeper_AttractorStart>
-	<PoluxKeeper_AttractorStartDesc>强制降下毒雨，并从 {3} 个地块范围内的受污染世界地块上抽取 {0}%。毒雨持续 {1} 天，期间电网必须全程提供 {2} 千瓦。</PoluxKeeper_AttractorStartDesc>
+	<PoluxKeeper_AttractorStart>吸引污染</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>本地毒雨</PoluxKeeper_AttractorLocalStart>
 	<PoluxKeeper_AttractorLocalStartDesc>仅使用与本地图接壤的世界地块强制降下毒雨。从每个受污染的相邻地块上抽取 {0}%。毒雨持续 {1} 天，期间电网必须全程提供 {2} 千瓦。</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalNoPollution>与本地图接壤的世界地块中没有污染。</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>关闭</PoluxKeeper_AttractorShutdown>
-	<PoluxKeeper_AttractorShutdownDesc>停止毒雨。已被带到地图上的污染会保留。电容器已耗尽。</PoluxKeeper_AttractorShutdownDesc>
+	<PoluxKeeper_AttractorShutdownDesc>停止吸引污染。已经移动的世界污染会留在原处。电容器已耗尽，之后会自行充能至 2 千瓦日。</PoluxKeeper_AttractorShutdownDesc>
 	<PoluxKeeper_AttractorNoPollution>25 个地块范围内没有受污染的世界地块。</PoluxKeeper_AttractorNoPollution>
+	<PoluxKeeper_AttractorOnlyBorderPollution>只有相邻的世界地块受到污染。请使用“本地毒雨”将其拉到本地图上。</PoluxKeeper_AttractorOnlyBorderPollution>
 	<PoluxKeeper_AttractorNoGround>没有可投放有毒垃圾包的空地。</PoluxKeeper_AttractorNoGround>
 	<PoluxKeeper_AttractorNotSurface>吸引器只能在行星表面工作。</PoluxKeeper_AttractorNotSurface>
 	<PoluxKeeper_AttractorNeedCharge>电容器未储存该强度所需的充能。</PoluxKeeper_AttractorNeedCharge>
-	<PoluxKeeper_AttractorPowerLost>毒雨吸引器需要 {0} 千瓦。在电网能够供电之前，毒雨将暂停。</PoluxKeeper_AttractorPowerLost>
+	<PoluxKeeper_AttractorPowerLost>污染吸引器需要 {0} 千瓦。在电网能够供电之前，进度将暂停。</PoluxKeeper_AttractorPowerLost>
 	<PoluxKeeper_AttractorOnePerMap>每张地图只能放置一个毒雨吸引器。</PoluxKeeper_AttractorOnePerMap>
 	<PoluxKeeper_AttractorLetterLabel>毒雨吸引器</PoluxKeeper_AttractorLetterLabel>
-	<PoluxKeeper_AttractorLetter>吸引器正在将污染向内吸引。\n\n{2} 个地块范围内 {3} 个受污染的世界地块各将被抽取 {0}%。毒雨持续 {1} 天。垃圾包会穿过风暴，几乎完全破损地落在空地上。\n\n任何不在屋顶下的人都会累积毒素，效果与有毒落尘相同。</PoluxKeeper_AttractorLetter>
 	<PoluxKeeper_AttractorChargeReadout>电容器：{0} / {1} 千瓦日</PoluxKeeper_AttractorChargeReadout>
 	<PoluxKeeper_AttractorCharging>正在以 {0} 千瓦充能。</PoluxKeeper_AttractorCharging>
 	<PoluxKeeper_AttractorReady>已为 {0}%（{1} 天）充能完毕。</PoluxKeeper_AttractorReady>
-	<PoluxKeeper_AttractorRunning>正在以 {3} 千瓦抽取 {0}%，持续 {1} 天（已完成 {2}%）。已落地垃圾包：{4}。</PoluxKeeper_AttractorRunning>
-	<PoluxKeeper_AttractorWaiting>等待 {0} 千瓦。</PoluxKeeper_AttractorWaiting>
+	<PoluxKeeper_AttractorRunning>正在以 {3} 千瓦抽取 {0}%，持续 {1} 天（已完成 {2}%）。</PoluxKeeper_AttractorRunning>
 	<PoluxKeeper_AttractorBuildingLabel>毒雨吸引器</PoluxKeeper_AttractorBuildingLabel>
-	<PoluxKeeper_AttractorBuildingDesc>一台调校为将污染向内吸引的气象控制器。运行时，毒雨会降下，25 个地块范围内每个受污染的世界地块都会失去所选量的污染。这些污染会以几乎完全破损的有毒垃圾包落在本地。\n\n污染量与毒雨持续时间的对应组合与毒雨随机判定所用的相同。1% 持续 1 天。20% 持续 15 天。每一点代表一整个世界地块的一个百分点。\n\n充能会抽取全部富余发电量，直到电容器储存所选强度所需的量。20% 需要 10 千瓦日，因此富余电力越多，充能越快。毒雨开始后，电网必须持续提供该强度所需的电力：1% 时为 0.5 千瓦，20% 时为 10 千瓦，毒雨持续的每一天都要如此。如果电网供电不足，毒雨就会暂停。</PoluxKeeper_AttractorBuildingDesc>
-	<PoluxKeeper_AttractorConditionLabel>吸引的毒雨</PoluxKeeper_AttractorConditionLabel>
-	<PoluxKeeper_AttractorConditionDesc>毒雨吸引器正在从 25 个地块范围内的世界地块吸引污染，并在这张地图上强制降下毒雨。</PoluxKeeper_AttractorConditionDesc>
-	<PoluxKeeper_AttractorEnded>毒雨吸引器已停止。</PoluxKeeper_AttractorEnded>
 	<PoluxKeeper_SeedReady>可以收获种子</PoluxKeeper_SeedReady>
 </LanguageData>

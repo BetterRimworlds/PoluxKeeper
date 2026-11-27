@@ -30,14 +30,6 @@ public static class PoluxKeeperDefOf
     }
 }
 
-// The attractor def is marked MayRequire Royalty, so it is absent when that
-// DLC is disabled. A DefOf entry would fail mod startup in that case.
-public static class AttractorDef
-{
-    public static GameConditionDef Condition =>
-        DefDatabase<GameConditionDef>.GetNamedSilentFail("ToxicRainAttractor");
-}
-
 // One percentage is rolled per toxic-rain entry. Most entries land in the
 // 5-10% band, but the whole 1-20% range remains possible.
 public static class ToxicRainEvent
@@ -392,33 +384,19 @@ public sealed class ToxicRainCycle : IExposable
     public int transferredTicks;
     public int nextDumpIntervalTicks;
     public int packsThisCycle;
-    public bool receivingPollution;
     public List<AttractorSource> sources = new List<AttractorSource>();
     private readonly List<IntVec3> landingCells = new List<IntVec3>();
 
     public bool Active => sources != null && sources.Count > 0 && durationTicks > 0;
 
-    public int TicksUntilNextDump
-    {
-        get
-        {
-            if (durationTicks <= 0)
-                return 0;
-            int nextTick = nextDumpIntervalTicks > 0
-                ? Mathf.Min(durationTicks, transferredTicks + nextDumpIntervalTicks)
-                : durationTicks;
-            return Mathf.Max(0, nextTick - elapsedTicks);
-        }
-    }
-
-    public bool Start(Map map, int percent, int radius)
+    public bool Start(Map map, int percent, int radius, bool deliverToMap = true)
     {
         Clear();
         if (map?.Tile.Valid != true || radius <= 0)
             return false;
 
         List<AttractorSource> collected = AttractorPollution.CollectSources(map, percent, radius);
-        if (!AttractorPollution.HasPollutedSource(collected))
+        if (!AttractorPollution.HasPollutedSource(collected, map, includeBorder: deliverToMap))
             return false;
 
         this.percent = Mathf.Clamp(percent, ToxicRainEvent.MinPercent, ToxicRainEvent.MaxPercent);
@@ -429,11 +407,11 @@ public sealed class ToxicRainCycle : IExposable
         transferredTicks = 0;
         nextDumpIntervalTicks = ToxicRainEvent.RollDumpIntervalTicks(durationTicks);
         packsThisCycle = 0;
-        receivingPollution = false;
         return true;
     }
 
-    public void Step(Map map, int ticks, out bool dumped, out int packsAdded, out bool finished)
+    public void Step(Map map, int ticks, out bool dumped, out int packsAdded, out bool finished,
+        bool deliverToMap = true)
     {
         dumped = false;
         packsAdded = 0;
@@ -459,14 +437,13 @@ public sealed class ToxicRainCycle : IExposable
                 AttractorPollution attractorPollution = Find.World?.GetComponent<AttractorPollution>();
                 packsAdded = attractorPollution == null
                     ? 0
-                    : attractorPollution.Transfer(map, sources, allowance, landingCells, radius);
+                    : attractorPollution.Transfer(map, sources, allowance, landingCells, radius, deliverToMap);
             }
 
             transferredTicks = target;
-            receivingPollution = packsAdded > 0;
             packsThisCycle += packsAdded;
             dumped = true;
-            if (!AttractorPollution.HasPollutedSource(sources))
+            if (!AttractorPollution.HasPollutedSource(sources, map, includeBorder: deliverToMap))
                 finished = true;
             nextDumpIntervalTicks = finished
                 ? 0
@@ -483,7 +460,6 @@ public sealed class ToxicRainCycle : IExposable
         transferredTicks = 0;
         nextDumpIntervalTicks = 0;
         packsThisCycle = 0;
-        receivingPollution = false;
     }
 
     public void ExposeData()
@@ -500,7 +476,6 @@ public sealed class ToxicRainCycle : IExposable
         Scribe_Values.Look(ref packsThisCycle, "packsThisCycle", 0);
         Scribe_Values.Look(ref transferredTicks, "transferredTicks", 0);
         Scribe_Values.Look(ref nextDumpIntervalTicks, "nextDumpIntervalTicks", 0);
-        Scribe_Values.Look(ref receivingPollution, "receivingPollution", false);
         Scribe_Collections.Look(ref sources, "sources", LookMode.Deep);
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
@@ -520,8 +495,6 @@ public sealed class ToxicRainMapComponent : MapComponent
     private bool visitStarted;
     private int percentThisVisit;
     private int packsDroppedThisVisit;
-    private bool attractorVisit;
-    private int attractorDurationTicks;
     private ToxicRainCycle normalCycle = new ToxicRainCycle();
     private int lastNormalTick = -1;
 
@@ -530,9 +503,7 @@ public sealed class ToxicRainMapComponent : MapComponent
     public bool VisitStarted => visitStarted;
     public int PercentThisVisit => percentThisVisit;
     public int PacksDroppedThisVisit => packsDroppedThisVisit;
-    public bool AttractorVisit => attractorVisit;
-    public int AttractorDurationTicks => attractorDurationTicks;
-    public bool NormalCycleActive => !attractorVisit && normalCycle != null && normalCycle.Active;
+    public bool NormalCycleActive => normalCycle != null && normalCycle.Active;
 
     public override void ExposeData()
     {
@@ -540,16 +511,7 @@ public sealed class ToxicRainMapComponent : MapComponent
         Scribe_Values.Look(ref visitStarted, "visitStarted", false);
         Scribe_Values.Look(ref percentThisVisit, "percentThisVisit", 0);
         Scribe_Values.Look(ref packsDroppedThisVisit, "packsDroppedThisVisit", 0);
-        Scribe_Values.Look(ref attractorVisit, "attractorVisit", false);
-        Scribe_Values.Look(ref attractorDurationTicks, "attractorDurationTicks", 0);
         Scribe_Deep.Look(ref normalCycle, "normalCycle");
-        if (Scribe.mode == LoadSaveMode.LoadingVars)
-        {
-            bool legacyLocalVisit = false;
-            Scribe_Values.Look(ref legacyLocalVisit, "localVisit", false);
-            if (legacyLocalVisit)
-                attractorVisit = false;
-        }
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
             if (normalCycle == null)
@@ -562,23 +524,8 @@ public sealed class ToxicRainMapComponent : MapComponent
         visitStarted = true;
         percentThisVisit = percent;
         packsDroppedThisVisit = 0;
-        attractorVisit = false;
-        attractorDurationTicks = 0;
         lastNormalTick = -1;
         return normalCycle.Start(map, percent, 1);
-    }
-
-    // The attractor owns this visit. Weather entry and the incident must not
-    // take a second share off the neighboring tiles while it is set.
-    public void BeginAttractorVisit(int percent, int durationTicks)
-    {
-        visitStarted = true;
-        percentThisVisit = percent;
-        packsDroppedThisVisit = 0;
-        attractorVisit = true;
-        attractorDurationTicks = durationTicks;
-        normalCycle.Clear();
-        lastNormalTick = -1;
     }
 
     public bool AdvanceNormalCycle(int ticks)
@@ -599,23 +546,11 @@ public sealed class ToxicRainMapComponent : MapComponent
         return finished;
     }
 
-    public void SetAttractorRemaining(int ticks)
-    {
-        attractorDurationTicks = ticks;
-    }
-
-    public void RecordDump(int packs)
-    {
-        packsDroppedThisVisit = packs;
-    }
-
     public void EndVisit()
     {
         visitStarted = false;
         percentThisVisit = 0;
         packsDroppedThisVisit = 0;
-        attractorVisit = false;
-        attractorDurationTicks = 0;
         normalCycle.Clear();
         lastNormalTick = -1;
     }
@@ -635,10 +570,6 @@ public class WeatherWorker_ToxicRain : WeatherWorker
         base.OnWeatherStart(map);
 
         ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
-        if ((record != null && record.AttractorVisit)
-            || (AttractorDef.Condition != null && map.gameConditionManager.GetActiveCondition(AttractorDef.Condition) != null))
-            return;
-
         if (record == null)
             return;
 
@@ -686,8 +617,7 @@ public class WeatherWorker_ToxicRain : WeatherWorker
             return;
 
         ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
-        if (record != null && !record.AttractorVisit)
-            record.EndVisit();
+        record?.EndVisit();
     }
 }
 
@@ -717,20 +647,6 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
             return;
 
         ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
-        if (record != null && record.AttractorVisit)
-        {
-            // The building moves pollution across the cycle. Another condition
-            // that starts during the cycle must not take the neighboring tiles.
-            rainPercent = record.PercentThisVisit;
-            packsDropped = 0;
-
-            GameConditionDef attractor = AttractorDef.Condition;
-            Duration = attractor != null && def == attractor
-                ? Mathf.Max(GenTicks.TickRareInterval * 2, record.AttractorDurationTicks)
-                : 1;
-            return;
-        }
-
         WeatherDef toxicRainWeather = def?.weatherDef;
         if (record != null && record.VisitStarted && toxicRainWeather != null
             && map.weatherManager.curWeather == toxicRainWeather)
@@ -794,24 +710,15 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
         if (map == null)
             return;
 
-        ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
-        // Ending the incident or a weather entry must not clear rain the
-        // attractor is still holding on this map.
-        GameConditionDef attractor = AttractorDef.Condition;
-        bool attractorHolds = attractor != null
-            && def != attractor
-            && record?.AttractorVisit == true
-            && map.gameConditionManager.ConditionIsActive(attractor);
-
-        if (wasCurrentWeather && !attractorHolds)
+        if (wasCurrentWeather)
         {
             map.weatherDecider.StartNextWeather();
         }
-        else if (!wasCurrentWeather && record?.AttractorVisit != true)
+        else
         {
             // An incident that dropped nothing never forced the weather, so its
             // visit record has to be cleared here instead of in OnWeatherEnd.
-            record?.EndVisit();
+            map.GetComponent<ToxicRainMapComponent>()?.EndVisit();
         }
     }
 
@@ -839,11 +746,6 @@ public class IncidentWorker_ToxicRain : IncidentWorker_MakeGameCondition
         if (parms.target is not Map map)
             return false;
         if (!map.Tile.Valid || !map.Tile.Layer.IsRootSurface)
-            return false;
-
-        // A local or attractor cycle already owns this map's toxic rain.
-        ToxicRainMapComponent record = map.GetComponent<ToxicRainMapComponent>();
-        if (record != null && record.AttractorVisit)
             return false;
 
         return ToxicRainTransfer.HasPollutionToDrop(map);

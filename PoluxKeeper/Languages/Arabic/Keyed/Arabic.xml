@@ -46,35 +46,23 @@
 	<PoluxKeeper_WasteStatus_WaitingForPack>ﺎﻬﻴﻟﺇ ﻝﻮﺻﻮﻟﺍ ﻦﻜﻤﻳ ﺔﻣﺎﺳ ﺕﺎﻳﺎﻔﻧ ﺓﻮﺒﻋ ﺭﺎﻈﺘﻧﺍ :ﺕﺎﻳﺎﻔﻨﻟﺍ ﺕﺍﻮﺒﻋ ﺔﺘﻤﺗﺃ</PoluxKeeper_WasteStatus_WaitingForPack>
 	<PoluxKeeper_WasteStatus_Ready>ﻞﻗﺎﻨﻟ ﺓﺰﻫﺎﺟ :ﺕﺎﻳﺎﻔﻨﻟﺍ ﺕﺍﻮﺒﻋ ﺔﺘﻤﺗﺃ</PoluxKeeper_WasteStatus_Ready>
 	<PoluxKeeper_AttractorIntensity>%{0} ﺓﺪﺸﻟﺍ</PoluxKeeper_AttractorIntensity>
-	<PoluxKeeper_AttractorIntensityDesc>.ﻁﺍﻭﻮﻠﻴﻛ {2} ﺔﻜﺒﺸﻟﺍ ﺮﻓﻮﺗ ﻥﺃ ﺐﺠﻳ ﻪﻠﻤﻋ ﺀﺎﻨﺛﺃﻭ .%{0} ﺔﺒﺴﻨﺑ ﻲﻌﻴﺒﻃ ﻡﺎﺳ ﺮﻄﻣ ﺎﻬﻗﺮﻐﺘﺴﻳ ﻲﺘﻟﺍ ﺎﻬﺴﻔﻧ ﺓﺪﻤﻟﺍ ﻲﻫﻭ ،ﺎﻣﻮﻳ {1} ﻚﻟﺫ ﺪﻌﺑ ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺮﻤﺘﺴﻳ .ﺎﻌﺑﺮﻣ 25 ﻦﻤﺿ ﺙﻮﻠﻣ ﻢﻟﺎﻋ ﻊﺑﺮﻣ ﻞﻛ ﻦﻣ ﺔﻳﻮﺌﻣ ﺔﻄﻘﻧ {0} ﺐﺤﺳﺍ</PoluxKeeper_AttractorIntensityDesc>
 	<PoluxKeeper_AttractorIntensityLocked>.ﺏﺫﺎﺠﻟﺍ ﻞﻤﻋ ﺀﺎﻨﺛﺃ ﺓﺪﺸﻟﺍ ﺮﻴﻴﻐﺗ ﻦﻜﻤﻳ ﻻ</PoluxKeeper_AttractorIntensityLocked>
 	<PoluxKeeper_AttractorSlider>ﻡﻮﻳ {1} ﻝﻼﺧ %{0}</PoluxKeeper_AttractorSlider>
-	<PoluxKeeper_AttractorCharge>ﻦﺤﺸﻟﺍ</PoluxKeeper_AttractorCharge>
-	<PoluxKeeper_AttractorChargeDesc>.ﻡﻮﻳ-ﻁﺍﻭﻮﻠﻴﻛ 10 ﻰﻟﺇ %20 ﺔﺒﺴﻧ ﺝﺎﺘﺤﺗ .ﺓﺭﺎﺘﺨﻤﻟﺍ ﺓﺪﺸﻟﺍ ﻦﺤﺷ ﻮﻫﻭ ،ﻡﻮﻳ-ﻁﺍﻭﻮﻠﻴﻛ {0} ﻒﺜﻜﻤﻟﺍ ﻥﺰﺨﻳ ﻰﺘﺣ ﺔﻀﺋﺎﻔﻟﺍ ﺔﻗﺎﻄﻟﺍ ﻞﻛ ﺐﺤﺳﺍ</PoluxKeeper_AttractorChargeDesc>
-	<PoluxKeeper_AttractorStopCharge>ﻦﺤﺸﻟﺍ ﻑﺎﻘﻳﺇ</PoluxKeeper_AttractorStopCharge>
-	<PoluxKeeper_AttractorStopChargeDesc>.ﻒﺜﻜﻤﻟﺍ ﻲﻓ ﻞﻌﻔﻟﺎﺑ ﻥﺰﺨﻤﻟﺍ ﻦﺤﺸﻟﺍ ﻰﻘﺒﻳ .ﺔﻗﺎﻄﻟﺍ ﺐﺤﺳ ﻒﻗﻭﺃ</PoluxKeeper_AttractorStopChargeDesc>
-	<PoluxKeeper_AttractorAlreadyCharged>.ﻞﻌﻔﻟﺎﺑ ﺓﺪﺸﻟﺍ ﻩﺬﻫ ﻱﻮﺘﺤﻳ ﻒﺜﻜﻤﻟﺍ</PoluxKeeper_AttractorAlreadyCharged>
-	<PoluxKeeper_AttractorStart>ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺏﺍﺬﺘﺟﺍ</PoluxKeeper_AttractorStart>
-	<PoluxKeeper_AttractorStartDesc>.ﺖﻗﻮﻟﺍ ﻝﺍﻮﻃ ﻁﺍﻭﻮﻠﻴﻛ {2} ﺔﻜﺒﺸﻟﺍ ﺮﻓﻮﺗ ﻥﺃ ﺐﺠﻳﻭ ﺎﻣﻮﻳ {1} ﺮﻄﻤﻟﺍ ﺮﻤﺘﺴﻳ .ﺕﺎﻌﺑﺮﻣ {3} ﻦﻤﺿ ﺔﺛﻮﻠﻤﻟﺍ ﻢﻟﺎﻌﻟﺍ ﺕﺎﻌﺑﺮﻣ ﻦﻣ %{0} ﺐﺤﺳﺍﻭ ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺽﺮﻓﺍ</PoluxKeeper_AttractorStartDesc>
+	<PoluxKeeper_AttractorStart>ﺙﻮﻠﺘﻟﺍ ﺏﺍﺬﺘﺟﺍ</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorShutdown>ﻞﻴﻐﺸﺘﻟﺍ ﻑﺎﻘﻳﺇ</PoluxKeeper_AttractorShutdown>
-	<PoluxKeeper_AttractorShutdownDesc>.ﻚﻠﻬﺘﺴﻣ ﻒﺜﻜﻤﻟﺍ .ﻞﻌﻔﻟﺎﺑ ﺔﻄﻳﺮﺨﻟﺍ ﻰﻟﺇ ﺐﻠﺟ ﻱﺬﻟﺍ ﺙﻮﻠﺘﻟﺍ ﻰﻘﺒﻳ .ﺮﻄﻤﻟﺍ ﻒﻗﻭﺃ</PoluxKeeper_AttractorShutdownDesc>
+	<PoluxKeeper_AttractorShutdownDesc>أوقف جذب التلوث. يبقى تلوث العالم الذي تم نقله بالفعل في مكانه. يُستهلك المكثف ثم يعاد شحنه إلى 2 كيلوواط-يوم.</PoluxKeeper_AttractorShutdownDesc>
 	<PoluxKeeper_AttractorNoPollution>.ﺎﻌﺑﺮﻣ 25 ﻦﻤﺿ ﺔﺛﻮﻠﻣ ﻢﻟﺎﻋ ﺕﺎﻌﺑﺮﻣ ﺪﺟﻮﺗ ﻻ</PoluxKeeper_AttractorNoPollution>
+	<PoluxKeeper_AttractorOnlyBorderPollution>مربعات العالم المجاورة فقط هي الملوثة. استخدم المطر السام المحلي لسحبها إلى هذه الخريطة.</PoluxKeeper_AttractorOnlyBorderPollution>
 	<PoluxKeeper_AttractorNoGround>.ﺎﻬﻴﻠﻋ ﺔﻣﺎﺴﻟﺍ ﺕﺎﻳﺎﻔﻨﻟﺍ ﺕﺍﻮﺒﻋ ﻁﺎﻘﺳﻹ ﺔﺣﻮﺘﻔﻣ ﺽﺭﺃ ﺪﺟﻮﺗ ﻻ</PoluxKeeper_AttractorNoGround>
 	<PoluxKeeper_AttractorNotSurface>.ﻂﻘﻓ ﺐﻛﻮﻜﻟﺍ ﺢﻄﺳ ﻰﻠﻋ ﺏﺫﺎﺠﻟﺍ ﻞﻤﻌﻳ</PoluxKeeper_AttractorNotSurface>
 	<PoluxKeeper_AttractorNeedCharge>.ﺓﺪﺸﻟﺍ ﻩﺬﻬﻟ ﻥﻮﺤﺸﻣ ﺮﻴﻏ ﻒﺜﻜﻤﻟﺍ</PoluxKeeper_AttractorNeedCharge>
-	<PoluxKeeper_AttractorPowerLost>.ﻩﺮﻴﻓﻮﺗ ﻦﻣ ﺔﻜﺒﺸﻟﺍ ﻦﻜﻤﺘﺗ ﻰﺘﺣ ﺮﻄﻤﻟﺍ ﻒﻗﻮﺘﻳ .ﻁﺍﻭﻮﻠﻴﻛ {0} ﻰﻟﺇ ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺏﺫﺎﺟ ﺝﺎﺘﺤﻳ</PoluxKeeper_AttractorPowerLost>
+	<PoluxKeeper_AttractorPowerLost>يحتاج جاذب التلوث إلى {0} كيلوواط. يتوقف التقدم حتى تتمكن الشبكة من توفيره.</PoluxKeeper_AttractorPowerLost>
 	<PoluxKeeper_AttractorOnePerMap>.ﺪﺣﺍﻭ ﻡﺎﺳ ﺮﻄﻣ ﺏﺫﺎﺟ ﻰﻠﻋ ﺔﻄﻳﺮﺨﻟﺍ ﻱﻮﺘﺤﺗ ﻥﺃ ﻦﻜﻤﻳ</PoluxKeeper_AttractorOnePerMap>
 	<PoluxKeeper_AttractorLetterLabel>ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺏﺫﺎﺟ</PoluxKeeper_AttractorLetterLabel>
-	<PoluxKeeper_AttractorLetter>.ﻞﺧﺍﺪﻟﺍ ﻰﻟﺇ ﺙﻮﻠﺘﻟﺍ ﻲﻋﺪﺘﺴﻳ ﺏﺫﺎﺠﻟﺍ\n\n.ﺔﺣﻮﺘﻔﻣ ﺽﺭﺃ ﻰﻠﻋ ،ﺔﻠﻠﺤﺘﻣ ﻪﺒﺷ ﻲﻫﻭ ،ﺔﻔﺻﺎﻌﻟﺍ ﻝﻼﺧ ﺕﺎﻳﺎﻔﻨﻟﺍ ﺕﺍﻮﺒﻋ ﻂﻘﺴﺗ .ﺎﻣﻮﻳ {1} ﺮﻄﻤﻟﺍ ﺮﻤﺘﺴﻳ .ﺎﻌﺑﺮﻣ {2} ﻦﻤﺿ ﺔﺛﻮﻠﻣ ﻢﻟﺎﻋ ﺕﺎﻌﺑﺮﻣ {3} ﻦﻣ ﻊﺑﺮﻣ ﻞﻛ ﻦﻣ %{0} ﺐﺤﺴﻴﺳ\n\n.ﻡﺎﺴﻟﺍ ﺭﺎﺒﻐﻟﺍ ﻪﺒﺒﺴﻳ ﻱﺬﻟﺍ ﻢﻤﺴﺘﻟﺍ ﺲﻔﻧ ﻮﻫﻭ ،ﻡﻮﻤﺴﻟﺍ ﻢﻛﺍﺮﺘﺑ ﺏﺎﺼﻳ ﻒﻘﺳ ﺖﺤﺗ ﺲﻴﻟ ﻦﻣ ﻞﻛ</PoluxKeeper_AttractorLetter>
 	<PoluxKeeper_AttractorChargeReadout>ﻡﻮﻳ-ﻁﺍﻭﻮﻠﻴﻛ {1} ﻦﻣ {0} :ﻒﺜﻜﻤﻟﺍ</PoluxKeeper_AttractorChargeReadout>
 	<PoluxKeeper_AttractorCharging>.ﻁﺍﻭﻮﻠﻴﻛ {0} ﺓﺭﺪﻘﺑ ﻦﺤﺸﻟﺍ</PoluxKeeper_AttractorCharging>
 	<PoluxKeeper_AttractorReady>.(ﻡﻮﻳ {1}) %{0} ﺔﺒﺴﻨﺑ ﻥﻮﺤﺸﻣ</PoluxKeeper_AttractorReady>
-	<PoluxKeeper_AttractorRunning>.{4} :ﺖﻄﻘﺳ ﻲﺘﻟﺍ ﺕﺎﻳﺎﻔﻨﻟﺍ ﺕﺍﻮﺒﻋ .ﻁﺍﻭﻮﻠﻴﻛ {3} ﺓﺭﺪﻘﺑ (%{2} ﺰﺠﻧﺃ) ﻡﻮﻳ {1} ﻝﻼﺧ %{0} ﺐﺤﺳ</PoluxKeeper_AttractorRunning>
-	<PoluxKeeper_AttractorWaiting>.ﻁﺍﻭﻮﻠﻴﻛ {0} ﺭﺎﻈﺘﻧﺍ</PoluxKeeper_AttractorWaiting>
+	<PoluxKeeper_AttractorRunning>.ﻁﺍﻭﻮﻠﻴﻛ {3} ﺓﺭﺪﻘﺑ (%{2} ﺰﺠﻧﺃ) ﻡﻮﻳ {1} ﻝﻼﺧ %{0} ﺐﺤﺳ</PoluxKeeper_AttractorRunning>
 	<PoluxKeeper_AttractorBuildingLabel>ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺏﺫﺎﺟ</PoluxKeeper_AttractorBuildingLabel>
-	<PoluxKeeper_AttractorBuildingDesc>.ﺔﻠﻠﺤﺘﻣ ﻪﺒﺷ ﺔﻣﺎﺳ ﺕﺎﻳﺎﻔﻧ ﺕﺍﻮﺒﻋ ﻞﻜﺷ ﻰﻠﻋ ﺎﻨﻫ ﺙﻮﻠﺘﻟﺍ ﻚﻟﺫ ﻂﻘﺴﻳﻭ .ﺙﻮﻠﺘﻟﺍ ﻦﻣ ﺓﺭﺎﺘﺨﻣ ﺔﻴﻤﻛ ﺎﻌﺑﺮﻣ 25 ﻦﻤﺿ ﺙﻮﻠﻣ ﻢﻟﺎﻋ ﻊﺑﺮﻣ ﻞﻛ ﺪﻘﻔﻳﻭ ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﻂﻘﺴﻳ ﺎﻬﻠﻤﻋ ﺀﺎﻨﺛﺃ .ﻞﺧﺍﺪﻟﺍ ﻰﻟﺇ ﺙﻮﻠﺘﻟﺍ ﺀﺎﻋﺪﺘﺳﻻ ﺔﻃﻮﺒﻀﻣ ﺔﻳﻮﺟ ﻢﻜﺤﺗ ﺓﺪﺣﻭ\n\n.ﻞﻣﺎﻛ ﻢﻟﺎﻋ ﻊﺑﺮﻣ ﻦﻣ ﺓﺪﺣﺍﻭ ﺔﻳﻮﺌﻣ ﺔﻄﻘﻧ ﻲﻫ ﺔﻄﻘﻧ ﻞﻛ .ﺎﻣﻮﻳ 15 ﻕﺮﻐﺘﺴﺗ ﺔﺌﻤﻟﺎﺑ ﻥﻭﺮﺸﻋ .ﺍﺪﺣﺍﻭ ﺎﻣﻮﻳ ﻕﺮﻐﺘﺴﻳ ﺔﺌﻤﻟﺎﺑ ﺪﺣﺍﻭ .ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺔﻋﺮﻗ ﺎﻬﻣﺪﺨﺘﺴﺗ ﻲﺘﻟﺍ ﺝﺍﻭﺯﻷﺍ ﺲﻔﻧ ﺎﻤﻫ ﺮﻄﻤﻟﺍ ﺓﺪﻣﻭ ﺔﻴﻤﻜﻟﺍ\n\n.ﺮﻄﻤﻟﺍ ﻒﻗﻮﺘﻳ ﺔﻜﺒﺸﻟﺍ ﺕﺮﺼﻗ ﺍﺫﺇﻭ .ﺮﻄﻤﻟﺍ ﻪﻴﻓ ﺮﻤﺘﺴﻳ ﻡﻮﻳ ﻞﻛ ﻦﻋ ،%20 ﺪﻨﻋ ﻁﺍﻭﻮﻠﻴﻛ 10ﻭ ،%1 ﺪﻨﻋ ﻁﺍﻭﻮﻠﻴﻛ 0.5 :ﺓﺪﺸﻟﺍ ﻚﻠﺗ ﺮﻴﻓﻮﺗ ﺔﻜﺒﺸﻟﺍ ﻞﺻﺍﻮﺗ ﻥﺃ ﺐﺠﻳ ﺮﻄﻤﻟﺍ ﺃﺪﺒﻳ ﻥﺃ ﺩﺮﺠﻤﺑﻭ .ﻦﺤﺸﻟﺍ ﺮﺒﻛﻷﺍ ﺾﺋﺎﻔﻟﺍ ﻉﺮﺴﻳ ﺍﺬﻟ ،ﻡﻮﻳ-ﻁﺍﻭﻮﻠﻴﻛ 10 ﻰﻟﺇ %20 ﺔﺒﺴﻧ ﺝﺎﺘﺤﺗ .ﺓﺭﺎﺘﺨﻤﻟﺍ ﺓﺪﺸﻟﺍ ﻒﺜﻜﻤﻟﺍ ﻥﺰﺨﻳ ﻰﺘﺣ ﺔﻀﺋﺎﻔﻟﺍ ﺔﻗﺎﻄﻟﺍ ﻞﻛ ﻦﺤﺸﻟﺍ ﺐﺤﺴﻳ</PoluxKeeper_AttractorBuildingDesc>
-	<PoluxKeeper_AttractorConditionLabel>ﺏﺬﺘﺠﻣ ﻡﺎﺳ ﺮﻄﻣ</PoluxKeeper_AttractorConditionLabel>
-	<PoluxKeeper_AttractorConditionDesc>.ﺔﻄﻳﺮﺨﻟﺍ ﻩﺬﻫ ﻰﻠﻋ ﺎﻣﺎﺳ ﺍﺮﻄﻣ ﺽﺮﻔﻳﻭ ﺎﻌﺑﺮﻣ 25 ﻦﻤﺿ ﻢﻟﺎﻌﻟﺍ ﺕﺎﻌﺑﺮﻣ ﻦﻣ ﺙﻮﻠﺘﻟﺍ ﺐﺤﺴﻳ ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺏﺫﺎﺟ</PoluxKeeper_AttractorConditionDesc>
-	<PoluxKeeper_AttractorEnded>.ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﺏﺫﺎﺟ ﻒﻗﻮﺗ</PoluxKeeper_AttractorEnded>
 	<PoluxKeeper_SeedReady>ﺭﻭﺬﺒﻟﺍ ﺩﺎﺼﺤﻟ ﺓﺰﻫﺎﺟ</PoluxKeeper_SeedReady>
 </LanguageData>

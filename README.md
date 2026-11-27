@@ -245,16 +245,17 @@ it.
 ## Toxic rain attractor
 
 This building is added only when Royalty is enabled. Without that DLC the rest
-of the mod is unchanged. The attractor is a player-built weather controller. It
-uses the weather controller artwork and draws pollution toward the colony.
+of the mod is unchanged. The attractor is a player-built pollution controller.
+It uses the weather controller artwork and draws pollution toward the colony.
 One map holds one attractor. It requires the wastepack atomizer research.
 
 The intensity control uses the table above. The selected percentage is each
-tile's total outgoing budget within a 25-tile radius. The daily transfer limit
-is that budget divided by the run duration: a 10-point, 8-day run moves at most
-1.25 percentage points per tile per day. Transfers occur at daily boundaries
-(plus a final partial day), using the pollution present before that day's moves.
-New receipts cannot move again until the next day.
+tile's total outgoing budget within a 25-tile radius. Transfers run on the same
+staggered dump-step cadence as normal toxic rain (a random `30,000–75,000` tick
+interval per step, capped at the remaining run time, plus a final slice at
+completion), with each step's allowance proportional to the elapsed fraction of
+the run. Each transfer step uses the pollution present before that step's moves,
+so new receipts cannot move again until the next step.
 
 Pollution moves only to adjacent tiles one step closer to the colony. Multiple
 routes share one source budget. Full tiles block incoming pollution, partial
@@ -263,14 +264,14 @@ tiles move first so outgoing pollution can free capacity for incoming pollution.
 Other settlements are not exempt; the attractor warns about settlements in range.
 This affects world-tile pollution, not simulated NPC health or diplomacy.
 
-Only actual deliveries from immediately adjacent tiles become wastepacks and
-trigger attractor-generated toxic rain. Clean adjacent tiles mean no delivery
-and no attractor rain, even if polluted tiles exist farther away. Only packs
-that fit on open ground are removed from those adjacent tiles. A final delivery
-can leave a day of rain after the powered transfer cycle finishes.
+**Attract pollution** only migrates world-tile pollution inward and stops at the
+tiles bordering the colony. It does not drop wastepacks onto the colony map or
+start toxic rain. Once pollution sits on bordering tiles (and until they are
+drained below 100%), use **Local toxic rain** or wait for natural toxic rain to
+pull it off those bordering tiles onto the map as nearly broken wastepacks.
 
 The **Local toxic rain** action starts the ordinary toxic rain event instead of
-an attracted-rain event, and draws only from the world tiles that border the
+an attracted-pollution run, and draws only from the world tiles that border the
 map. Its percentage and duration come from the selected intensity rather than a
 random roll. It is disabled when none of those neighbors hold pollution.
 
@@ -285,25 +286,26 @@ Run the dependency-free routing regression tests with
 
 Setting the intensity starts charging. Spare grid generation fills the
 capacitor to that intensity. The 20% setting needs 10 kW-days, so a larger
-surplus fills the charge faster. Starting the rain spends that charge. After
-the storm stops, the capacitor recharges to 2 kW-days on its own. Set the
-intensity again to charge a stronger storm. The grid must keep supplying the
+surplus fills the charge faster. Starting the action spends that charge. After
+the run stops, the capacitor recharges to 2 kW-days on its own. Set the
+intensity again to charge a stronger run. The grid must keep supplying the
 running draw: 0.5 kW at 1%, and 10 kW at 20%. A power outage pauses charging
 or operation without losing progress. Shutting the machine down ends the run;
-pollution already on the map stays, and the capacitor starts its default recharge.
+world pollution already moved stays where it is, and the capacitor starts its
+default recharge.
 
 ### Toxic rain vs. toxic rain attractor
 
 | Aspect | Normal Toxic Rain (`ToxicRain` / `ToxicRainWeather`) | Toxic Rain Attractor (`Building_ToxicRainAttractor`) |
 |---|---|---|
-| **Shared dump pipeline** | Uses `ToxicRainCycle` → `AttractorPollution.Transfer` → `AttractorFlow.Move` → `ToxicRainTransfer.MovePollution`. | Uses the **exact same** `ToxicRainCycle` → `AttractorPollution.Transfer` → `AttractorFlow.Move` → `ToxicRainTransfer.MovePollution` pipeline. |
-| **Source tiles / radius** | **Radius `1`** — immediate bordering tiles only (`BeginNormalVisit`). | **Radius `25`** (`Building_ToxicRainAttractor.Radius`) — distant tiles hop inward one tile per dump step via `AttractorFlow.Move`. |
-| **Intensity & duration** | Rolls `1–20%` (`RollPercent`), or uses the attractor's selected `%` when triggered via *Local toxic rain*; lasts `1–15` days (`DaysForPercent`). | Player-selected `1–20%` via the intensity slider; same `1–15` day duration curve. |
-| **Dump cadence** | **Staggered** across the storm on a random per-cycle interval of **`30,000–75,000` ticks** (`RollDumpIntervalTicks`), capped at remaining event time, plus a final slice at completion. | **Identical** — staggered on the same **`30,000–75,000` tick** random per-cycle interval, capped at remaining event time, plus a final slice at completion. |
-| **Wastepack placement** | **100% random with replacement** (`Rand.Range(0, cells.Count)`), rescanned per dump step, dropping forbidden `HitPoints = 2` wastepacks and stacking up to `stackLimit` on repeat hits. | **Identical** (`ToxicRainTransfer.Place`). |
+| **Shared transfer pipeline** | Uses `ToxicRainCycle` → `AttractorPollution.Transfer` → `AttractorFlow.Move(..., deliverToColony: true)` → `ToxicRainTransfer.MovePollution`. | Uses `ToxicRainCycle` → `AttractorPollution.Transfer` → `AttractorFlow.Move(..., deliverToColony: false)` for world-tile migration only; never calls `ToxicRainTransfer.MovePollution`. |
+| **Source tiles / radius** | **Radius `1`** — immediate bordering tiles only (`BeginNormalVisit`). | **Radius `25`** (`Building_ToxicRainAttractor.Radius`) — distant tiles (`distance >= 2`) hop inward one tile per step via `AttractorFlow.Move` and stop at the bordering (`distance == 1`) ring. |
+| **Intensity & duration** | Rolls `1–20%` (`RollPercent`), or uses the attractor's selected `%` when triggered via *Local toxic rain*; lasts `1–15` days (`DaysForPercent`). | Player-selected `1–20%` via the intensity slider; same `1–15` day duration curve. Ends early once no tile at `distance >= 2` holds pollution. |
+| **Step cadence** | **Staggered** across the storm on a random per-cycle interval of **`30,000–75,000` ticks** (`RollDumpIntervalTicks`), capped at remaining event time, plus a final slice at completion. | **Identical** — staggered on the same **`30,000–75,000` tick** random per-cycle interval, capped at remaining run time, plus a final slice at completion. |
+| **Wastepack placement** | **100% random with replacement** (`Rand.Range(0, cells.Count)`), rescanned per dump step, dropping forbidden `HitPoints = 2` wastepacks and stacking up to `stackLimit` on repeat hits. | **None** — wastepacks only drop during Toxic Rain (natural or *Local toxic rain*). |
 | **Ticking & power** | Ticks in `GameCondition_ToxicRain.GameConditionTick()` (`AdvanceNormalCycle(1)`); runs unconditionally with **no power requirement**. | Ticks in `Building_ToxicRainAttractor.TickRare()` (`250` ticks) and requires continuous grid power (`0.5 kW` per `%`, up to `10 kW`); power loss pauses progress without resetting. |
-| **Weather behavior** | Forces toxic rain for the entire event duration. Disabled while the Toxic Rain Attractor is active. | Only holds `ToxicRainAttractor` weather when pollution actually lands on the map (`receivingPollution`); holds until the next dump (`TicksUntilNextDump`), plus one final `30,000–75,000` tick rain window after a final delivery. |
-| **World side effects & ledger** | Pulls directly off distance-1 tiles onto the map; all removals are recorded in `PlanetRestoration` and `RestorationMapComponent` (and clear any `AttractorDeposit` on those neighbors). | Also shifts pollution across `distance > 1` tiles (which can contaminate intervening settlements and updates `AttractorPollution.deposits` for the world overlay). Each tile's net reduction from a transfer is recorded in `PlanetRestoration` and `RestorationMapComponent`, so distant tiles the attractor cleans appear in the cleanup ledger too; `deposits` remains the per-tile overlay attribution. |
+| **Weather behavior** | Forces toxic rain for the entire event duration. | Does not force weather, start toxic rain, or drop wastepacks. |
+| **World side effects & ledger** | Pulls directly off distance-1 tiles onto the map; all removals are recorded in `PlanetRestoration` and `RestorationMapComponent` (and clear any `AttractorDeposit` on those neighbors). | Shifts pollution inward across `distance >= 2` tiles into neighboring closer tiles up to the distance-1 ring (which can contaminate intervening settlements and updates `AttractorPollution.deposits` for the world overlay). Each tile's net reduction from a transfer is recorded in `PlanetRestoration` and `RestorationMapComponent`, so distant tiles the attractor cleans appear in the cleanup ledger too; `deposits` remains the per-tile overlay attribution. |
 
 ## Imperial Waste Logistics
 
