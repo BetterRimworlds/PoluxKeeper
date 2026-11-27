@@ -118,7 +118,7 @@ public static class FertilizerTerrainRules
 public static class FertilizerSpreadMath
 {
     public const int CellsImprovedPerPack = 6;
-    public const int PacksPerPollutionUnit = 2;
+    public const int PacksPerPollutionUnit = 1;
 
     private static readonly int[] CardinalDx = { 0, -1, 0, 1 };
     private static readonly int[] CardinalDz = { -1, 0, 1, 0 };

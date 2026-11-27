@@ -33,7 +33,7 @@ tree. Only one terraformer can be placed on each tree. Construction preserves
 the tree and its roots.
 
 Whenever the tree absorbs one unit of ground pollution, the terraformer spreads
-two fertilizer packs outward from its base. Each pack improves up to six
+one fertilizer pack outward from its base. Each pack improves up to six
 ground cells; three hits advance a cell by one stage. Soft sand progresses to
 sand, stony soil, lichen-covered soil, marshy soil, regular soil, and finally
 rich soil. Spread has **no maximum radius**—it flows through all connected,
@@ -54,8 +54,8 @@ outward from the outer edge of existing rich soil) until every connected,
 passable natural tile is enriched. Fertilizer does not downgrade existing
 terrain, and water, floors, foundations, and mineable rock can limit the
 spread. Once every connected natural tile is fully enriched, a pollution cycle
-improves nothing, and the terraformer ejects its two packs beside itself as
-haulable fertilizer packs instead of wasting them. This uses
+improves nothing, and the terraformer ejects its pack beside itself as
+a haulable fertilizer pack instead of wasting it. This uses
 `CBC_FertilizerPack` from **ChickenBatteryCage** if that mod is loaded; without
 it, the virtual packs are simply lost. Select the terraformer to see how many
 pollution units and fertilizer packs it has processed and ejected. If the Polux

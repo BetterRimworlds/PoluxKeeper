@@ -101,7 +101,7 @@ Assert(FertilizerTerrainRules.TargetDefNameFor("Soil", null) == "SoilRich", "Soi
 Assert(FertilizerTerrainRules.TargetDefNameFor("Limestone_Rough", null) == "Gravel", "Rough -> Gravel");
 Assert(FertilizerTerrainRules.TargetDefNameFor("Mud", "Soil") == "Soil", "Mud driesTo Soil");
 
-// 3. BFS traversal through SoilRich + 2 packs per pollution unit (12 strikes across 6 cells)
+// 3. BFS traversal through SoilRich + 1 pack per pollution unit (6 strikes across 6 cells)
 string[,] grid = new string[5, 5];
 int[,] charges = new int[5, 5];
 bool[,] rock = new bool[5, 5];
@@ -133,11 +133,11 @@ int strikes = FertilizerSpreadMath.GrowMany(
         }
     });
 
-Assert(strikes == 12, $"Expected 12 strikes for 2 packs, got {strikes}");
-Assert(charges[0, 1] == 2, "Closest convertible cell (0,1) should be struck once per pack = 2");
-Assert(charges[1, 0] == 2, "Cell (1,0) should be struck twice");
+Assert(strikes == 6, $"Expected 6 strikes for 1 pack, got {strikes}");
+Assert(charges[0, 1] == 1, "Closest convertible cell (0,1) should be struck once per pack = 1");
+Assert(charges[1, 0] == 1, "Cell (1,0) should be struck once");
 
-// 3b. Fully enriched ground has nothing to strike, so the terraformer ejects its packs.
+// 3b. Fully enriched ground has nothing to strike, so the terraformer ejects its pack.
 string[,] maxed = new string[3, 3];
 for (int z = 0; z < 3; z++)
     for (int x = 0; x < 3; x++)
