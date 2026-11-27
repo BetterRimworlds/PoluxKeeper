@@ -174,7 +174,10 @@ public sealed class AttractorPollution : WorldComponent
             if (targetId < 0)
             {
                 var pull = new PollutionPull { Tile = tile, Requested = requested, FinalSlice = true };
-                ToxicRainTransfer.MovePollution(map, new List<PollutionPull> { pull }, cells);
+                // Transfer records the net result for every tile below, so the
+                // terminal slice must not write the same cleanup a second time.
+                ToxicRainTransfer.MovePollution(
+                    map, new List<PollutionPull> { pull }, cells, recordCleanup: false);
                 source.delivered += pull.Removed;
                 packs += pull.Packs;
                 Changed(tile, -pull.Removed, allowNegative: false);
@@ -188,7 +191,38 @@ public sealed class AttractorPollution : WorldComponent
             source.delivered += requested;
             return requested;
         });
+        RecordNetRemovals(map, sources, snapshot);
         return packs;
+    }
+
+    // AttractorFlow can touch the same tile several times in one transfer, and
+    // the terminal slice goes through a different path. Record only the net
+    // drop per tile, once, so the world ledger matches the overlay and does not
+    // count a unit moved between two tiles as two cleanups.
+    private static void RecordNetRemovals(Map map, List<AttractorSource> sources,
+        Dictionary<int, float> before)
+    {
+        PlanetRestoration restoration = Find.World?.GetComponent<PlanetRestoration>();
+        RestorationMapComponent mapLedger = map?.GetComponent<RestorationMapComponent>();
+        if (restoration == null && mapLedger == null)
+            return;
+
+        for (int i = 0; i < sources.Count; i++)
+        {
+            AttractorSource source = sources[i];
+            PlanetTile tile = new PlanetTile(source.tileId, source.layerId);
+            Tile worldTile = Find.WorldGrid[tile];
+            if (worldTile == null || !before.TryGetValue(source.tileId, out float was))
+                continue;
+
+            float removed = was - worldTile.pollution;
+            if (removed <= 0.0000001f)
+                continue;
+
+            bool leftClear = worldTile.pollution <= 0f;
+            restoration?.NoteRemoved(tile, removed, leftClear);
+            mapLedger?.NoteAdjacentRemoved(tile, removed, leftClear);
+        }
     }
 
     public static void WarnSettlements(PlanetTile home, List<AttractorSource> sources)
@@ -236,7 +270,9 @@ public sealed class AttractorPollution : WorldComponent
 
         float attractorReduced = deposit != null && deposit.amount < 0f ? -deposit.amount : 0f;
         float playerReduced = Find.World.GetComponent<PlanetRestoration>()?.GetRemoved(tile) ?? 0f;
-        return attractorReduced + playerReduced;
+        // New saves record attractor cleanup in both places. Older saves only
+        // have the deposit, so take the larger value instead of adding them.
+        return Mathf.Max(attractorReduced, playerReduced);
     }
 
     public override void WorldComponentOnGUI()
@@ -286,7 +322,7 @@ public sealed class AttractorPollutionLayer : WorldDrawLayer
                 if (tile.layerId != planetLayer.LayerID || tile.removed <= 0f)
                     continue;
                 reduced[tile.tileId] = reduced.TryGetValue(tile.tileId, out float existing)
-                    ? existing + tile.removed
+                    ? Mathf.Max(existing, tile.removed)
                     : tile.removed;
             }
         }
@@ -307,7 +343,7 @@ public sealed class AttractorPollutionLayer : WorldDrawLayer
                 {
                     float drop = -deposit.amount;
                     reduced[deposit.tileId] = reduced.TryGetValue(deposit.tileId, out float existing)
-                        ? existing + drop
+                        ? Mathf.Max(existing, drop)
                         : drop;
                 }
             }

@@ -1068,6 +1068,13 @@ fn read_restoration(root: Node) -> (i32, i32, f64) {
 }
 
 fn read_restored_tiles(root: Node) -> Vec<RestoredTile> {
+    let mut result = read_planet_restoration_tiles(root);
+    merge_attractor_deposits(root, &mut result);
+    result.sort_by(|a, b| b.removed.total_cmp(&a.removed));
+    result
+}
+
+fn read_planet_restoration_tiles(root: Node) -> Vec<RestoredTile> {
     let component = descendants(root, "li")
         .find(|li| attr(*li, "Class").is_some_and(|class| class.ends_with("PlanetRestoration")));
     let Some(component) = component else {
@@ -1093,8 +1100,61 @@ fn read_restored_tiles(root: Node) -> Vec<RestoredTile> {
             current_percent: None,
         });
     }
-    result.sort_by(|a, b| b.removed.total_cmp(&a.removed));
     result
+}
+
+// AttractorPollution keeps its own per-tile attribution. A negative amount is
+// pollution the attractor took off that tile; a positive amount is pollution it
+// moved onto the tile, which is not cleanup. Older saves have attractor work
+// only here, while newer saves also write the net reduction into
+// PlanetRestoration, so merge per tile by taking the larger value.
+fn merge_attractor_deposits(root: Node, result: &mut Vec<RestoredTile>) {
+    let Some(component) = descendants(root, "li")
+        .find(|li| attr(*li, "Class").is_some_and(|class| class.ends_with("AttractorPollution")))
+    else {
+        return;
+    };
+    let Some(deposits) = child(component, "attractorDeposits") else {
+        return;
+    };
+
+    for deposit in deposits.children().filter(|node| node.has_tag_name("li")) {
+        let amount = parse_double(&child_value(deposit, "amount"));
+        // Below 0.01% of a tile the conservation bookkeeping is only rounding
+        // noise; listing it would add a pile of "0.0% removed" entries.
+        const MIN_REMOVAL: f64 = 0.0001;
+        if -amount < MIN_REMOVAL {
+            continue;
+        }
+
+        let tile = read_int(Some(deposit), "tileId", -1);
+        if tile < 0 {
+            continue;
+        }
+        let layer_id = read_i32(deposit, "layerId");
+        let removed = -amount;
+        let observed = parse_double(&child_value(deposit, "observed"));
+        let cleared = observed <= 0.000001;
+
+        if let Some(existing) = result
+            .iter_mut()
+            .find(|existing| existing.tile == tile && existing.layer_id == layer_id)
+        {
+            existing.removed = existing.removed.max(removed);
+            existing.cleared |= cleared;
+            continue;
+        }
+
+        result.push(RestoredTile {
+            tile,
+            layer_id,
+            removed,
+            cleared,
+            latitude: None,
+            longitude: None,
+            current_percent: None,
+        });
+    }
 }
 
 // Left maps live in the same world component as the cleaned-tile ledger. Each
@@ -1387,6 +1447,62 @@ mod restoration_tests {
         assert!(detail[0].cleared);
         assert_eq!(detail[1].tile, 11);
         assert!(detail[0].current_percent.is_none());
+    }
+
+    #[test]
+    fn merges_attractor_deposits_without_double_counting() {
+        let xml = r#"
+            <save>
+              <world>
+                <components>
+                  <li Class="BetterRimworlds.PoluxKeeper.PlanetRestoration">
+                    <tiles>
+                      <li>
+                        <tileId>10</tileId>
+                        <layerId>0</layerId>
+                        <removed>0.15</removed>
+                        <cleared>True</cleared>
+                      </li>
+                    </tiles>
+                  </li>
+                  <li Class="BetterRimworlds.PoluxKeeper.AttractorPollution">
+                    <attractorDeposits>
+                      <li>
+                        <tileId>10</tileId>
+                        <amount>-0.30</amount>
+                        <observed>0</observed>
+                      </li>
+                      <li>
+                        <tileId>20</tileId>
+                        <amount>-0.50</amount>
+                        <observed>0</observed>
+                      </li>
+                      <li>
+                        <tileId>21</tileId>
+                        <amount>0.40</amount>
+                        <observed>0.40</observed>
+                      </li>
+                      <li>
+                        <tileId>22</tileId>
+                        <amount>-0.00000001</amount>
+                      </li>
+                    </attractorDeposits>
+                  </li>
+                </components>
+              </world>
+            </save>
+        "#;
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        let (tiles, cleared, units) = read_restoration(doc.root_element());
+        assert_eq!(tiles, 2);
+        assert_eq!(cleared, 2);
+        assert!((units - 0.80).abs() < 1e-9);
+        let detail = super::read_restored_tiles(doc.root_element());
+        assert_eq!(detail.len(), 2);
+        assert_eq!(detail[0].tile, 20);
+        assert!(detail[0].cleared);
+        assert_eq!(detail[1].tile, 10);
+        assert!((detail[1].removed - 0.30).abs() < 1e-9);
     }
 
     #[test]

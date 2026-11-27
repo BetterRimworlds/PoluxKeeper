@@ -152,7 +152,8 @@ public static class ToxicRainTransfer
     // Moves a requested amount of pollution off each tile, as whole wastepacks.
     // A partial slice places only whole packs. The closing slice rounds the
     // remainder up. Cells can be reused across sources within one dump step.
-    public static void MovePollution(Map map, List<PollutionPull> pulls, List<IntVec3> cells)
+    public static void MovePollution(Map map, List<PollutionPull> pulls, List<IntVec3> cells,
+        bool recordCleanup = true)
     {
         CompProperties_DissolutionEffectPollution props =
             ThingDefOf.Wastepack.GetCompProperties<CompProperties_DissolutionEffectPollution>();
@@ -192,7 +193,7 @@ public static class ToxicRainTransfer
         if (cells != null && cells.Count == 0)
             cells.AddRange(OpenCells(map));
 
-        Place(map, sources, cells ?? OpenCells(map));
+        Place(map, sources, cells ?? OpenCells(map), recordCleanup);
 
         for (int i = 0; i < sources.Count; i++)
         {
@@ -208,7 +209,8 @@ public static class ToxicRainTransfer
         }
     }
 
-    private static int Place(Map map, List<Source> sources, List<IntVec3> cells)
+    private static int Place(Map map, List<Source> sources, List<IntVec3> cells,
+        bool recordCleanup)
     {
         if (sources == null || sources.Count == 0 || cells == null || cells.Count == 0 || map == null)
             return 0;
@@ -255,6 +257,9 @@ public static class ToxicRainTransfer
             float removed = before - worldTile.pollution;
             sources[i].Removed = removed;
             bool leftClear = worldTile.pollution <= 0f;
+            if (!recordCleanup)
+                continue;
+
             // Record the pollution that actually left this world tile.
             // Years of visits add onto the same records, and abandon keeps the
             // world-level total even after this map's own record is gone.

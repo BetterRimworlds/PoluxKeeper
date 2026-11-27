@@ -56,13 +56,17 @@ is invisible to any single save — that is a data limitation, not a tool bug.
   difference: tile-units removed as a share of the original paint, painted tiles
   that are now clean, and how many tiles gained or lost pollution. Cleared tiles
   are included in the loss count.
-- **Cleaned by us** — the save's `PlanetRestoration` ledger. One entry per world
-  tile this play has taken pollution off: bordering tiles drawn down by toxic
-  rain, visit after visit, and the colony tile when its ground pollution falls.
-  The total only grows, so abandoning a map or a later dump does not drop a
-  tile back out. `brought to zero` counts tiles one of those writes left empty.
-  Saves made before the ledger existed report zeros. This is not the worldgen
-  delta: daily decay is not included.
+- **Cleaned by us** — the save's cleanup ledgers. One entry per world tile this
+  play has taken pollution off: bordering tiles drawn down by toxic rain, visit
+  after visit, the colony tile when its ground pollution falls, and tiles the
+  Toxic Rain Attractor pulled pollution from. Attractor deposits with a negative
+  `amount` are merged in; positive deposits, which are pollution moved onto a
+  tile, are ignored. Where a newer save has the same attractor cleanup in both
+  `PlanetRestoration` and `attractorDeposits`, the larger per-tile value is used
+  so it is not counted twice. The total only grows, so abandoning a map or a
+  later dump does not drop a tile back out. `brought to zero` counts tiles one of
+  those writes left empty. Saves made before the ledgers existed report zeros.
+  This is not the worldgen delta: daily decay is not included.
   Individual tiles follow in descending order of cumulative pollution removed,
   with tile ID, coordinates when available, layer, percent removed, whether a
   cleanup ever brought the tile to zero, and current pollution when available.
