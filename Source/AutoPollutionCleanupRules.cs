@@ -99,6 +99,7 @@ public static class AutoPollutionCleanupRules
     public const int MaxSquareSize = 32;
 
     public const int UpdateIntervalTicks = 2000;
+    public const int DeferredSearchIntervalTicks = 30;
     public const int IdleRetryIntervalTicks = 10000;
 
     public const int MaxSearchCellsPerUpdate = 4096;

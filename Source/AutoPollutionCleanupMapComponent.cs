@@ -62,7 +62,9 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     private readonly List<TreeCandidate> treeCandidates = new List<TreeCandidate>();
 
     private bool checkTreeExclusions;
+    private bool squareExclusionsPrepared;
     private bool squareHasExclusions;
+    private AutoCleanSquare currentSquare;
     private Area_PollutionClear activeArea;
     private PollutionGrid activePollutionGrid;
     private FogGrid activeFogGrid;
@@ -570,6 +572,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             activeFogGrid = null;
             activeCellIndices = default;
             treeCandidates.Clear();
+            squareExclusionsPrepared = false;
             squareHasExclusions = false;
         }
 
@@ -599,6 +602,10 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                 activeBatchHiddenCellIndices.AddRange(pendingSquareHiddenIndices);
                 RevealHiddenPollutedCells(activeBatchHiddenCellIndices, pollutionGrid, fogGrid);
             }
+        }
+        else if (outcome == AutoCleanSweepOutcome.DeferredByBudget)
+        {
+            nextUpdateTick = now + AutoPollutionCleanupRules.DeferredSearchIntervalTicks;
         }
         else if (outcome == AutoCleanSweepOutcome.FullPassEmpty)
         {
@@ -641,11 +648,23 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     int IAutoCleanSquareScanner.PrepareSquare(AutoCleanSquare square)
     {
         pendingSquareHiddenIndices.Clear();
+        currentSquare = square;
+        squareExclusionsPrepared = false;
+        squareHasExclusions = false;
+        return 0;
+    }
+
+    private void EnsureSquareExclusionsPrepared()
+    {
+        if (squareExclusionsPrepared)
+            return;
+
+        squareExclusionsPrepared = true;
         squareHasExclusions = false;
         if (!checkTreeExclusions || treeCandidates.Count == 0)
-            return 0;
+            return;
 
-        int workCost = 0;
+        AutoCleanSquare square = currentSquare;
         int width = square.Width;
 
         for (int i = 0; i < treeCandidates.Count; i++)
@@ -685,23 +704,24 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                 int localIndex = (z - square.MinZ) * width + (x - square.MinX);
                 exclusionScratch[localIndex] = true;
             }
-
-            workCost += count;
         }
-
-        return workCost;
     }
 
     bool IAutoCleanSquareScanner.IsCellEligible(int x, int z, int localIndex)
     {
-        if (squareHasExclusions && exclusionScratch[localIndex])
-            return false;
-
         IntVec3 cell = new IntVec3(x, 0, z);
         if (!activePollutionGrid.IsPolluted(cell))
             return false;
         if (activeArea[cell])
             return false;
+
+        if (checkTreeExclusions && treeCandidates.Count > 0)
+        {
+            EnsureSquareExclusionsPrepared();
+            if (squareHasExclusions && exclusionScratch[localIndex])
+                return false;
+        }
+
         if (activeFogGrid != null && activeFogGrid.IsFogged(cell))
         {
             pendingSquareHiddenIndices.Add(activeCellIndices.CellToIndex(cell));
