@@ -510,6 +510,30 @@ Console.WriteLine("All biome-progression assertions passed.");
     Assert(order.Count == 5, "Route preserves all 5 stops");
     Assert(order[0] == 1 && order[1] == 3 && order[2] == 2 && order[3] == 0 && order[4] == 4,
         $"Expected nearest-neighbor order [1,3,2,0,4], got [{string.Join(",", order)}]");
+
+    // 4. Per-tree remaining pack capacity (vanilla Polux: 6 cells/pack, buffer 2 packs, 197-cell footprint)
+    Assert(PoluxWasteBatchRules.RemainingPackCapacity(0, 6, 2, 197) == 2,
+        "Clean tree can absorb 2 packs in one trip");
+    Assert(PoluxWasteBatchRules.RemainingPackCapacity(6, 6, 2, 197) == 1,
+        "Tree with 6 polluted cells can absorb 1 pack");
+    Assert(PoluxWasteBatchRules.RemainingPackCapacity(7, 6, 2, 197) == 0,
+        "Tree with 7 polluted cells has no room for another pack");
+    Assert(PoluxWasteBatchRules.RemainingPackCapacity(0, 6, 2, 10) == 1,
+        "Small footprint caps pack capacity at footprint size");
+
+    // 5. Batch dispatch gating avoids single-pack steady-state trickle while keeping trees fed
+    Assert(!PoluxWasteBatchRules.ShouldDispatchBatch(1, 5, false),
+        "Single non-urgent tree waits for a full batch of 5");
+    Assert(!PoluxWasteBatchRules.ShouldDispatchBatch(4, 5, false),
+        "Four non-urgent trees still wait for 5th pack");
+    Assert(PoluxWasteBatchRules.ShouldDispatchBatch(5, 5, false),
+        "Full batch of 5 dispatches immediately even without urgent trees");
+    Assert(PoluxWasteBatchRules.ShouldDispatchBatch(1, 5, true),
+        "Urgent (clean / nearly clean) tree dispatches immediately even with 1 pack");
+    Assert(PoluxWasteBatchRules.ShouldDispatchBatch(2, 2, false),
+        "Low-carry pawn dispatches once its own carry cap is met");
+    Assert(!PoluxWasteBatchRules.ShouldDispatchBatch(0, 5, true),
+        "Zero effective batch never dispatches");
 }
 
 Console.WriteLine("All polux-waste-batch assertions passed.");
