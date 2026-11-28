@@ -66,6 +66,7 @@ public readonly struct AutoCleanSquare : IEquatable<AutoCleanSquare>
 public enum AutoCleanSweepOutcome
 {
     FoundSquare,
+    FoundHiddenOnlySquare,
     DeferredByBudget,
     FullPassEmpty
 }
@@ -82,6 +83,10 @@ public interface IAutoCleanSquareScanner
 
     // Collects an eligible cell for the current candidate square.
     void CollectCell(int x, int z);
+
+    // Returns true when the current candidate square contained at least one
+    // polluted cell hidden under fog of war (not excluded by a Polux tree).
+    bool HasHiddenCellsInCurrentSquare();
 }
 
 // Pure sweep geometry, bounds clipping, bounded search, and exclusion helpers
@@ -235,9 +240,65 @@ public static class AutoPollutionCleanupRules
             ownedIndices.RemoveRange(write, ownedIndices.Count - write);
     }
 
+    // Groups 4-connected cell indices into distinct pockets and writes one
+    // deterministic representative index (the minimum index) per pocket.
+    public static void GroupConnectedPockets(
+        IReadOnlyList<int> cellIndices,
+        int mapWidth,
+        int mapHeight,
+        List<int> representativeIndicesOut)
+    {
+        representativeIndicesOut.Clear();
+        if (cellIndices == null || cellIndices.Count == 0 || mapWidth <= 0 || mapHeight <= 0)
+            return;
+
+        int numGridCells = mapWidth * mapHeight;
+        HashSet<int> remaining = new HashSet<int>();
+        List<int> ordered = new List<int>(cellIndices.Count);
+        for (int i = 0; i < cellIndices.Count; i++)
+        {
+            int index = cellIndices[i];
+            if (index >= 0 && index < numGridCells && remaining.Add(index))
+                ordered.Add(index);
+        }
+
+        if (ordered.Count == 0)
+            return;
+
+        ordered.Sort();
+        Queue<int> queue = new Queue<int>();
+
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            int seed = ordered[i];
+            if (!remaining.Remove(seed))
+                continue;
+
+            representativeIndicesOut.Add(seed);
+            queue.Enqueue(seed);
+
+            while (queue.Count > 0)
+            {
+                int current = queue.Dequeue();
+                int x = current % mapWidth;
+                int z = current / mapWidth;
+
+                if (x > 0 && remaining.Remove(current - 1))
+                    queue.Enqueue(current - 1);
+                if (x + 1 < mapWidth && remaining.Remove(current + 1))
+                    queue.Enqueue(current + 1);
+                if (z > 0 && remaining.Remove(current - mapWidth))
+                    queue.Enqueue(current - mapWidth);
+                if (z + 1 < mapHeight && remaining.Remove(current + mapWidth))
+                    queue.Enqueue(current + mapWidth);
+            }
+        }
+    }
+
     // Walks non-overlapping clipped squares starting from cursor until it finds
-    // the first nonempty square, exhausts the per-update search budget (deferring
-    // the next square whole), or finishes a full pass with no eligible target.
+    // the first nonempty square (unfogged or hidden-only), exhausts the
+    // per-update search budget (deferring the next square whole), or finishes a
+    // full pass with no eligible target.
     public static AutoCleanSweepOutcome StepSweep<TScanner>(
         ref AutoCleanCursor cursor,
         ref int scannedSquaresInPass,
@@ -303,6 +364,12 @@ public static class AutoPollutionCleanupRules
             {
                 scannedSquaresInPass = 0;
                 return AutoCleanSweepOutcome.FoundSquare;
+            }
+
+            if (scanner.HasHiddenCellsInCurrentSquare())
+            {
+                scannedSquaresInPass = 0;
+                return AutoCleanSweepOutcome.FoundHiddenOnlySquare;
             }
 
             scannedSquaresInPass++;

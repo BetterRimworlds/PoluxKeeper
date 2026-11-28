@@ -263,11 +263,12 @@ public sealed class PollutionCleanCoordinator
 
         EnsureGrids();
 
+        FogGrid fogGrid = map.fogGrid;
         if (claimsByJobId.Count == 0)
         {
             foreach (IntVec3 cell in area.ActiveCells)
             {
-                if (pollutionGrid.IsPolluted(cell))
+                if (pollutionGrid.IsPolluted(cell) && (fogGrid == null || !fogGrid.IsFogged(cell)))
                     unclaimedCleanableCount++;
             }
 
@@ -281,7 +282,7 @@ public sealed class PollutionCleanCoordinator
         cleanableCellIndices.Clear();
         foreach (IntVec3 cell in area.ActiveCells)
         {
-            if (!pollutionGrid.IsPolluted(cell))
+            if (!pollutionGrid.IsPolluted(cell) || (fogGrid != null && fogGrid.IsFogged(cell)))
                 continue;
 
             int idx = indices.CellToIndex(cell);
@@ -393,6 +394,7 @@ public sealed class PollutionCleanCoordinator
 
         Area_PollutionClear area = map.areaManager?.PollutionClear;
         PollutionGrid pollutionGrid = map.pollutionGrid;
+        FogGrid fogGrid = map.fogGrid;
         CellIndices indices = map.cellIndices;
         Room rootRoom = root.GetRoom(map);
         int jobLoadId = job.loadID;
@@ -404,7 +406,13 @@ public sealed class PollutionCleanCoordinator
             map.Size.z,
             suctionRadialOffsets,
             area != null ? idx => area[idx] : null,
-            pollutionGrid != null ? idx => pollutionGrid.IsPolluted(indices.IndexToCell(idx)) : null,
+            pollutionGrid != null
+                ? idx =>
+                {
+                    IntVec3 cell = indices.IndexToCell(idx);
+                    return pollutionGrid.IsPolluted(cell) && (fogGrid == null || !fogGrid.IsFogged(cell));
+                }
+                : null,
             idx => indices.IndexToCell(idx).GetRoom(map) == rootRoom,
             idx => cellOwnerJobId[idx] != -1 && cellOwnerJobId[idx] != jobLoadId,
             claim.Cells);

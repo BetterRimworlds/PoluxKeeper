@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 
@@ -37,16 +38,25 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
     private static WeatherDef toxicRainWeatherDef;
     private static bool toxicRainWeatherChecked;
+    private static Material hiddenPollutionFillMat;
+    private static readonly Color HiddenPollutionBorderColor = Color.magenta;
 
     private int cursorX;
     private int cursorTopZ = -1;
     private int appliedSquareSize;
     private int scannedSquaresInPass;
     private List<int> ownedCellIndices = new List<int>();
+    private List<int> activeBatchHiddenCellIndices = new List<int>();
+    private List<int> revealedHiddenCellIndices = new List<int>();
 
     private int nextUpdateTick = -1;
     private readonly List<GameCondition> activeConditionsBuffer = new List<GameCondition>();
     private readonly List<IntVec3> pendingBatchCells = new List<IntVec3>();
+    private readonly List<int> pendingSquareHiddenIndices = new List<int>();
+    private readonly List<int> areaFoggedPollutedScratch = new List<int>();
+    private readonly List<int> newlyRevealedScratch = new List<int>();
+    private readonly List<int> pocketRepresentativeScratch = new List<int>();
+    private readonly List<IntVec3> visibleHiddenCellsScratch = new List<IntVec3>();
     private readonly bool[] exclusionScratch =
         new bool[AutoPollutionCleanupRules.MaxSquareSize * AutoPollutionCleanupRules.MaxSquareSize];
     private readonly List<TreeCandidate> treeCandidates = new List<TreeCandidate>();
@@ -55,6 +65,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     private bool squareHasExclusions;
     private Area_PollutionClear activeArea;
     private PollutionGrid activePollutionGrid;
+    private FogGrid activeFogGrid;
+    private CellIndices activeCellIndices;
 
     private static WeatherDef ToxicRainWeatherDef
     {
@@ -81,6 +93,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         Scribe_Values.Look(ref appliedSquareSize, "poluxAutoCleanSquareSize", 0);
         Scribe_Values.Look(ref scannedSquaresInPass, "poluxAutoCleanScannedSquares", 0);
         Scribe_Collections.Look(ref ownedCellIndices, "poluxAutoCleanOwnedCells", LookMode.Value);
+        Scribe_Collections.Look(ref activeBatchHiddenCellIndices, "poluxAutoCleanBatchHiddenCells", LookMode.Value);
+        Scribe_Collections.Look(ref revealedHiddenCellIndices, "poluxAutoCleanRevealedHiddenCells", LookMode.Value);
 
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
             ValidateStateAfterLoad();
@@ -91,6 +105,60 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         base.FinalizeInit();
         ValidateStateAfterLoad();
         ScheduleInitialUpdate();
+    }
+
+    public override void MapComponentUpdate()
+    {
+        base.MapComponentUpdate();
+
+        if (revealedHiddenCellIndices == null || revealedHiddenCellIndices.Count == 0)
+            return;
+        if (map == null || Find.CurrentMap != map || WorldRendererUtility.WorldRendered)
+            return;
+
+        PollutionGrid pollutionGrid = map.pollutionGrid;
+        if (pollutionGrid == null)
+            return;
+
+        CellIndices indices = map.cellIndices;
+        int numGridCells = indices.NumGridCells;
+        visibleHiddenCellsScratch.Clear();
+        for (int i = 0; i < revealedHiddenCellIndices.Count; i++)
+        {
+            int index = revealedHiddenCellIndices[i];
+            if (index < 0 || index >= numGridCells)
+                continue;
+
+            IntVec3 cell = indices.IndexToCell(index);
+            if (pollutionGrid.IsPolluted(cell))
+                visibleHiddenCellsScratch.Add(cell);
+        }
+
+        if (visibleHiddenCellsScratch.Count == 0)
+            return;
+
+        if (hiddenPollutionFillMat == null)
+        {
+            hiddenPollutionFillMat = MaterialPool.MatFrom(
+                BaseContent.WhiteTex,
+                ShaderDatabase.MetaOverlay,
+                new Color(1f, 0f, 1f, 0.45f));
+        }
+
+        float altitude = AltitudeLayer.MetaOverlays.AltitudeFor();
+        for (int i = 0; i < visibleHiddenCellsScratch.Count; i++)
+        {
+            Vector3 pos = visibleHiddenCellsScratch[i].ToVector3Shifted();
+            pos.y = altitude;
+            Graphics.DrawMesh(
+                MeshPool.plane10,
+                Matrix4x4.TRS(pos, Quaternion.identity, Vector3.one),
+                hiddenPollutionFillMat,
+                0);
+        }
+
+        GenDraw.DrawFieldEdges(visibleHiddenCellsScratch, HiddenPollutionBorderColor);
+        visibleHiddenCellsScratch.Clear();
     }
 
     public override void MapComponentTick()
@@ -129,6 +197,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     private void ValidateStateAfterLoad()
     {
         ownedCellIndices ??= new List<int>();
+        activeBatchHiddenCellIndices ??= new List<int>();
+        revealedHiddenCellIndices ??= new List<int>();
         if (map == null)
             return;
 
@@ -136,6 +206,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         int mapHeight = map.Size.z;
         int numGridCells = map.cellIndices.NumGridCells;
         AutoPollutionCleanupRules.ValidateOwnedIndices(ownedCellIndices, numGridCells);
+        AutoPollutionCleanupRules.ValidateOwnedIndices(activeBatchHiddenCellIndices, numGridCells);
+        AutoPollutionCleanupRules.ValidateOwnedIndices(revealedHiddenCellIndices, numGridCells);
 
         if (appliedSquareSize <= 0)
         {
@@ -175,16 +247,18 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         if (!ModsConfig.BiotechActive)
             return;
 
-        Settings settings = PoluxKeeper.Settings;
-        if (settings == null || !settings.autoExpandPollutionClearArea)
-            return;
-
         if (map == null || !map.IsPlayerHome)
             return;
 
         PollutionGrid pollutionGrid = map.pollutionGrid;
         Area_PollutionClear area = map.areaManager?.PollutionClear;
         if (pollutionGrid == null || area == null)
+            return;
+
+        PruneCleanedRevealedCells(pollutionGrid);
+
+        Settings settings = PoluxKeeper.Settings;
+        if (settings == null || !settings.autoExpandPollutionClearArea)
             return;
 
         // Gate 1: at least one spawned free colonist on this map.
@@ -195,10 +269,41 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         if (IsToxicRainActive())
             return;
 
+        FogGrid fogGrid = map.fogGrid;
+
         // Gate 3: no currently polluted cell anywhere in PollutionClear.
+        // If all unfogged cells are clean and only hidden (fogged) polluted
+        // cells remain, alert the player, highlight them in magenta, and keep
+        // automode paused until they are exposed and cleaned.
         int totalPollution = pollutionGrid.TotalPollution;
-        if (totalPollution > 0 && area.TrueCount > 0 && HasAnyPollutedCellInArea(area, pollutionGrid))
-            return;
+        if (totalPollution > 0 && area.TrueCount > 0)
+        {
+            areaFoggedPollutedScratch.Clear();
+            bool hasUnfoggedPolluted = InspectAreaPollution(
+                area, pollutionGrid, fogGrid, map.cellIndices, areaFoggedPollutedScratch);
+            if (hasUnfoggedPolluted)
+            {
+                areaFoggedPollutedScratch.Clear();
+                return;
+            }
+
+            if (areaFoggedPollutedScratch.Count > 0)
+            {
+                RevealHiddenPollutedCells(areaFoggedPollutedScratch, pollutionGrid, fogGrid);
+                areaFoggedPollutedScratch.Clear();
+                return;
+            }
+        }
+
+        // If the active auto-clean block still has hidden (fogged) polluted
+        // cells, pause automode here: promote any newly unfogged ones into
+        // PollutionClear so colonists clean them, or reveal still-fogged ones
+        // with a neutral letter and magenta highlight.
+        if (activeBatchHiddenCellIndices.Count > 0)
+        {
+            if (HandleActiveBatchHiddenCells(area, pollutionGrid, fogGrid))
+                return;
+        }
 
         // All gates passed. Retire the finished automatic batch before painting
         // a new square or applying a square-size reset.
@@ -222,7 +327,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             return;
         }
 
-        FindAndPaintNextSquare(now, settings, area, pollutionGrid);
+        FindAndPaintNextSquare(now, settings, area, pollutionGrid, fogGrid);
     }
 
     private bool IsToxicRainActive()
@@ -262,14 +367,148 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         return false;
     }
 
-    private static bool HasAnyPollutedCellInArea(Area_PollutionClear area, PollutionGrid pollutionGrid)
+    private static bool InspectAreaPollution(
+        Area_PollutionClear area,
+        PollutionGrid pollutionGrid,
+        FogGrid fogGrid,
+        CellIndices indices,
+        List<int> foggedPollutedOut)
     {
         foreach (IntVec3 cell in area.ActiveCells)
         {
-            if (pollutionGrid.IsPolluted(cell))
+            if (!pollutionGrid.IsPolluted(cell))
+                continue;
+
+            if (fogGrid != null && fogGrid.IsFogged(cell))
+                foggedPollutedOut.Add(indices.CellToIndex(cell));
+            else
                 return true;
         }
         return false;
+    }
+
+    private void PruneCleanedRevealedCells(PollutionGrid pollutionGrid)
+    {
+        if (revealedHiddenCellIndices.Count == 0)
+            return;
+
+        CellIndices indices = map.cellIndices;
+        int numGridCells = indices.NumGridCells;
+        int write = 0;
+        for (int read = 0; read < revealedHiddenCellIndices.Count; read++)
+        {
+            int index = revealedHiddenCellIndices[read];
+            if (index < 0 || index >= numGridCells)
+                continue;
+
+            IntVec3 cell = indices.IndexToCell(index);
+            if (!pollutionGrid.IsPolluted(cell))
+                continue;
+
+            revealedHiddenCellIndices[write++] = index;
+        }
+
+        if (write < revealedHiddenCellIndices.Count)
+            revealedHiddenCellIndices.RemoveRange(write, revealedHiddenCellIndices.Count - write);
+    }
+
+    private bool HandleActiveBatchHiddenCells(
+        Area_PollutionClear area, PollutionGrid pollutionGrid, FogGrid fogGrid)
+    {
+        CellIndices indices = map.cellIndices;
+        int numGridCells = indices.NumGridCells;
+        bool promotedUnfogged = false;
+        int write = 0;
+
+        for (int read = 0; read < activeBatchHiddenCellIndices.Count; read++)
+        {
+            int index = activeBatchHiddenCellIndices[read];
+            if (index < 0 || index >= numGridCells)
+                continue;
+
+            IntVec3 cell = indices.IndexToCell(index);
+            if (!pollutionGrid.IsPolluted(cell))
+                continue;
+
+            if (fogGrid == null || !fogGrid.IsFogged(cell))
+            {
+                if (!area[cell])
+                {
+                    area[cell] = true;
+                    ownedCellIndices.Add(index);
+                }
+                promotedUnfogged = true;
+                continue;
+            }
+
+            activeBatchHiddenCellIndices[write++] = index;
+        }
+
+        if (write < activeBatchHiddenCellIndices.Count)
+            activeBatchHiddenCellIndices.RemoveRange(write, activeBatchHiddenCellIndices.Count - write);
+
+        if (promotedUnfogged)
+            return true;
+
+        if (activeBatchHiddenCellIndices.Count > 0)
+        {
+            RevealHiddenPollutedCells(activeBatchHiddenCellIndices, pollutionGrid, fogGrid);
+            return true;
+        }
+
+        return false;
+    }
+
+    private void RevealHiddenPollutedCells(
+        List<int> candidateIndices, PollutionGrid pollutionGrid, FogGrid fogGrid)
+    {
+        if (candidateIndices == null || candidateIndices.Count == 0)
+            return;
+
+        CellIndices indices = map.cellIndices;
+        int numGridCells = indices.NumGridCells;
+        newlyRevealedScratch.Clear();
+
+        for (int i = 0; i < candidateIndices.Count; i++)
+        {
+            int index = candidateIndices[i];
+            if (index < 0 || index >= numGridCells)
+                continue;
+
+            IntVec3 cell = indices.IndexToCell(index);
+            if (!pollutionGrid.IsPolluted(cell))
+                continue;
+            if (fogGrid != null && !fogGrid.IsFogged(cell))
+                continue;
+
+            if (revealedHiddenCellIndices.Contains(index))
+                continue;
+
+            revealedHiddenCellIndices.Add(index);
+            newlyRevealedScratch.Add(index);
+        }
+
+        if (newlyRevealedScratch.Count == 0)
+            return;
+
+        AutoPollutionCleanupRules.GroupConnectedPockets(
+            newlyRevealedScratch, map.Size.x, map.Size.z, pocketRepresentativeScratch);
+
+        List<GlobalTargetInfo> targets = new List<GlobalTargetInfo>(pocketRepresentativeScratch.Count);
+        for (int i = 0; i < pocketRepresentativeScratch.Count; i++)
+        {
+            IntVec3 cell = indices.IndexToCell(pocketRepresentativeScratch[i]);
+            targets.Add(new GlobalTargetInfo(cell, map));
+        }
+
+        Find.LetterStack?.ReceiveLetter(
+            "PoluxKeeper_HiddenPollutionLetterLabel".Translate(),
+            "PoluxKeeper_HiddenPollutionLetter".Translate(newlyRevealedScratch.Count, targets.Count),
+            LetterDefOf.NeutralEvent,
+            new LookTargets(targets));
+
+        newlyRevealedScratch.Clear();
+        pocketRepresentativeScratch.Clear();
     }
 
     private void RetireOwnedBatch(Area_PollutionClear area)
@@ -295,9 +534,10 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     }
 
     private void FindAndPaintNextSquare(
-        int now, Settings settings, Area_PollutionClear area, PollutionGrid pollutionGrid)
+        int now, Settings settings, Area_PollutionClear area, PollutionGrid pollutionGrid, FogGrid fogGrid)
     {
         pendingBatchCells.Clear();
+        pendingSquareHiddenIndices.Clear();
         treeCandidates.Clear();
         checkTreeExclusions = settings.clearPollutionAreaInPoluxRadius;
 
@@ -306,6 +546,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
         activeArea = area;
         activePollutionGrid = pollutionGrid;
+        activeFogGrid = fogGrid;
+        activeCellIndices = map.cellIndices;
 
         AutoCleanCursor cursor = new AutoCleanCursor(cursorX, cursorTopZ);
         AutoCleanSweepOutcome outcome;
@@ -325,6 +567,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         {
             activeArea = null;
             activePollutionGrid = null;
+            activeFogGrid = null;
+            activeCellIndices = default;
             treeCandidates.Clear();
             squareHasExclusions = false;
         }
@@ -344,6 +588,17 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                     ownedCellIndices.Add(indices.CellToIndex(cell));
                 }
             }
+
+            if (pendingSquareHiddenIndices.Count > 0)
+                activeBatchHiddenCellIndices.AddRange(pendingSquareHiddenIndices);
+        }
+        else if (outcome == AutoCleanSweepOutcome.FoundHiddenOnlySquare)
+        {
+            if (pendingSquareHiddenIndices.Count > 0)
+            {
+                activeBatchHiddenCellIndices.AddRange(pendingSquareHiddenIndices);
+                RevealHiddenPollutedCells(activeBatchHiddenCellIndices, pollutionGrid, fogGrid);
+            }
         }
         else if (outcome == AutoCleanSweepOutcome.FullPassEmpty)
         {
@@ -351,6 +606,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         }
 
         pendingBatchCells.Clear();
+        pendingSquareHiddenIndices.Clear();
     }
 
     private void CollectLiveTreeCandidates()
@@ -384,6 +640,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
     int IAutoCleanSquareScanner.PrepareSquare(AutoCleanSquare square)
     {
+        pendingSquareHiddenIndices.Clear();
         squareHasExclusions = false;
         if (!checkTreeExclusions || treeCandidates.Count == 0)
             return 0;
@@ -443,10 +700,13 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         IntVec3 cell = new IntVec3(x, 0, z);
         if (!activePollutionGrid.IsPolluted(cell))
             return false;
-        if (cell.Fogged(map))
-            return false;
         if (activeArea[cell])
             return false;
+        if (activeFogGrid != null && activeFogGrid.IsFogged(cell))
+        {
+            pendingSquareHiddenIndices.Add(activeCellIndices.CellToIndex(cell));
+            return false;
+        }
 
         return true;
     }
@@ -454,5 +714,10 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     void IAutoCleanSquareScanner.CollectCell(int x, int z)
     {
         pendingBatchCells.Add(new IntVec3(x, 0, z));
+    }
+
+    bool IAutoCleanSquareScanner.HasHiddenCellsInCurrentSquare()
+    {
+        return pendingSquareHiddenIndices.Count > 0;
     }
 }

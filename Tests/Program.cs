@@ -1252,6 +1252,65 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
         Equal(0, owned[2], "Zero index preserved");
         Equal(99, owned[3], "Max valid index preserved");
     }
+
+    // GroupConnectedPockets groups 4-connected hidden cells and picks one deterministic representative per pocket.
+    {
+        const int mapW = 10;
+        const int mapH = 10;
+        var reps = new List<int>();
+
+        // Empty input produces no representatives.
+        AutoPollutionCleanupRules.GroupConnectedPockets(new List<int>(), mapW, mapH, reps);
+        Equal(0, reps.Count, "Empty input yields zero pockets");
+
+        // Pocket A: (2, 3) and (3, 3) (4-connected).
+        // Pocket B: (4, 4) (diagonally adjacent to (3, 3), so separate pocket).
+        // Pocket C: (8, 8) with duplicate and out-of-bounds noise.
+        var input = new List<int>
+        {
+            3 * mapW + 3,
+            3 * mapW + 2,
+            4 * mapW + 4,
+            8 * mapW + 8,
+            8 * mapW + 8,
+            -5,
+            999
+        };
+        AutoPollutionCleanupRules.GroupConnectedPockets(input, mapW, mapH, reps);
+        Equal(3, reps.Count, "Finds three distinct 4-connected pockets");
+        Equal(3 * mapW + 2, reps[0], "Pocket A representative is min index (2, 3)");
+        Equal(4 * mapW + 4, reps[1], "Pocket B representative is (4, 4)");
+        Equal(8 * mapW + 8, reps[2], "Pocket C representative is (8, 8)");
+    }
+
+    // StepSweep stops with FoundHiddenOnlySquare when a square contains only fogged polluted cells,
+    // rather than skipping past it to later unfogged squares.
+    {
+        const int mapW = 8;
+        const int mapH = 4;
+        const int size = 4;
+        bool[] polluted = new bool[mapW * mapH];
+        bool[] fogged = new bool[mapW * mapH];
+        // Square 0 (x=0..3, z=0..3): only fogged polluted cell at (1, 2).
+        polluted[2 * mapW + 1] = true;
+        fogged[2 * mapW + 1] = true;
+        // Square 1 (x=4..7, z=0..3): unfogged polluted cell at (5, 2).
+        polluted[2 * mapW + 5] = true;
+
+        var scanner = new TestAutoCleanScanner(mapW, polluted, fogged: fogged);
+        AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH);
+        int scanned = 0;
+
+        AutoCleanSweepOutcome outcome = AutoPollutionCleanupRules.StepSweep(
+            ref cursor, ref scanned, mapW, mapH, size,
+            searchBudget: 64, maxAdditions: 1024, scanner);
+        Assert(outcome == AutoCleanSweepOutcome.FoundHiddenOnlySquare,
+            "Stops on hidden-only square instead of skipping past it");
+        Equal(0, scanner.Collected.Count, "Does not collect fogged cell into unfogged batch");
+        Equal(1, scanner.HiddenInCurrentSquare.Count, "Records the hidden cell in square 0");
+        Assert(scanner.HiddenInCurrentSquare.Contains((1, 2)), "Hidden cell is (1, 2)");
+        Assert(cursor == new AutoCleanCursor(4, 3), "Advances cursor to square 1 for after hidden pocket clears");
+    }
 }
 
 Console.WriteLine("All auto-pollution-cleanup assertions passed.");
@@ -1260,31 +1319,49 @@ sealed class TestAutoCleanScanner : IAutoCleanSquareScanner
 {
     private readonly int mapWidth;
     private readonly bool[] polluted;
+    private readonly bool[] fogged;
     private readonly Func<AutoCleanSquare, int> prepare;
     private readonly Func<int, bool> isExcluded;
 
     public readonly List<(int x, int z)> Collected = new List<(int x, int z)>();
+    public readonly List<(int x, int z)> HiddenInCurrentSquare = new List<(int x, int z)>();
 
     public TestAutoCleanScanner(
         int mapWidth,
         bool[] polluted,
         Func<AutoCleanSquare, int> prepare = null,
-        Func<int, bool> isExcluded = null)
+        Func<int, bool> isExcluded = null,
+        bool[] fogged = null)
     {
         this.mapWidth = mapWidth;
         this.polluted = polluted;
+        this.fogged = fogged;
         this.prepare = prepare;
         this.isExcluded = isExcluded;
     }
 
-    public int PrepareSquare(AutoCleanSquare square) => prepare != null ? prepare(square) : 0;
+    public int PrepareSquare(AutoCleanSquare square)
+    {
+        HiddenInCurrentSquare.Clear();
+        return prepare != null ? prepare(square) : 0;
+    }
 
     public bool IsCellEligible(int x, int z, int localIndex)
     {
         if (isExcluded != null && isExcluded(localIndex))
             return false;
-        return polluted[z * mapWidth + x];
+        int idx = z * mapWidth + x;
+        if (!polluted[idx])
+            return false;
+        if (fogged != null && fogged[idx])
+        {
+            HiddenInCurrentSquare.Add((x, z));
+            return false;
+        }
+        return true;
     }
 
     public void CollectCell(int x, int z) => Collected.Add((x, z));
+
+    public bool HasHiddenCellsInCurrentSquare() => HiddenInCurrentSquare.Count > 0;
 }
