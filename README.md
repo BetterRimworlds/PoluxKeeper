@@ -14,10 +14,10 @@ The **Find other Polux trees** gizmo selects the next Polux tree on the current 
 and centers the camera on it. Repeated clicks cycle through the trees and wrap
 back to the beginning.
 
-At far zoom, persistent markers show where Polux trees are and their growth
-percentage. Markers scale with zoom and disappear at normal close zoom.
-You can turn them off in the mod settings. Markers and cycling include all Polux
-trees on the map, including trees under fog.
+At far zoom, optional markers can show where Polux trees are and their growth
+percentage. Markers are off by default and can be enabled in the mod settings;
+when enabled, they scale with zoom and disappear at normal close zoom. Markers
+and cycling include all Polux trees on the map, including trees under fog.
 
 The mod reads `Plant.Growth` and patches the tree's growth time and harvest
 behavior. Pollution absorption, spawning, and the rest of the tree's vanilla
