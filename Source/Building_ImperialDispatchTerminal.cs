@@ -177,6 +177,17 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
         return remaining == 0;
     }
 
+    public int UnloadAllWastepacks()
+    {
+        if (wasteBuffer == null || wasteBuffer.Count == 0 || !Spawned || Map == null)
+            return 0;
+
+        int count = BufferedWastepackCount;
+        wasteBuffer.TryDropAll(Position, Map, ThingPlaceMode.Near);
+        UpdateStateAndAutoLaunch();
+        return count;
+    }
+
     public void PlayDepartureEffect()
     {
         if (Map == null || !Spawned)
@@ -403,7 +414,19 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
 
         yield return launchCmd;
 
-        // 5. Manage any Holding shipments originating from this settlement
+        // 5. Unload all buffered wastepacks onto the ground near the terminal
+        var unloadCmd = new Command_Action
+        {
+            defaultLabel = "PoluxKeeper_ImperialGizmo_UnloadAll".Translate(),
+            defaultDesc = "PoluxKeeper_ImperialGizmo_UnloadAllDesc".Translate(),
+            icon = ContentFinder<Texture2D>.Get("UI/Commands/PodEject", reportFailure: false) ?? TexCommand.ClearPrioritizedWork,
+            action = () => UnloadAllWastepacks()
+        };
+        if (BufferedWastepackCount <= 0)
+            unloadCmd.Disable("PoluxKeeper_ImperialGizmo_UnloadAllEmpty".Translate());
+        yield return unloadCmd;
+
+        // 6. Manage any Holding shipments originating from this settlement
         if (origin != null && logistics != null)
         {
             List<ImperialShipmentEntry> holding = logistics.GetHoldingShipmentsForOrigin(origin.ID);
