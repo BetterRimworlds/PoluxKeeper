@@ -414,7 +414,9 @@ public class Building_PoluxRootEnricher : Building
         }
 
         Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(map, Position);
-        map.GetComponent<PoluxTreeMapComponent>()?.Waste.NotifyAutomationChanged(tree);
+        PoluxTreeMapComponent comp = map.GetComponent<PoluxTreeMapComponent>();
+        comp?.Waste.NotifyAutomationChanged(tree);
+        comp?.Tendrils.Register(this);
     }
 
     public override void DeSpawn(DestroyMode mode = DestroyMode.Vanish)
@@ -426,8 +428,47 @@ public class Building_PoluxRootEnricher : Building
         {
             PoluxTerraformerUtility.ClearReplantTask(map, pos);
             Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(map, pos);
-            map.GetComponent<PoluxTreeMapComponent>()?.Waste.NotifyAutomationChanged(tree);
+            PoluxTreeMapComponent comp = map.GetComponent<PoluxTreeMapComponent>();
+            comp?.Waste.NotifyAutomationChanged(tree);
+            comp?.Tendrils.Deregister(this);
         }
+    }
+
+    internal bool TryGetTendrilPumpState(
+        out Plant tree,
+        out CompProperties_PollutionPump props,
+        out float progress,
+        out int ticksLeft)
+    {
+        tree = null;
+        props = null;
+        progress = 0f;
+        ticksLeft = int.MaxValue;
+
+        if (!Spawned || Map == null || TicksUntilPumpRef == null)
+            return false;
+
+        Plant currentTree = cachedTree;
+        if (currentTree == null || currentTree.Destroyed || !currentTree.Spawned ||
+            currentTree.Map != Map || currentTree.Position != Position)
+        {
+            currentTree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
+            cachedTree = currentTree;
+            cachedPump = currentTree?.GetComp<CompPollutionPump>();
+        }
+
+        if (currentTree == null || cachedPump == null)
+            return false;
+
+        CompProperties_PollutionPump pumpProps = PoluxWasteUtility.PumpProps(currentTree);
+        if (pumpProps == null || pumpProps.intervalTicks <= 0 || pumpProps.radius <= 0f)
+            return false;
+
+        ticksLeft = TicksUntilPumpRef(cachedPump);
+        tree = currentTree;
+        props = pumpProps;
+        progress = 1f - (float)ticksLeft / pumpProps.intervalTicks;
+        return true;
     }
 
     protected override void Tick()
@@ -474,6 +515,7 @@ public class Building_PoluxRootEnricher : Building
 
         if (currentTicks > lastTicksUntilPump)
         {
+            Map.GetComponent<PoluxTreeMapComponent>()?.Tendrils.NotifyPollutionConsumed(this);
             int packs = FertilizerSpreadMath.PacksPerPollutionUnit;
             int strikes = PoluxFertilizerSpread.Rehabilitate(
                 Map, Position, packs, out bool attempted);

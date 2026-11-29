@@ -226,11 +226,13 @@ public sealed class PoluxTreeMapComponent : MapComponent
 
     public PoluxWasteCoordinator Waste { get; }
     public PollutionCleanCoordinator CleanSpacing { get; }
+    public PoluxTerraformerTendrilRenderer Tendrils { get; }
 
     public PoluxTreeMapComponent(Map map) : base(map)
     {
         Waste = new PoluxWasteCoordinator(this);
         CleanSpacing = new PollutionCleanCoordinator(this);
+        Tendrils = new PoluxTerraformerTendrilRenderer(map);
     }
 
     public void Register(Plant plant)
@@ -429,6 +431,12 @@ public sealed class PoluxTreeMapComponent : MapComponent
         }
     }
 
+    public override void MapComponentUpdate()
+    {
+        base.MapComponentUpdate();
+        Tendrils.Draw();
+    }
+
     public override void MapComponentTick()
     {
         base.MapComponentTick();
@@ -494,6 +502,7 @@ public sealed class PoluxTreeMapComponent : MapComponent
         base.FinalizeInit();
         Waste.ResetForLoad();
         CleanSpacing.ResetForLoad();
+        Tendrils.ResetForLoad();
         ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail("Plant_TreePolux");
         if (def == null)
             return;
