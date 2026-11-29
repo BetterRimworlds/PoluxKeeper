@@ -244,10 +244,6 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         return skyfaller;
     }
 
-    internal static Thing SpawnVessel(Map map, IntVec3 cell) =>
-        SpawnVesselArrival(map, cell, null, "PoluxKeeper_Shuttle_Ready", null) ??
-        SpawnVesselImmediately(map, cell);
-
     internal static void SpawnDepartureEffect(Map map, IntVec3 cell)
     {
         ThingDef leavingDef = ShuttleLeavingDef;
@@ -303,22 +299,6 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         if (!CanOperateHere)
             yield break;
 
-        if (!IsVessel)
-        {
-            var call = new Command_Action
-            {
-                defaultLabel = "PoluxKeeper_Shuttle_Call".Translate(),
-                defaultDesc = "PoluxKeeper_Shuttle_CallDesc".Translate(),
-                icon = CompLaunchable.LaunchCommandTex,
-                alsoClickIfOtherInGroupClicked = false,
-                action = CallVessel
-            };
-            if (!ServiceAvailable)
-                call.Disable(ImperialLogisticsUtility.RejectionReasonText(
-                    ImperialLogisticsUtility.CheckOperationalServiceStatus(), parent.Map));
-            yield return call;
-        }
-
         if (!ShowsBoarding)
             yield break;
 
@@ -357,29 +337,6 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
                 }
             };
         }
-    }
-
-    private void CallVessel()
-    {
-        if (!CanOperateHere || !ServiceAvailable)
-            return;
-
-        Map map = parent.Map;
-        Thing vessel = map.listerThings.ThingsOfDef(ShuttleDef)
-                .FirstOrDefault(t => t.Faction == Faction.OfPlayer) ??
-            map.listerThings.AllThings.OfType<Skyfaller_ImperialShuttleIncoming>().FirstOrDefault();
-        if (vessel == null)
-        {
-            if (!TryFindShuttlePad(map, parent.Position, out IntVec3 cell))
-            {
-                Messages.Message("PoluxKeeper_Shuttle_NoPad".Translate(), parent,
-                    MessageTypeDefOf.RejectInput, historical: false);
-                return;
-            }
-            vessel = SpawnVessel(map, cell);
-        }
-
-        CameraJumper.TryJumpAndSelect(vessel);
     }
 
     public override IEnumerable<FloatMenuOption> CompFloatMenuOptions(Pawn pawn) =>
