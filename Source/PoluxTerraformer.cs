@@ -227,7 +227,7 @@ internal static class PoluxTerraformerConstructionPatch
 {
     private static bool Prefix(Thing constructible, Thing t, ref bool __result)
     {
-        if (t.def.defName != PoluxWasteUtility.TreeDefName ||
+        if (t.def != PoluxWasteUtility.TreeDef ||
             !PoluxTerraformerUtility.IsTerraformer(constructible.def))
             return true;
 
@@ -243,7 +243,7 @@ internal static class PoluxTerraformerSpawnPatch
 {
     private static bool Prefix(BuildableDef newEntDef, BuildableDef oldEntDef, ref bool __result)
     {
-        if (oldEntDef?.defName != PoluxWasteUtility.TreeDefName ||
+        if (oldEntDef != PoluxWasteUtility.TreeDef ||
             !PoluxTerraformerUtility.IsTerraformer(newEntDef))
             return true;
 
@@ -343,12 +343,11 @@ internal static class PoluxTerraformerSelectPatch
 
 public class Building_PoluxRootEnricher : Building
 {
-    private static readonly FieldInfo TicksUntilPumpField =
-        typeof(CompPollutionPump).GetField(
-            "ticksUntilPump",
-            BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly AccessTools.FieldRef<CompPollutionPump, int> TicksUntilPumpRef =
+        CreateTicksUntilPumpRef();
 
     private const int MechaniteInterval = 250;
+    private const int PumpPollInterval = 30;
     private const float MechaniteDamage = 1f;
 
     private static ThingDef mechaniteMoteDef;
@@ -356,12 +355,26 @@ public class Building_PoluxRootEnricher : Building
     private static ThingDef MechaniteMoteDef =>
         mechaniteMoteDef ??= DefDatabase<ThingDef>.GetNamedSilentFail("Mote_ToxicDamage");
 
+    private static AccessTools.FieldRef<CompPollutionPump, int> CreateTicksUntilPumpRef()
+    {
+        FieldInfo field = typeof(CompPollutionPump).GetField(
+            "ticksUntilPump",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        return field != null
+            ? AccessTools.FieldRefAccess<CompPollutionPump, int>(field)
+            : null;
+    }
+
     private int trackedTreeId = -1;
     private int lastTicksUntilPump = -1;
     private int totalPollutionProcessed;
     private int totalPacksApplied;
     private int totalPacksEjected;
     private bool wasteAutomationEnabled;
+
+    private Plant cachedTree;
+    private CompPollutionPump cachedPump;
+    private bool replantTaskDirty = true;
 
     public int TotalPacksApplied => totalPacksApplied;
     private bool wasteRuptureFailed;
@@ -429,22 +442,29 @@ public class Building_PoluxRootEnricher : Building
             SyncReplantTask();
         }
 
-        if (TicksUntilPumpField == null)
+        if (TicksUntilPumpRef == null || !this.IsHashIntervalTick(PumpPollInterval))
             return;
 
-        Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
-        if (tree == null || tree.Destroyed)
+        Plant tree = cachedTree;
+        if (tree == null || tree.Destroyed || !tree.Spawned || tree.Map != Map || tree.Position != Position)
+        {
+            tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
+            cachedTree = tree;
+            cachedPump = tree?.GetComp<CompPollutionPump>();
+        }
+
+        if (tree == null)
         {
             trackedTreeId = -1;
             lastTicksUntilPump = -1;
             return;
         }
 
-        CompPollutionPump pump = tree.GetComp<CompPollutionPump>();
+        CompPollutionPump pump = cachedPump;
         if (pump == null)
             return;
 
-        int currentTicks = (int)TicksUntilPumpField.GetValue(pump);
+        int currentTicks = TicksUntilPumpRef(pump);
         if (trackedTreeId != tree.thingIDNumber)
         {
             trackedTreeId = tree.thingIDNumber;
@@ -501,14 +521,26 @@ public class Building_PoluxRootEnricher : Building
 
     private void SyncReplantTask()
     {
-        Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
+        Plant tree = cachedTree;
+        if (tree == null || tree.Destroyed || !tree.Spawned || tree.Map != Map || tree.Position != Position)
+        {
+            tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
+            cachedTree = tree;
+            cachedPump = tree?.GetComp<CompPollutionPump>();
+        }
+
         if (tree != null)
         {
-            PoluxTerraformerUtility.ClearReplantTask(Map, Position);
+            if (replantTaskDirty)
+            {
+                PoluxTerraformerUtility.ClearReplantTask(Map, Position);
+                replantTaskDirty = false;
+            }
             return;
         }
 
         PoluxTerraformerUtility.MarkReplantTask(Map, Position);
+        replantTaskDirty = true;
     }
 
     private void EjectFertilizerPacks(int packs)

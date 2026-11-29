@@ -27,6 +27,7 @@ public sealed class PoluxWasteClaim
     public Thing Pack;
     public IntVec3 Cell;
     public bool Delivered;
+    public float PumpRadius;
 }
 
 // Map-level owner for in-flight deliveries. The per-building opt-in flag lives
@@ -58,7 +59,29 @@ public sealed class PoluxWasteCoordinator
         new Dictionary<int, PoluxWasteClaim>();
     private readonly Dictionary<int, Readiness> readiness =
         new Dictionary<int, Readiness>();
+    private sealed class DropCellComparer : IComparer<IntVec3>
+    {
+        public IntVec3 Approach;
+        public IntVec3 Origin;
+        public bool PreferFarFromApproach;
+
+        public int Compare(IntVec3 a, IntVec3 b)
+        {
+            int compare = PreferFarFromApproach
+                ? b.DistanceToSquared(Approach).CompareTo(a.DistanceToSquared(Approach))
+                : a.DistanceToSquared(Approach).CompareTo(b.DistanceToSquared(Approach));
+            if (compare != 0)
+                return compare;
+            compare = a.DistanceToSquared(Origin).CompareTo(b.DistanceToSquared(Origin));
+            if (compare != 0)
+                return compare;
+            compare = a.z.CompareTo(b.z);
+            return compare != 0 ? compare : a.x.CompareTo(b.x);
+        }
+    }
+
     private readonly List<IntVec3> dropCells = new List<IntVec3>();
+    private readonly DropCellComparer dropCellComparer = new DropCellComparer();
     private readonly List<Thing> sourceCandidates = new List<Thing>();
     private bool claimsRebuilt;
     private int anyWastepackTick = -1;
@@ -160,6 +183,21 @@ public sealed class PoluxWasteCoordinator
         }
         hasEnabledTreeCache = false;
         return false;
+    }
+
+    public bool CanDispatchFor(Pawn pawn)
+    {
+        if (pawn == null || !pawn.Spawned || pawn.Map != map)
+            return false;
+        if (!HasEnabledTree())
+            return false;
+        int maxCarry = MaxCarryFor(pawn);
+        if (maxCarry <= 0)
+            return false;
+        if (!HasAnyWastepack())
+            return false;
+        EnsureRebuilt();
+        return ShouldDispatchFor(pawn, maxCarry);
     }
 
     public PoluxWasteStatus GetStatus(Plant tree)
@@ -539,7 +577,8 @@ public sealed class PoluxWasteCoordinator
             JobLoadId = job.loadID,
             Pack = pack,
             Cell = cell,
-            Delivered = false
+            Delivered = false,
+            PumpRadius = props.radius
         };
         claims[id] = claim;
         sourceCacheTick = -1;
@@ -664,7 +703,8 @@ public sealed class PoluxWasteCoordinator
             Pack = pack,
             Cell = cell,
             Delivered = pack.Spawned && pack.Position == cell &&
-                pawn.carryTracker.CarriedThing != pack
+                pawn.carryTracker.CarriedThing != pack,
+            PumpRadius = PoluxWasteUtility.PumpProps(tree)?.radius ?? 0f
         };
         sourceCacheTick = -1;
         return true;
@@ -984,20 +1024,10 @@ public sealed class PoluxWasteCoordinator
         // walk around the tree. When picking an additional drop cell for the
         // same tree, prefer cells on the opposite side so dissolution pockets
         // do not interfere with each other.
-        dropCells.Sort((a, b) =>
-        {
-            int compare = preferFarFromApproach
-                ? b.DistanceToSquared(approach).CompareTo(a.DistanceToSquared(approach))
-                : a.DistanceToSquared(approach).CompareTo(b.DistanceToSquared(approach));
-            if (compare != 0)
-                return compare;
-            compare = a.DistanceToSquared(origin)
-                .CompareTo(b.DistanceToSquared(origin));
-            if (compare != 0)
-                return compare;
-            compare = a.z.CompareTo(b.z);
-            return compare != 0 ? compare : a.x.CompareTo(b.x);
-        });
+        dropCellComparer.Approach = approach;
+        dropCellComparer.Origin = origin;
+        dropCellComparer.PreferFarFromApproach = preferFarFromApproach;
+        dropCells.Sort(dropCellComparer);
 
         for (int i = 0; i < dropCells.Count; i++)
         {
@@ -1109,8 +1139,15 @@ public sealed class PoluxWasteCoordinator
         if (IsPackClaimed(thing))
             return false;
 
-        CompDissolution dissolution = thing.TryGetComp<CompDissolution>();
-        if (dissolution == null || dissolution.InAtomizer)
+        if (!thing.Spawned)
+        {
+            CompDissolution dissolution = thing.TryGetComp<CompDissolution>();
+            if (dissolution == null || dissolution.InAtomizer)
+                return false;
+        }
+
+        if (map.physicalInteractionReservationManager.IsReserved(thing) &&
+            !map.physicalInteractionReservationManager.IsReservedBy(pawn, thing))
             return false;
 
         return thing.SpawnedParentOrMe != null;
@@ -1133,6 +1170,8 @@ public sealed class PoluxWasteCoordinator
 
     private bool IsPackClaimed(Thing pack, Job ignoreJob = null)
     {
+        if (claims.Count == 0)
+            return false;
         foreach (PoluxWasteClaim claim in claims.Values)
         {
             if (ignoreJob != null && claim.Job == ignoreJob && claim.JobLoadId == ignoreJob.loadID)
@@ -1145,6 +1184,8 @@ public sealed class PoluxWasteCoordinator
 
     private bool IsCellClaimed(IntVec3 cell)
     {
+        if (claims.Count == 0)
+            return false;
         foreach (PoluxWasteClaim claim in claims.Values)
         {
             if (claim.Cell == cell)
@@ -1155,10 +1196,14 @@ public sealed class PoluxWasteCoordinator
 
     private bool HasOverlappingClaim(Plant tree, Job ignoreJob = null)
     {
+        if (claims.Count == 0)
+            return false;
         CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(tree);
         if (props == null)
             return false;
 
+        IntVec3 treePos = tree.Position;
+        float treeRadius = props.radius;
         foreach (PoluxWasteClaim claim in claims.Values)
         {
             if (ignoreJob != null && claim.Job == ignoreJob && claim.JobLoadId == ignoreJob.loadID)
@@ -1166,11 +1211,11 @@ public sealed class PoluxWasteCoordinator
             Plant other = claim.Tree;
             if (other == null || other == tree)
                 continue;
-            CompProperties_PollutionPump otherProps = PoluxWasteUtility.PumpProps(other);
-            if (otherProps == null)
+            float otherRadius = claim.PumpRadius;
+            if (otherRadius <= 0f)
                 continue;
-            if (tree.Position.DistanceTo(other.Position) <=
-                props.radius + otherProps.radius)
+            float combined = treeRadius + otherRadius;
+            if (treePos.DistanceToSquared(other.Position) <= combined * combined)
                 return true;
         }
         return false;
@@ -1196,10 +1241,12 @@ public sealed class PoluxWasteCoordinator
         return false;
     }
 
+    private const int AnyWastepackCacheTicks = 15;
+
     private bool HasAnyWastepack()
     {
         int now = Now;
-        if (anyWastepackTick == now)
+        if (anyWastepackTick >= 0 && now >= anyWastepackTick && now - anyWastepackTick < AnyWastepackCacheTicks)
             return anyWastepack;
 
         anyWastepackTick = now;
@@ -1214,9 +1261,12 @@ public sealed class PoluxWasteCoordinator
             Thing pack = packs[i];
             if (pack == null || pack.Destroyed || pack.stackCount <= 0)
                 continue;
-            CompDissolution dissolution = pack.TryGetComp<CompDissolution>();
-            if (dissolution == null || dissolution.InAtomizer)
-                continue;
+            if (!pack.Spawned)
+            {
+                CompDissolution dissolution = pack.TryGetComp<CompDissolution>();
+                if (dissolution == null || dissolution.InAtomizer)
+                    continue;
+            }
 
             anyWastepack = true;
             return true;

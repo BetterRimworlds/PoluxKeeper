@@ -31,7 +31,7 @@ public class WorkGiver_DeliverWastepack : WorkGiver_Scanner
         if (!PoluxWasteUtility.FeatureAvailable(pawn.Map))
             return true;
         PoluxWasteCoordinator coordinator = PoluxWasteUtility.CoordinatorFor(pawn.Map);
-        return coordinator == null || !coordinator.HasEnabledTree();
+        return coordinator == null || !coordinator.CanDispatchFor(pawn);
     }
 
     public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)

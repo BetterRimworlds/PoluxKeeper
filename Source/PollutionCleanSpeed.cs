@@ -60,6 +60,7 @@ public static class PollutionCleanSpeedUtility
 
     private static StatDef cachedStat;
     private static bool lookedUpStat;
+    private static readonly Dictionary<HediffDef, bool> DetoxifierDefCache = new Dictionary<HediffDef, bool>();
 
     public static StatDef PollutionClearSpeedDef
     {
@@ -81,6 +82,14 @@ public static class PollutionCleanSpeedUtility
             return 1f;
 
         float vanillaSpeed = pawn.GetStatValue(StatDefOf.GeneralLaborSpeed);
+        return GetEffectiveCleanSpeed(pawn, vanillaSpeed);
+    }
+
+    internal static float GetEffectiveCleanSpeed(Pawn pawn, float vanillaSpeed)
+    {
+        if (pawn == null)
+            return 1f;
+
         if (!ModsConfig.BiotechActive
             || PoluxKeeper.Settings == null
             || !PoluxKeeper.Settings.scalePollutionCleaningSpeed)
@@ -145,10 +154,15 @@ public static class PollutionCleanSpeedUtility
             return false;
 
         HediffDef def = hediff.def;
-        return PollutionCleanSpeedRules.MatchesDetoxifierToken(
+        if (DetoxifierDefCache.TryGetValue(def, out bool cached))
+            return cached;
+
+        bool matches = PollutionCleanSpeedRules.MatchesDetoxifierToken(
             def.defName,
             def.spawnThingOnRemoved?.defName,
             def.label);
+        DetoxifierDefCache[def] = matches;
+        return matches;
     }
 
     private static float ComputeFallbackSpeed(Pawn pawn)
@@ -176,8 +190,18 @@ public static class PollutionCleanSpeedUtility
 [HarmonyPatch(typeof(JobDriver_ClearPollution), "MakeNewToils")]
 public static class JobDriverClearPollutionSpeedPatch
 {
-    private static readonly FieldInfo WorkDoneField =
-        AccessTools.Field(typeof(JobDriver_ClearPollution), "workDone");
+    private const int SpeedCacheIntervalTicks = 60;
+
+    private static readonly AccessTools.FieldRef<JobDriver_ClearPollution, float> WorkDoneRef =
+        CreateWorkDoneRef();
+
+    private static AccessTools.FieldRef<JobDriver_ClearPollution, float> CreateWorkDoneRef()
+    {
+        FieldInfo field = AccessTools.Field(typeof(JobDriver_ClearPollution), "workDone");
+        return field != null
+            ? AccessTools.FieldRefAccess<JobDriver_ClearPollution, float>(field)
+            : null;
+    }
 
     [HarmonyPostfix]
     public static IEnumerable<Toil> WrapTickInterval(IEnumerable<Toil> __result, JobDriver_ClearPollution __instance)
@@ -190,33 +214,40 @@ public static class JobDriverClearPollutionSpeedPatch
 
     private static IEnumerable<Toil> Wrap(IEnumerable<Toil> toils, JobDriver_ClearPollution driver)
     {
+        int cachedTick = -1;
+        float cachedEffectiveSpeed = 1f;
+        float cachedVanillaSpeed = 1f;
+
         foreach (Toil toil in toils)
         {
             Action<int> vanillaTick = toil.tickIntervalAction;
             if (vanillaTick != null)
-                toil.tickIntervalAction = delta => Tick(driver, vanillaTick, delta);
+            {
+                toil.tickIntervalAction = delta =>
+                {
+                    Pawn pawn = driver.pawn;
+                    if (pawn != null && WorkDoneRef != null)
+                    {
+                        int now = Find.TickManager?.TicksGame ?? 0;
+                        if (cachedTick < 0 || now - cachedTick >= SpeedCacheIntervalTicks || now < cachedTick)
+                        {
+                            cachedTick = now;
+                            cachedVanillaSpeed = pawn.GetStatValue(StatDefOf.GeneralLaborSpeed);
+                            cachedEffectiveSpeed = PollutionCleanSpeedUtility.GetEffectiveCleanSpeed(
+                                pawn, cachedVanillaSpeed);
+                        }
+
+                        float adjustment = PollutionCleanSpeedRules.ComputeWorkDeltaAdjustment(
+                            cachedEffectiveSpeed, cachedVanillaSpeed, delta);
+                        if (adjustment != 0f)
+                            WorkDoneRef(driver) += adjustment;
+                    }
+
+                    vanillaTick(delta);
+                };
+            }
 
             yield return toil;
         }
-    }
-
-    private static void Tick(JobDriver_ClearPollution driver, Action<int> vanillaTick, int delta)
-    {
-        Pawn pawn = driver.pawn;
-        if (pawn != null)
-        {
-            float effectiveSpeed = PollutionCleanSpeedUtility.GetEffectiveCleanSpeed(pawn);
-            float vanillaSpeed = pawn.GetStatValue(StatDefOf.GeneralLaborSpeed);
-            float adjustment = PollutionCleanSpeedRules.ComputeWorkDeltaAdjustment(
-                effectiveSpeed, vanillaSpeed, delta);
-
-            if (adjustment != 0f && WorkDoneField != null)
-            {
-                float workDone = (float)WorkDoneField.GetValue(driver);
-                WorkDoneField.SetValue(driver, workDone + adjustment);
-            }
-        }
-
-        vanillaTick(delta);
     }
 }

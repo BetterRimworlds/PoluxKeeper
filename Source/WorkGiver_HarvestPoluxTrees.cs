@@ -18,7 +18,7 @@ public class WorkGiver_HarvestPoluxTrees : WorkGiver_Scanner
     {
         get
         {
-            ThingDef tree = DefDatabase<ThingDef>.GetNamedSilentFail(TreeDefName);
+            ThingDef tree = PoluxWasteUtility.TreeDef;
             if (tree == null)
                 return ThingRequest.ForGroup(ThingRequestGroup.Undefined);
             return ThingRequest.ForDef(tree);

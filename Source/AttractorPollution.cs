@@ -289,6 +289,18 @@ public sealed class AttractorPollution : WorldComponent
         return Mathf.Max(attractorReduced, playerReduced);
     }
 
+    private PlanetRestoration cachedRestoration;
+
+    private AttractorDeposit FindDeposit(PlanetTile tile)
+    {
+        for (int i = 0; i < deposits.Count; i++)
+        {
+            if (deposits[i].Tile == tile)
+                return deposits[i];
+        }
+        return null;
+    }
+
     public override void WorldComponentOnGUI()
     {
         if (!WorldRendererUtility.WorldRendered)
@@ -297,7 +309,7 @@ public sealed class AttractorPollution : WorldComponent
         PlanetTile tile = GenWorld.MouseTile();
         if (!showOverlay || !tile.Valid)
             return;
-        AttractorDeposit deposit = deposits.Find(d => d.Tile == tile);
+        AttractorDeposit deposit = FindDeposit(tile);
         if (deposit != null && deposit.amount > 0f)
         {
             TooltipHandler.TipRegion(new Rect(Event.current.mousePosition.x, Event.current.mousePosition.y, 24f, 24f),
@@ -305,7 +317,10 @@ public sealed class AttractorPollution : WorldComponent
                     (deposit.amount * 100f).ToString("0.##")));
             return;
         }
-        float reduced = ReducedFor(tile);
+        float attractorReduced = deposit != null && deposit.amount < 0f ? -deposit.amount : 0f;
+        cachedRestoration ??= Find.World.GetComponent<PlanetRestoration>();
+        float playerReduced = cachedRestoration?.GetRemoved(tile) ?? 0f;
+        float reduced = Mathf.Max(attractorReduced, playerReduced);
         if (reduced > 0f)
         {
             TooltipHandler.TipRegion(new Rect(Event.current.mousePosition.x, Event.current.mousePosition.y, 24f, 24f),

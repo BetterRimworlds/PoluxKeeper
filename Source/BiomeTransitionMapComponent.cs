@@ -47,6 +47,7 @@ public sealed class BiomeTransitionMapComponent : MapComponent
     private double lastGroundScore;
     private double lastPollutionFraction;
     private bool hasSample;
+    private bool terrainChangedSinceSample = true;
 
     public BiomeTransitionMapComponent(Map map) : base(map)
     {
@@ -58,6 +59,7 @@ public sealed class BiomeTransitionMapComponent : MapComponent
     public void NotifyTerrainImproved()
     {
         hasTerraformerActivity = true;
+        terrainChangedSinceSample = true;
     }
 
     public override void ExposeData()
@@ -124,6 +126,10 @@ public sealed class BiomeTransitionMapComponent : MapComponent
         if (!TryGetSurfaceTile(out Tile tile))
             return;
 
+        BiomeDef currentBiome = tile.PrimaryBiome;
+        if (!BiomeProgressionRules.NextStepFor(currentBiome.defName, tile.temperature).HasValue)
+            return;
+
         if (!hasTerraformerActivity)
         {
             if (!DetectExistingTerraformerActivity())
@@ -131,9 +137,11 @@ public sealed class BiomeTransitionMapComponent : MapComponent
             hasTerraformerActivity = true;
         }
 
-        SampleGroundCover();
+        if (!hasSample || terrainChangedSinceSample)
+            SampleGroundCover();
+        else
+            RefreshPollutionFraction();
 
-        BiomeDef currentBiome = tile.PrimaryBiome;
         string targetDefName = BiomeProgressionRules.EvaluateTargetBiome(
             currentBiome.defName,
             tile.temperature,
@@ -217,7 +225,13 @@ public sealed class BiomeTransitionMapComponent : MapComponent
         }
 
         lastGroundScore = landCells > 0 ? scoreSum / landCells : 0.0;
+        RefreshPollutionFraction();
+        hasSample = true;
+        terrainChangedSinceSample = false;
+    }
 
+    private void RefreshPollutionFraction()
+    {
         if (ModsConfig.BiotechActive && map.pollutionGrid != null)
         {
             int pollutable = map.pollutionGrid.AllPollutableCells.Count;
@@ -229,8 +243,6 @@ public sealed class BiomeTransitionMapComponent : MapComponent
         {
             lastPollutionFraction = 0.0;
         }
-
-        hasSample = true;
     }
 
     private void ApplyBiomeTransition(Tile tile, BiomeDef oldBiome, BiomeDef targetBiome)

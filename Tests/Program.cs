@@ -279,6 +279,132 @@ RunStripUntil(() => strip[61] == "SoilRich");
 Assert(strip[61] == "SoilRich", "Frontier Soil at x=61 should eventually become SoilRich");
 Assert(strip[97] != "Sand", $"Sand 36 tiles past the Rich Soil frontier (x=97) should convert before x=61 finishes, got {strip[97]}");
 Assert(strip[60] == "SoilRich", "Existing Rich Soil should never be downgraded");
+// 6. Bounded BFS + upper-bound pruning + reusable scratch matches unbounded GrowMany
+//    while evaluating dramatically fewer cells.
+{
+    const int mapSize = 100;
+    const int rootX = 50;
+    const int rootZ = 50;
+    string[,] terrain = new string[mapSize, mapSize];
+    bool[,] blocked = new bool[mapSize, mapSize];
+    for (int z = 0; z < mapSize; z++)
+    {
+        for (int x = 0; x < mapSize; x++)
+        {
+            int d = Math.Abs(x - rootX) + Math.Abs(z - rootZ);
+            terrain[x, z] = d <= 3 ? "SoilRich" : (d <= 8 ? "Soil" : "Sand");
+        }
+    }
+    for (int z = 46; z <= 54; z++)
+        blocked[55, z] = true;
+
+    double Variation(int x, int z) => ((x * 37 + z * 17) & 255) / 255.0;
+
+    List<(int, int)> unboundedStruck = new List<(int, int)>();
+    int unboundedScoreCalls = 0;
+    FertilizerSpreadMath.GrowMany(
+        rootX, rootZ, mapSize, mapSize,
+        FertilizerSpreadMath.CellsImprovedPerPack, 1,
+        (x, z) => !blocked[x, z] && !FertilizerTerrainRules.IsImproved(terrain[x, z]),
+        (x, z) => !blocked[x, z],
+        (x, z) =>
+        {
+            unboundedScoreCalls++;
+            return FertilizerTerrainRules.SpreadScore(
+                x - rootX, z - rootZ, Variation(x, z),
+                FertilizerTerrainRules.TargetDefNameFor(terrain[x, z], null));
+        },
+        (x, z) => unboundedStruck.Add((x, z)));
+
+    FertilizerSpreadScratch scratch = new FertilizerSpreadScratch();
+    List<(int, int)> boundedStruck = new List<(int, int)>();
+    int boundedScoreCalls = 0;
+    FertilizerSpreadMath.GrowMany(
+        rootX, rootZ, mapSize, mapSize,
+        FertilizerSpreadMath.CellsImprovedPerPack, 1,
+        (x, z) => !blocked[x, z] && !FertilizerTerrainRules.IsImproved(terrain[x, z]),
+        (x, z) => !blocked[x, z],
+        (x, z) =>
+        {
+            boundedScoreCalls++;
+            return FertilizerTerrainRules.SpreadScore(
+                x - rootX, z - rootZ, Variation(x, z),
+                FertilizerTerrainRules.TargetDefNameFor(terrain[x, z], null));
+        },
+        (x, z) => boundedStruck.Add((x, z)),
+        scoreUpperBoundAt: (x, z) => FertilizerTerrainRules.SpreadScore(
+            x - rootX, z - rootZ, 0.0,
+            FertilizerTerrainRules.TargetDefNameFor(terrain[x, z], null)),
+        scratch: scratch,
+        boundBfsBySpreadScore: true);
+
+    Assert(boundedStruck.Count == unboundedStruck.Count && boundedStruck.Count == 6,
+        $"Bounded GrowMany should strike 6 cells, got {boundedStruck.Count}");
+    for (int i = 0; i < unboundedStruck.Count; i++)
+    {
+        Assert(boundedStruck[i] == unboundedStruck[i],
+            $"Bounded strike {i} mismatch: got {boundedStruck[i]}, expected {unboundedStruck[i]}");
+    }
+    Assert(boundedScoreCalls * 5 < unboundedScoreCalls,
+        $"Expected bounded GrowMany to prune >80% of scoreAt calls (bounded={boundedScoreCalls}, unbounded={unboundedScoreCalls})");
+
+    // 7. Struct-source GrowMany<TSource> parity + minBandPenalty pruning.
+    List<(int, int)> fastStruck = new List<(int, int)>();
+    TestFertilizerSource fastSource = new TestFertilizerSource(terrain, blocked, fastStruck);
+    FertilizerSpreadMath.GrowMany(
+        rootX, rootZ, mapSize, mapSize,
+        FertilizerSpreadMath.CellsImprovedPerPack, 1,
+        ref fastSource,
+        scratch,
+        boundBfsBySpreadScore: true,
+        minBandPenalty: FertilizerTerrainRules.BandPenalty("Gravel"));
+    Assert(fastStruck.Count == unboundedStruck.Count,
+        $"Fast GrowMany strike count mismatch: got {fastStruck.Count}, expected {unboundedStruck.Count}");
+    for (int i = 0; i < unboundedStruck.Count; i++)
+    {
+        Assert(fastStruck[i] == unboundedStruck[i],
+            $"Fast strike {i} mismatch: got {fastStruck[i]}, expected {unboundedStruck[i]}");
+    }
+
+    // Soil-only map: minBandPenalty=85 must match minBandPenalty=0 while visiting >85% fewer cells.
+    const int soilMapSize = 160;
+    const int soilRoot = 80;
+    string[,] soilTerrain = new string[soilMapSize, soilMapSize];
+    bool[,] soilBlocked = new bool[soilMapSize, soilMapSize];
+    for (int z = 0; z < soilMapSize; z++)
+        for (int x = 0; x < soilMapSize; x++)
+            soilTerrain[x, z] = Math.Abs(x - soilRoot) + Math.Abs(z - soilRoot) <= 3 ? "SoilRich" : "Soil";
+
+    List<(int, int)> soilZeroStruck = new List<(int, int)>();
+    TestFertilizerSource soilZeroSource = new TestFertilizerSource(soilTerrain, soilBlocked, soilZeroStruck);
+    FertilizerSpreadMath.GrowMany(
+        soilRoot, soilRoot, soilMapSize, soilMapSize,
+        FertilizerSpreadMath.CellsImprovedPerPack, 1,
+        ref soilZeroSource,
+        scratch,
+        boundBfsBySpreadScore: true,
+        minBandPenalty: 0);
+
+    List<(int, int)> soilPrunedStruck = new List<(int, int)>();
+    TestFertilizerSource soilPrunedSource = new TestFertilizerSource(soilTerrain, soilBlocked, soilPrunedStruck);
+    FertilizerSpreadMath.GrowMany(
+        soilRoot, soilRoot, soilMapSize, soilMapSize,
+        FertilizerSpreadMath.CellsImprovedPerPack, 1,
+        ref soilPrunedSource,
+        scratch,
+        boundBfsBySpreadScore: true,
+        minBandPenalty: FertilizerTerrainRules.BandPenalty("SoilRich"));
+
+    Assert(soilPrunedStruck.Count == soilZeroStruck.Count && soilPrunedStruck.Count == 6,
+        $"Soil-pruned GrowMany should strike 6 cells, got {soilPrunedStruck.Count}");
+    for (int i = 0; i < soilZeroStruck.Count; i++)
+    {
+        Assert(soilPrunedStruck[i] == soilZeroStruck[i],
+            $"Soil-pruned strike {i} mismatch: got {soilPrunedStruck[i]}, expected {soilZeroStruck[i]}");
+    }
+    Assert(soilPrunedSource.InspectCalls * 10 < soilZeroSource.InspectCalls,
+        $"Expected minBandPenalty=85 to cut inspected cells by >90% (pruned={soilPrunedSource.InspectCalls}, unpruned={soilZeroSource.InspectCalls})");
+}
 Console.WriteLine("All fertilizer-math assertions passed.");
 
 // =========================================================================
@@ -1364,4 +1490,52 @@ sealed class TestAutoCleanScanner : IAutoCleanSquareScanner
     public void CollectCell(int x, int z) => Collected.Add((x, z));
 
     public bool HasHiddenCellsInCurrentSquare() => HiddenInCurrentSquare.Count > 0;
+}
+
+struct TestFertilizerSource : IFertilizerCellSource
+{
+    private readonly string[,] terrain;
+    private readonly bool[,] blocked;
+    private readonly List<(int, int)> struck;
+    public int InspectCalls;
+
+    public TestFertilizerSource(string[,] terrain, bool[,] blocked, List<(int, int)> struck)
+    {
+        this.terrain = terrain;
+        this.blocked = blocked;
+        this.struck = struck;
+        InspectCalls = 0;
+    }
+
+    public bool InspectCell(int idx, int x, int z, out bool canImprove, out int bandPenalty)
+    {
+        InspectCalls++;
+        if (blocked[x, z])
+        {
+            canImprove = false;
+            bandPenalty = 0;
+            return false;
+        }
+        string def = terrain[x, z];
+        if (FertilizerTerrainRules.IsImproved(def))
+        {
+            canImprove = false;
+            bandPenalty = 0;
+            return true;
+        }
+        canImprove = true;
+        bandPenalty = FertilizerTerrainRules.BandPenalty(
+            FertilizerTerrainRules.TargetDefNameFor(def, null));
+        return true;
+    }
+
+    public bool CanImprove(int idx, int x, int z, out int bandPenalty)
+    {
+        InspectCell(idx, x, z, out bool canImprove, out bandPenalty);
+        return canImprove;
+    }
+
+    public double NoiseVariation(int x, int z) => ((x * 37 + z * 17) & 255) / 255.0;
+
+    public void ApplyStrike(int idx, int x, int z) => struck.Add((x, z));
 }

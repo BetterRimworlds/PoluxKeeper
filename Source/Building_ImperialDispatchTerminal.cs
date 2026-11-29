@@ -189,13 +189,32 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
             SkyfallerMaker.SpawnSkyfaller(leavingDef, Position, Map);
     }
 
+    private const int DestinationCacheTicks = 60;
+    private int cachedDestCheckTick = -1;
+    private int cachedDestSettlementId = -2;
+    private bool cachedDestValid;
+
     public bool HasValidDestination()
     {
+        int now = Find.TickManager?.TicksGame ?? -1;
+        if (now >= 0 &&
+            cachedDestCheckTick >= 0 &&
+            now >= cachedDestCheckTick &&
+            now - cachedDestCheckTick < DestinationCacheTicks &&
+            cachedDestSettlementId == destinationSettlementId)
+        {
+            return cachedDestValid;
+        }
+
         Settlement origin = ImperialLogisticsUtility.SettlementForMap(Map);
         Settlement dest = ImperialLogisticsUtility.FindSettlementById(destinationSettlementId);
-        if (origin == null || dest == null)
-            return false;
-        return ImperialLogisticsUtility.WorldLogistics?.IsValidReceivingDestination(origin.ID, dest) ?? false;
+        bool valid = origin != null && dest != null &&
+            (ImperialLogisticsUtility.WorldLogistics?.IsValidReceivingDestination(origin.ID, dest) ?? false);
+
+        cachedDestCheckTick = now;
+        cachedDestSettlementId = destinationSettlementId;
+        cachedDestValid = valid;
+        return valid;
     }
 
     public override void TickRare()
@@ -204,6 +223,7 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
         if (!Spawned || Destroyed || Map == null)
             return;
 
+        cachedDestCheckTick = -1;
         UpdateStateAndAutoLaunch();
     }
 
@@ -487,13 +507,23 @@ public sealed class WorkGiver_LoadImperialDispatchTerminal : WorkGiver_Scanner
         return terminal == null || !terminal.CanAcceptWastepackLoading;
     }
 
+    private int lastPackQueryTick = -1;
+    private Pawn lastPackQueryPawn;
+    private Building_ImperialDispatchTerminal lastPackQueryTerminal;
+    private Thing lastPackQueryResult;
+
     public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)
     {
         if (!(t is Building_ImperialDispatchTerminal terminal) || !terminal.CanAcceptWastepackLoading)
             return false;
         if (!pawn.CanReach(terminal, PathEndMode.Touch, Danger.Some))
             return false;
-        return FindBestWastepack(pawn, terminal) != null;
+        Thing pack = FindBestWastepack(pawn, terminal);
+        lastPackQueryTick = Find.TickManager?.TicksGame ?? -1;
+        lastPackQueryPawn = pawn;
+        lastPackQueryTerminal = terminal;
+        lastPackQueryResult = pack;
+        return pack != null;
     }
 
     public override Job JobOnThing(Pawn pawn, Thing t, bool forced = false)
@@ -501,7 +531,22 @@ public sealed class WorkGiver_LoadImperialDispatchTerminal : WorkGiver_Scanner
         if (!(t is Building_ImperialDispatchTerminal terminal) || !terminal.CanAcceptWastepackLoading)
             return null;
 
-        Thing pack = FindBestWastepack(pawn, terminal);
+        int now = Find.TickManager?.TicksGame ?? -1;
+        Thing pack = null;
+        if (now >= 0 &&
+            now == lastPackQueryTick &&
+            ReferenceEquals(pawn, lastPackQueryPawn) &&
+            ReferenceEquals(terminal, lastPackQueryTerminal) &&
+            lastPackQueryResult != null &&
+            !lastPackQueryResult.Destroyed &&
+            lastPackQueryResult.Spawned)
+        {
+            pack = lastPackQueryResult;
+        }
+        else
+        {
+            pack = FindBestWastepack(pawn, terminal);
+        }
         JobDef jobDef = ImperialLogisticsUtility.LoadTerminalJobDef;
         if (pack == null || jobDef == null)
             return null;

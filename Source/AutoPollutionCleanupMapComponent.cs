@@ -124,6 +124,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
         CellIndices indices = map.cellIndices;
         int numGridCells = indices.NumGridCells;
+        CellRect viewRect = Find.CameraDriver.CurrentViewRect.ExpandedBy(1);
         visibleHiddenCellsScratch.Clear();
         for (int i = 0; i < revealedHiddenCellIndices.Count; i++)
         {
@@ -132,7 +133,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                 continue;
 
             IntVec3 cell = indices.IndexToCell(index);
-            if (pollutionGrid.IsPolluted(cell))
+            if (viewRect.Contains(cell) && pollutionGrid.IsPolluted(cell))
                 visibleHiddenCellsScratch.Add(cell);
         }
 

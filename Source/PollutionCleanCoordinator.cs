@@ -17,6 +17,10 @@ namespace BetterRimworlds.PoluxKeeper;
 public sealed class PollutionCleanCoordinator
 {
     private const int SyncIntervalTicks = 60;
+    private const int SnapshotIntervalTicks = 15;
+
+    private static Map lastForMap;
+    private static PollutionCleanCoordinator lastForCoordinator;
 
     private sealed class CleanerClaim
     {
@@ -68,7 +72,15 @@ public sealed class PollutionCleanCoordinator
 
     public static PollutionCleanCoordinator For(Map map)
     {
-        return map?.GetComponent<PoluxTreeMapComponent>()?.CleanSpacing;
+        if (map == null)
+            return null;
+        if (ReferenceEquals(map, lastForMap) && lastForCoordinator != null && ReferenceEquals(lastForCoordinator.Map, map))
+            return lastForCoordinator;
+
+        PollutionCleanCoordinator coordinator = map.GetComponent<PoluxTreeMapComponent>()?.CleanSpacing;
+        lastForMap = map;
+        lastForCoordinator = coordinator;
+        return coordinator;
     }
 
     public void ResetForLoad()
@@ -249,7 +261,7 @@ public sealed class PollutionCleanCoordinator
         EnsureSynchronized(force: false);
 
         int tick = Find.TickManager.TicksGame;
-        if (snapshotTick == tick)
+        if (snapshotTick >= 0 && tick >= snapshotTick && tick - snapshotTick < SnapshotIntervalTicks)
             return;
 
         snapshotTick = tick;
@@ -269,7 +281,10 @@ public sealed class PollutionCleanCoordinator
             foreach (IntVec3 cell in area.ActiveCells)
             {
                 if (pollutionGrid.IsPolluted(cell) && (fogGrid == null || !fogGrid.IsFogged(cell)))
-                    unclaimedCleanableCount++;
+                {
+                    unclaimedCleanableCount = 1;
+                    break;
+                }
             }
 
             return;

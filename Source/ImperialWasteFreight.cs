@@ -43,11 +43,21 @@ public sealed class WorldObject_ImperialWasteFreight : WorldObject
         destinationTile = toTile;
     }
 
+    private ImperialShipmentEntry cachedEntry;
+
+    private ImperialShipmentEntry GetEntry()
+    {
+        if (cachedEntry != null && cachedEntry.ShipmentId == shipmentId)
+            return cachedEntry;
+        cachedEntry = ImperialLogisticsUtility.WorldLogistics?.Ledger.Find(shipmentId);
+        return cachedEntry;
+    }
+
     public override Vector3 DrawPos
     {
         get
         {
-            ImperialShipmentEntry entry = ImperialLogisticsUtility.WorldLogistics?.Ledger.Find(shipmentId);
+            ImperialShipmentEntry entry = GetEntry();
             if (entry == null || entry.State != ImperialShipmentState.InTransit ||
                 !originTile.Valid || !destinationTile.Valid)
             {

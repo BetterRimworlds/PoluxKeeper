@@ -19,10 +19,46 @@ namespace BetterRimworlds.PoluxKeeper;
 
 public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
 {
+    private const int MinBandPenaltyRefreshTicks = 600;
+
     private Dictionary<IntVec3, int> charges = new Dictionary<IntVec3, int>();
+    private ModuleBase cachedNoise;
+    private FertilizerSpreadScratch cachedScratch;
+    private int cachedMinBandPenalty = -1;
+    private int minBandPenaltyTick = -1;
 
     public MapComponent_PoluxFertilizerCharge(Map map) : base(map)
     {
+    }
+
+    internal ModuleBase SpreadNoise =>
+        cachedNoise ??= new ScaleBias(
+            0.5,
+            0.5,
+            new Perlin(0.015, 2.0, 0.5, 6, map.uniqueID, QualityMode.Medium));
+
+    internal FertilizerSpreadScratch SpreadScratch =>
+        cachedScratch ??= new FertilizerSpreadScratch();
+
+    internal int GetMinBandPenalty()
+    {
+        int now = Find.TickManager.TicksGame;
+        if (cachedMinBandPenalty >= 0 &&
+            now >= minBandPenaltyTick &&
+            now - minBandPenaltyTick < MinBandPenaltyRefreshTicks)
+        {
+            return cachedMinBandPenalty;
+        }
+
+        cachedMinBandPenalty = PoluxFertilizerSpread.ComputeMinBandPenalty(map);
+        minBandPenaltyTick = now;
+        return cachedMinBandPenalty;
+    }
+
+    internal void NotifyLowerBandPenalty(int penalty)
+    {
+        if (cachedMinBandPenalty < 0 || penalty < cachedMinBandPenalty)
+            cachedMinBandPenalty = penalty;
     }
 
     public int GetCharge(IntVec3 cell)
@@ -54,10 +90,183 @@ public static class PoluxFertilizerSpread
 {
     public const string FertilizerPackDefName = "CBC_FertilizerPack";
 
+    private readonly struct TerrainRuleInfo
+    {
+        public readonly bool Passable;
+        public readonly bool CanConvert;
+        public readonly int BandPenalty;
+        public readonly TerrainDef TargetDef;
+
+        public TerrainRuleInfo(bool passable, bool canConvert, int bandPenalty, TerrainDef targetDef)
+        {
+            Passable = passable;
+            CanConvert = canConvert;
+            BandPenalty = bandPenalty;
+            TargetDef = targetDef;
+        }
+    }
+
+    private static readonly Dictionary<TerrainDef, TerrainRuleInfo> terrainRuleCache =
+        new Dictionary<TerrainDef, TerrainRuleInfo>();
+
     private static ThingDef fertilizerPackDef;
 
     public static ThingDef FertilizerPackDef =>
         fertilizerPackDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(FertilizerPackDefName);
+
+    private static TerrainRuleInfo LookupRule(TerrainDef terrain)
+    {
+        if (terrain == null)
+            return default;
+        if (terrainRuleCache.TryGetValue(terrain, out TerrainRuleInfo info))
+            return info;
+
+        bool canConvert = FertilizerTerrainRules.CanConvert(
+            terrain.defName,
+            terrain.natural,
+            terrain.IsWater,
+            terrain.isFoundation,
+            terrain.IsFloor,
+            false);
+        bool passable = canConvert || FertilizerTerrainRules.IsImproved(terrain.defName);
+        int bandPenalty = 0;
+        TerrainDef targetDef = null;
+        if (canConvert)
+        {
+            string targetName = TargetFor(terrain);
+            bandPenalty = FertilizerTerrainRules.BandPenalty(targetName);
+            targetDef = DefDatabase<TerrainDef>.GetNamedSilentFail(targetName);
+        }
+
+        info = new TerrainRuleInfo(passable, canConvert, bandPenalty, targetDef);
+        terrainRuleCache[terrain] = info;
+        return info;
+    }
+
+    internal static int ComputeMinBandPenalty(Map map)
+    {
+        if (map == null)
+            return 0;
+
+        TerrainGrid terrainGrid = map.terrainGrid;
+        Building[] edifices = map.edificeGrid.InnerArray;
+        int totalCells = map.Size.x * map.Size.z;
+
+        int minPenalty = int.MaxValue;
+        TerrainDef lastDef = null;
+        TerrainRuleInfo lastInfo = default;
+
+        for (int i = 0; i < totalCells; i++)
+        {
+            Building edifice = edifices[i];
+            if (edifice != null && edifice.def != null && edifice.def.mineable)
+                continue;
+
+            TerrainDef terrain = terrainGrid.UnderTerrainAt(i) ?? terrainGrid.TerrainAt(i);
+            if (terrain == null)
+                continue;
+
+            TerrainRuleInfo info;
+            if (ReferenceEquals(terrain, lastDef))
+            {
+                info = lastInfo;
+            }
+            else
+            {
+                info = LookupRule(terrain);
+                lastDef = terrain;
+                lastInfo = info;
+            }
+
+            if (info.CanConvert && info.BandPenalty < minPenalty)
+            {
+                minPenalty = info.BandPenalty;
+                if (minPenalty == 0)
+                    return 0;
+            }
+        }
+
+        return minPenalty;
+    }
+
+    private struct MapCellSource : IFertilizerCellSource
+    {
+        private readonly Map map;
+        private readonly TerrainGrid terrainGrid;
+        private readonly Building[] edifices;
+        private readonly ModuleBase noise;
+        private readonly MapComponent_PoluxFertilizerCharge chargeComp;
+        private readonly BiomeTransitionMapComponent biomeComp;
+        private TerrainDef lastDef;
+        private TerrainRuleInfo lastInfo;
+
+        public MapCellSource(
+            Map map,
+            ModuleBase noise,
+            MapComponent_PoluxFertilizerCharge chargeComp,
+            BiomeTransitionMapComponent biomeComp)
+        {
+            this.map = map;
+            this.terrainGrid = map.terrainGrid;
+            this.edifices = map.edificeGrid.InnerArray;
+            this.noise = noise;
+            this.chargeComp = chargeComp;
+            this.biomeComp = biomeComp;
+            this.lastDef = null;
+            this.lastInfo = default;
+        }
+
+        public bool InspectCell(int idx, int x, int z, out bool canImprove, out int bandPenalty)
+        {
+            Building edifice = edifices[idx];
+            if (edifice != null && edifice.def != null && edifice.def.mineable)
+            {
+                canImprove = false;
+                bandPenalty = 0;
+                return false;
+            }
+
+            TerrainDef terrain = terrainGrid.UnderTerrainAt(idx) ?? terrainGrid.TerrainAt(idx);
+            if (terrain == null)
+            {
+                canImprove = false;
+                bandPenalty = 0;
+                return false;
+            }
+
+            TerrainRuleInfo info;
+            if (ReferenceEquals(terrain, lastDef))
+            {
+                info = lastInfo;
+            }
+            else
+            {
+                info = LookupRule(terrain);
+                lastDef = terrain;
+                lastInfo = info;
+            }
+
+            canImprove = info.CanConvert;
+            bandPenalty = info.BandPenalty;
+            if (canImprove)
+                chargeComp.NotifyLowerBandPenalty(bandPenalty);
+            return info.Passable;
+        }
+
+        public bool CanImprove(int idx, int x, int z, out int bandPenalty)
+        {
+            InspectCell(idx, x, z, out bool canImprove, out bandPenalty);
+            return canImprove;
+        }
+
+        public double NoiseVariation(int x, int z) => noise.GetValue(x, 0f, z);
+
+        public void ApplyStrike(int idx, int x, int z)
+        {
+            IntVec3 cell = new IntVec3(x, 0, z);
+            ApplyImprovement(map, idx, cell, chargeComp, biomeComp);
+        }
+    }
 
     public static int Rehabilitate(Map map, IntVec3 root, int packs, out bool attempted)
     {
@@ -77,10 +286,15 @@ public static class PoluxFertilizerSpread
 
         attempted = true;
 
-        ModuleBase noise = new ScaleBias(
-            0.5,
-            0.5,
-            new Perlin(0.015, 2.0, 0.5, 6, map.uniqueID, QualityMode.Medium));
+        int minBandPenalty = chargeComp.GetMinBandPenalty();
+        if (minBandPenalty == int.MaxValue)
+            return 0;
+
+        MapCellSource source = new MapCellSource(
+            map,
+            chargeComp.SpreadNoise,
+            chargeComp,
+            map.GetComponent<BiomeTransitionMapComponent>());
 
         return FertilizerSpreadMath.GrowMany(
             root.x,
@@ -89,10 +303,10 @@ public static class PoluxFertilizerSpread
             map.Size.z,
             FertilizerSpreadMath.CellsImprovedPerPack,
             packs,
-            (x, z) => CanImprove(map, new IntVec3(x, 0, z)),
-            (x, z) => IsPassable(map, new IntVec3(x, 0, z)),
-            (x, z) => Score(map, root, noise, new IntVec3(x, 0, z)),
-            (x, z) => ApplyImprovement(map, new IntVec3(x, 0, z), chargeComp));
+            ref source,
+            chargeComp.SpreadScratch,
+            boundBfsBySpreadScore: true,
+            minBandPenalty: minBandPenalty);
     }
 
     public static TerrainDef GroundAt(Map map, IntVec3 cell)
@@ -143,39 +357,30 @@ public static class PoluxFertilizerSpread
             false);
     }
 
-    private static double Score(Map map, IntVec3 root, ModuleBase noise, IntVec3 cell)
-    {
-        TerrainDef terrain = GroundAt(map, cell);
-        double variation = noise.GetValue(cell.x, 0f, cell.z);
-        return FertilizerTerrainRules.SpreadScore(
-            cell.x - root.x,
-            cell.z - root.z,
-            variation,
-            TargetFor(terrain));
-    }
-
     private static string TargetFor(TerrainDef terrain) =>
         FertilizerTerrainRules.TargetDefNameFor(terrain?.defName, terrain?.driesTo?.defName);
 
     private static void ApplyImprovement(
         Map map,
+        int idx,
         IntVec3 cell,
-        MapComponent_PoluxFertilizerCharge chargeComp)
+        MapComponent_PoluxFertilizerCharge chargeComp,
+        BiomeTransitionMapComponent biomeComp)
     {
-        TerrainDef current = GroundAt(map, cell);
+        TerrainDef under = map.terrainGrid.UnderTerrainAt(idx);
+        TerrainDef current = under ?? map.terrainGrid.TerrainAt(idx);
         if (current == null || !chargeComp.RecordHit(cell))
             return;
 
-        string targetName = TargetFor(current);
-        TerrainDef target = DefDatabase<TerrainDef>.GetNamedSilentFail(targetName);
+        TerrainDef target = LookupRule(current).TargetDef;
         if (target == null || target == current)
             return;
 
-        if (map.terrainGrid.UnderTerrainAt(cell) != null)
+        if (under != null)
             map.terrainGrid.SetUnderTerrain(cell, target);
         else
             map.terrainGrid.SetTerrain(cell, target);
 
-        map.GetComponent<BiomeTransitionMapComponent>()?.NotifyTerrainImproved();
+        biomeComp?.NotifyTerrainImproved();
     }
 }

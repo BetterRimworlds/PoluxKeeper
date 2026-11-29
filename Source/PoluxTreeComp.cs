@@ -79,11 +79,21 @@ public sealed class CompPoluxTree : ThingComp
         }
     }
 
+    private CompPlantPreventCutting cachedPreventCutting;
+    private bool preventCuttingLookedUp;
+    private int cachedGrowthRateTick = -1;
+    private float cachedGrowthRate;
+
     private void SyncHarvestGate()
     {
         if (!parent.Spawned || parent.Map == null)
             return;
-        CompPlantPreventCutting preventCutting = parent.GetComp<CompPlantPreventCutting>();
+        if (!preventCuttingLookedUp)
+        {
+            preventCuttingLookedUp = true;
+            cachedPreventCutting = parent.GetComp<CompPlantPreventCutting>();
+        }
+        CompPlantPreventCutting preventCutting = cachedPreventCutting;
         if (preventCutting == null)
             return;
 
@@ -117,12 +127,13 @@ public sealed class CompPoluxTree : ThingComp
     public override string CompInspectStringExtra()
     {
         int percent = Mathf.RoundToInt(Plant.Growth * 100f);
-        bool canGrow = Plant.Spawned && EstimatedGrowthRate() > 0f &&
+        float growthRate = Plant.Spawned ? EstimatedGrowthRate() : 0f;
+        bool canGrow = Plant.Spawned && growthRate > 0f &&
             (Plant.def.plant.vacuumResistant || Plant.Position.GetVacuum(Plant.Map) < 0.5f);
         string result = "PoluxKeeper_Growth".Translate(percent);
         if (Plant.LifeStage == PlantLifeStage.Growing && canGrow)
         {
-            float days = (1f - Plant.Growth) * Plant.def.plant.growDays / EstimatedGrowthRate();
+            float days = (1f - Plant.Growth) * Plant.def.plant.growDays / growthRate;
             result = "PoluxKeeper_GrowthWithRemaining".Translate(percent, days.ToString("0.0"));
         }
 #if RIMWORLD14 || RIMWORLD15 || RIMWORLD16 || RIMWORLD17
@@ -148,9 +159,17 @@ public sealed class CompPoluxTree : ThingComp
         if (!Plant.Spawned || Plant.Map == null)
             return 0f;
 
+        int now = Find.TickManager?.TicksGame ?? -1;
+        if (now >= 0 && cachedGrowthRateTick >= 0 && now >= cachedGrowthRateTick && now - cachedGrowthRateTick < 60)
+            return cachedGrowthRate;
+
         float nonLightRate = Plant.GrowthRateFactor_Fertility * Plant.GrowthRateFactor_Temperature;
         if (nonLightRate <= 0f)
+        {
+            cachedGrowthRateTick = now;
+            cachedGrowthRate = 0f;
             return 0f;
+        }
 
         // GrowthRate's light factor is zero at night. Sample the celestial glow
         // over the next 24 hours instead, so the estimate remains finite at night
@@ -163,7 +182,9 @@ public sealed class CompPoluxTree : ThingComp
 
         float averageLightRate = GenMath.InverseLerp(
             Plant.def.plant.growMinGlow, Plant.def.plant.growOptimalGlow, averageGlow);
-        return nonLightRate * averageLightRate;
+        cachedGrowthRateTick = now;
+        cachedGrowthRate = nonLightRate * averageLightRate;
+        return cachedGrowthRate;
     }
 
     public override IEnumerable<Gizmo> CompGetGizmosExtra()
@@ -418,9 +439,21 @@ public sealed class PoluxTreeMapComponent : MapComponent
         }
     }
 
+    private static readonly string[] GrowthPercentLabels = BuildGrowthPercentLabels();
+
+    private static string[] BuildGrowthPercentLabels()
+    {
+        string[] labels = new string[101];
+        for (int i = 0; i <= 100; i++)
+            labels[i] = i + "%";
+        return labels;
+    }
+
     public override void MapComponentOnGUI()
     {
-        if (!PoluxKeeper.Settings.showFarZoomMarkers || Find.CurrentMap != map ||
+        if (Event.current.type != EventType.Repaint ||
+            !PoluxKeeper.Settings.showFarZoomMarkers ||
+            Find.CurrentMap != map ||
             Find.CameraDriver.CurrentZoom < CameraZoomRange.Far)
             return;
 
@@ -444,7 +477,8 @@ public sealed class PoluxTreeMapComponent : MapComponent
                 GUI.color = new Color(0.12f, 0.65f, 0.35f, 0.92f);
                 Widgets.DrawBoxSolid(marker, GUI.color);
                 GUI.color = Color.white;
-                Widgets.Label(marker, $"{Mathf.RoundToInt(plant.Growth * 100f)}%");
+                int pct = Mathf.Clamp(Mathf.RoundToInt(plant.Growth * 100f), 0, 100);
+                Widgets.Label(marker, GrowthPercentLabels[pct]);
             }
         }
         finally

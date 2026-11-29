@@ -37,6 +37,8 @@ public static class PoluxWasteUtility
     private static bool featureAvailable;
     private static readonly Dictionary<ThingDef, CompProperties_PollutionPump> pumpProps =
         new Dictionary<ThingDef, CompProperties_PollutionPump>();
+    private static ThingDef lastPumpDef;
+    private static CompProperties_PollutionPump lastPumpProps;
 
     public static ThingDef TreeDef =>
         treeDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(TreeDefName);
@@ -72,17 +74,32 @@ public static class PoluxWasteUtility
         ThingDef def = tree?.def;
         if (def == null)
             return null;
+        if (ReferenceEquals(def, lastPumpDef))
+            return lastPumpProps;
         if (!pumpProps.TryGetValue(def, out CompProperties_PollutionPump props))
         {
             props = def.GetCompProperties<CompProperties_PollutionPump>();
             pumpProps[def] = props;
         }
+        lastPumpDef = def;
+        lastPumpProps = props;
         return props;
     }
 
+    private static Map lastCoordinatorMap;
+    private static PoluxWasteCoordinator lastCoordinator;
+
     public static PoluxWasteCoordinator CoordinatorFor(Map map)
     {
-        return map?.GetComponent<PoluxTreeMapComponent>()?.Waste;
+        if (map == null)
+            return null;
+        if (ReferenceEquals(map, lastCoordinatorMap) && lastCoordinator != null)
+            return lastCoordinator;
+
+        PoluxWasteCoordinator coordinator = map.GetComponent<PoluxTreeMapComponent>()?.Waste;
+        lastCoordinatorMap = map;
+        lastCoordinator = coordinator;
+        return coordinator;
     }
 
     // Biotech owns the pollution grid, the wastepack def, and the dissolution
@@ -224,16 +241,21 @@ public static class PoluxWasteUtility
             return false;
         if (!cell.Standable(map))
             return false;
-        if (cell.GetFirstItem(map) != null)
-            return false;
-        if (cell.GetFirstBuilding(map) != null)
-            return false;
-        if (cell.GetFirstThing<Fire>(map) != null)
-            return false;
-        if (cell.GetFirstThing<Blueprint>(map) != null)
-            return false;
-        if (cell.GetFirstThing<Frame>(map) != null)
-            return false;
+
+        List<Thing> things = map.thingGrid.ThingsListAtFast(cell);
+        for (int i = 0; i < things.Count; i++)
+        {
+            Thing t = things[i];
+            if (t.def.category == ThingCategory.Item ||
+                t is Building ||
+                t is Fire ||
+                t is Blueprint ||
+                t is Frame)
+            {
+                return false;
+            }
+        }
+
         // Player stockpiles and shelves are deliberately skipped so vanilla
         // hauling cannot start a refill loop during the drop-to-rupture window.
         if (cell.GetSlotGroup(map) != null)

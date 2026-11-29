@@ -678,12 +678,20 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
         Duration = TicksPassed + ToxicRainEvent.TicksForPercent(percent);
     }
 
+    private Map cachedRecordMap;
+    private ToxicRainMapComponent cachedRecord;
+
     public override void GameConditionTick()
     {
         base.GameConditionTick();
 
         Map map = SingleMap;
-        ToxicRainMapComponent record = map?.GetComponent<ToxicRainMapComponent>();
+        if (!ReferenceEquals(map, cachedRecordMap))
+        {
+            cachedRecordMap = map;
+            cachedRecord = map?.GetComponent<ToxicRainMapComponent>();
+        }
+        ToxicRainMapComponent record = cachedRecord;
         if (record != null && record.NormalCycleActive)
         {
             bool cycleFinished = record.AdvanceNormalCycle(1);
