@@ -466,7 +466,9 @@ Assert(
 
 // 4. Shipment batch sizing: 249 never departs, 250 departs, 500 departs, 501 -> 500 + 1 remainder
 Assert(ImperialShipmentRules.ComputeDispatchBatchSize(249, 250, 1000, false) == 0, "249 never departs (auto)");
-Assert(ImperialShipmentRules.ComputeDispatchBatchSize(249, 250, 1000, true) == 0, "249 never departs (manual)");
+Assert(ImperialShipmentRules.ComputeDispatchBatchSize(99, 250, 1000, true) == 0, "99 never departs (manual)");
+Assert(ImperialShipmentRules.ComputeDispatchBatchSize(100, 500, 1000, true) == 100, "100 departs on early manual launch");
+Assert(ImperialShipmentRules.ComputeDispatchBatchSize(249, 250, 1000, true) == 249, "249 departs on early manual launch");
 Assert(ImperialShipmentRules.ComputeDispatchBatchSize(250, 250, 1000, false) == 250, "250 departs at 250 threshold");
 Assert(ImperialShipmentRules.ComputeDispatchBatchSize(250, 500, 1000, false) == 0, "250 waits for 500 auto threshold");
 Assert(ImperialShipmentRules.ComputeDispatchBatchSize(250, 500, 1000, true) == 250, "250 departs on manual launch");

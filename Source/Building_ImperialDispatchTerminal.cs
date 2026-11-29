@@ -386,14 +386,14 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
             }
         };
 
-        // 4. Manual launch now (still strictly enforces 250 minimum & receiver capacity)
+        // 4. Manual early launch (enforces 100 minimum & receiver capacity)
         var launchCmd = new Command_Action
         {
             defaultLabel = "PoluxKeeper_ImperialGizmo_LaunchNow".Translate(),
             defaultDesc = "PoluxKeeper_ImperialGizmo_LaunchNowDesc".Translate(
-                ImperialLogisticsConstants.MinShipmentPacks,
+                ImperialLogisticsConstants.MinEarlyShipmentPacks,
                 ImperialLogisticsConstants.MaxShipmentPacks),
-            icon = TexCommand.DesirePower,
+            icon = CompLaunchable.LaunchCommandTex,
             action = () =>
             {
                 if (logistics != null && !logistics.TryLaunchShipment(this, manualLaunch: true, out string reason))
@@ -408,9 +408,9 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
             launchCmd.Disable(ImperialLogisticsUtility.RejectionReasonText(serviceStatus, Map));
         else if (!HasValidDestination())
             launchCmd.Disable("PoluxKeeper_ImperialBlock_NoDestination".Translate());
-        else if (BufferedWastepackCount < ImperialLogisticsConstants.MinShipmentPacks)
+        else if (BufferedWastepackCount < ImperialLogisticsConstants.MinEarlyShipmentPacks)
             launchCmd.Disable("PoluxKeeper_ImperialBlock_BelowMin".Translate(
-                BufferedWastepackCount, ImperialLogisticsConstants.MinShipmentPacks));
+                BufferedWastepackCount, ImperialLogisticsConstants.MinEarlyShipmentPacks));
 
         yield return launchCmd;
 

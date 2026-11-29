@@ -381,19 +381,23 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
             return false;
         }
 
+        int minPacks = manualLaunch
+            ? ImperialLogisticsConstants.MinEarlyShipmentPacks
+            : ImperialLogisticsConstants.MinShipmentPacks;
+
         int buffered = terminal.BufferedWastepackCount;
-        if (buffered < ImperialLogisticsConstants.MinShipmentPacks)
+        if (buffered < minPacks)
         {
             failureReason = "PoluxKeeper_ImperialBlock_BelowMin".Translate(
-                buffered, ImperialLogisticsConstants.MinShipmentPacks);
+                buffered, minPacks);
             return false;
         }
 
         int batch = ImperialShipmentRules.ComputeDispatchBatchSize(
             buffered, terminal.LaunchThreshold, availableCapacity, manualLaunch);
-        if (batch < ImperialLogisticsConstants.MinShipmentPacks)
+        if (batch < minPacks)
         {
-            if (availableCapacity < ImperialLogisticsConstants.MinShipmentPacks)
+            if (availableCapacity < minPacks)
             {
                 failureReason = "PoluxKeeper_ImperialBlock_DestFull".Translate(
                     dest.LabelCap, availableCapacity);

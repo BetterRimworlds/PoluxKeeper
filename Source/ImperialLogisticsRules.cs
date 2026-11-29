@@ -90,6 +90,7 @@ public enum EligibilityRejectionReason
 public static class ImperialLogisticsConstants
 {
     public const int MinGoodwillForRequest = 50;
+    public const int MinEarlyShipmentPacks = 100;
     public const int MinShipmentPacks = 250;
     public const int MaxShipmentPacks = 500;
     public const int DefaultShipmentThreshold = 500;
@@ -258,22 +259,26 @@ public static class ImperialShipmentRules
     }
 
     // Returns 0 if no valid shipment can depart; otherwise returns an exact batch
-    // size in [250, 500]. Never launches below 250, never exceeds 500, and leaves
-    // any excess (e.g. 501 -> 500 shipped, 1 buffered) in the terminal buffer.
+    // size in [100, 500] for manual early launches or [250, 500] for automatic
+    // launches. Never exceeds 500, and leaves any excess in the terminal buffer.
     public static int ComputeDispatchBatchSize(
         int bufferedPacks,
         int configuredThreshold,
         int receiverAvailableCapacity,
         bool manualLaunch)
     {
-        if (bufferedPacks < ImperialLogisticsConstants.MinShipmentPacks)
+        int minPacks = manualLaunch
+            ? ImperialLogisticsConstants.MinEarlyShipmentPacks
+            : ImperialLogisticsConstants.MinShipmentPacks;
+
+        if (bufferedPacks < minPacks)
             return 0;
 
         int threshold = ClampThreshold(configuredThreshold);
         if (!manualLaunch && bufferedPacks < threshold)
             return 0;
 
-        if (receiverAvailableCapacity < ImperialLogisticsConstants.MinShipmentPacks)
+        if (receiverAvailableCapacity < minPacks)
             return 0;
 
         int desiredCap = manualLaunch
@@ -282,7 +287,7 @@ public static class ImperialShipmentRules
         int batch = Math.Min(bufferedPacks, Math.Min(desiredCap, ImperialLogisticsConstants.MaxShipmentPacks));
         batch = Math.Min(batch, receiverAvailableCapacity);
 
-        return batch >= ImperialLogisticsConstants.MinShipmentPacks ? batch : 0;
+        return batch >= minPacks ? batch : 0;
     }
 
     public static int EstimateFlightTicks(float worldTileDistance)
@@ -423,7 +428,7 @@ public sealed class ImperialShipmentLedger
             originSettlementId == destinationSettlementId)
             return null;
 
-        if (packCount < ImperialLogisticsConstants.MinShipmentPacks ||
+        if (packCount < ImperialLogisticsConstants.MinEarlyShipmentPacks ||
             packCount > ImperialLogisticsConstants.MaxShipmentPacks)
             return null;
 

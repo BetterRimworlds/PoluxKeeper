@@ -42,7 +42,7 @@
   <PoluxKeeper_ImperialGizmo_ThresholdOption>{0} wastepacks</PoluxKeeper_ImperialGizmo_ThresholdOption>
   <PoluxKeeper_ImperialGizmo_PauseShipping>Pause shipping</PoluxKeeper_ImperialGizmo_PauseShipping>
   <PoluxKeeper_ImperialGizmo_PauseShippingDesc>Pause automatic loading and departure of wastepack shipments.</PoluxKeeper_ImperialGizmo_PauseShippingDesc>
-  <PoluxKeeper_ImperialGizmo_LaunchNow>Launch eligible shipment</PoluxKeeper_ImperialGizmo_LaunchNow>
+  <PoluxKeeper_ImperialGizmo_LaunchNow>Launch shipment early</PoluxKeeper_ImperialGizmo_LaunchNow>
   <PoluxKeeper_ImperialGizmo_LaunchNowDesc>Dispatch an Empire-funded wastepack shipment immediately ({0}–{1} packs).</PoluxKeeper_ImperialGizmo_LaunchNowDesc>
   <PoluxKeeper_ImperialGizmo_UnloadAll>Unload All</PoluxKeeper_ImperialGizmo_UnloadAll>
   <PoluxKeeper_ImperialGizmo_UnloadAllDesc>Drop all buffered toxic wastepacks onto the ground around this terminal.</PoluxKeeper_ImperialGizmo_UnloadAllDesc>
