@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <ThingDef ParentName="BuildingBase">
+    <defName>PoluxKeeper_FertilizerPipe</defName>
+    <label>fertilizer pipe</label>
+    <description>A steel pneumatic pipe carrying surplus fertilizer from Polux Terraformers to output terminals. Pipes connect along their four edges, forming a shared grid. Only completed connections transport packs; blueprints and frames do not. Build branches to connect more terraformers to an existing terminal.</description>
+    <thingClass>BetterRimworlds.PoluxKeeper.Building_FertilizerPipe</thingClass>
+    <graphicData>
+      <texPath>Things/Building/Linked/PowerConduit_Atlas</texPath>
+      <graphicClass>BetterRimworlds.PoluxKeeper.Graphic_FertilizerPipe</graphicClass>
+      <color>(0.45, 0.85, 0.35)</color>
+    </graphicData>
+    <uiIconPath>Things/Building/Linked/PowerConduit_MenuIcon</uiIconPath>
+    <size>(1, 1)</size>
+    <altitudeLayer>Conduits</altitudeLayer>
+    <passability>Standable</passability>
+    <rotatable>false</rotatable>
+    <selectable>true</selectable>
+    <tickerType>Never</tickerType>
+    <drawerType>MapMeshOnly</drawerType>
+    <placeWorkers>
+      <li>BetterRimworlds.PoluxKeeper.PlaceWorker_PipelineTerrain</li>
+    </placeWorkers>
+    <designationCategory>Biotech</designationCategory>
+    <clearBuildingArea>false</clearBuildingArea>
+    <canOverlapZones>true</canOverlapZones>
+    <constructEffect>ConstructMetal</constructEffect>
+    <building>
+      <isEdifice>false</isEdifice>
+      <isInert>true</isInert>
+      <canConstructInCorner>true</canConstructInCorner>
+      <!-- Part of the tree's own infrastructure: never disable its pollution pump. -->
+      <artificialForMeditationPurposes>false</artificialForMeditationPurposes>
+    </building>
+    <statBases>
+      <WorkToBuild>35</WorkToBuild>
+      <MaxHitPoints>80</MaxHitPoints>
+      <Flammability>0</Flammability>
+    </statBases>
+    <costList><Steel>1</Steel></costList>
+  </ThingDef>
+
+  <ThingDef ParentName="BuildingBase">
+    <defName>PoluxKeeper_FertilizerOutput</defName>
+    <label>fertilizer output terminal</label>
+    <description>A steel receiving hopper for the Polux fertilizer pipeline. Connected terraformers immediately send surplus packs here, stacking them in the terminal's cell or one of its eight neighboring cells. Multiple terraformers can share the same pipe grid. If all connected terminals are blocked or the pipes are broken, packs are ejected beside their source terraformer instead.\n\nPlace this terminal using the Build output terminal action on a Polux Terraformer without an existing or planned connection. Placing it automatically plans the connecting pipes. It needs no separate power supply: the terraformer supplies the transport pressure.</description>
+    <thingClass>BetterRimworlds.PoluxKeeper.Building_FertilizerOutput</thingClass>
+    <graphicData>
+      <texPath>Things/Building/FertilizerOutput</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <drawSize>(1, 1)</drawSize>
+    </graphicData>
+    <size>(1, 1)</size>
+    <altitudeLayer>Building</altitudeLayer>
+    <passability>PassThroughOnly</passability>
+    <fillPercent>0.5</fillPercent>
+    <rotatable>false</rotatable>
+    <selectable>true</selectable>
+    <tickerType>Never</tickerType>
+    <drawerType>MapMeshOnly</drawerType>
+    <placeWorkers>
+      <li>BetterRimworlds.PoluxKeeper.PlaceWorker_PipelineTerrain</li>
+    </placeWorkers>
+    <designationCategory>Biotech</designationCategory>
+    <canGenerateDefaultDesignator>false</canGenerateDefaultDesignator>
+    <canOverlapZones>true</canOverlapZones>
+    <constructEffect>ConstructMetal</constructEffect>
+    <building>
+      <isEdifice>true</isEdifice>
+      <isInert>true</isInert>
+      <!-- Part of the tree's own infrastructure: never disable its pollution pump. -->
+      <artificialForMeditationPurposes>false</artificialForMeditationPurposes>
+    </building>
+    <statBases>
+      <WorkToBuild>500</WorkToBuild>
+      <MaxHitPoints>150</MaxHitPoints>
+      <Flammability>0</Flammability>
+    </statBases>
+    <costList><Steel>30</Steel></costList>
+  </ThingDef>
+</Defs>

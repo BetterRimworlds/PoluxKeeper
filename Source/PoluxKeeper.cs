@@ -41,6 +41,7 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(JobDriverClearPollutionCanUnpollutePatch));
         ApplyPatch(harmony, typeof(PoluxSeedPlantHotkeyPatch));
         ApplyPatch(harmony, typeof(PoluxFarZoomMarkersHudTogglePatch));
+        ApplyPatch(harmony, typeof(PoluxPipelineIdeoBuildPatch));
     }
 
     private static void ApplyPatch(Harmony harmony, Type patch)

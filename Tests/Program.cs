@@ -1443,6 +1443,8 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
 
 Console.WriteLine("All auto-pollution-cleanup assertions passed.");
 
+FertilizerPipelineTests.Run();
+
 sealed class TestAutoCleanScanner : IAutoCleanSquareScanner
 {
     private readonly int mapWidth;

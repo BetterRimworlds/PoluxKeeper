@@ -14,5 +14,6 @@
     <Compile Include="../Source/PollutionCleanSpacingRules.cs" Link="PollutionCleanSpacingRules.cs" />
     <Compile Include="../Source/PoluxCleanZoneRules.cs" Link="PoluxCleanZoneRules.cs" />
     <Compile Include="../Source/AutoPollutionCleanupRules.cs" Link="AutoPollutionCleanupRules.cs" />
+    <Compile Include="../Source/FertilizerPipelineRules.cs" Link="FertilizerPipelineRules.cs" />
   </ItemGroup>
 </Project>

@@ -19,6 +19,15 @@ using Verse.AI;
 
 namespace BetterRimworlds.PoluxKeeper;
 
+// Command_Toggle groups by label and icon, then lets every matching toggle
+// inherit a click. A selection-wide toggle would run once per selected
+// terraformer and flip back to its starting state. The clicked command already
+// updates the whole selection, so only it should fire.
+public sealed class Command_Toggle_SelectionWide : Command_Toggle
+{
+    public override bool InheritInteractionsFrom(Gizmo other) => false;
+}
+
 public static class PoluxTerraformerUtility
 {
     public const string BuildingDefName = "BRW_PoluxTerraformer";
@@ -66,6 +75,87 @@ public static class PoluxTerraformerUtility
                 return terraformer;
         }
         return null;
+    }
+
+    // Multi-select actions operate on every selected terraformer on the same
+    // map, not just the one whose gizmo happened to be clicked.
+    public static List<Building_PoluxRootEnricher> SelectedTerraformers(
+        Building_PoluxRootEnricher source)
+    {
+        var result = new List<Building_PoluxRootEnricher>();
+        if (source == null)
+            return result;
+
+        List<object> selected = Find.Selector?.SelectedObjectsListForReading;
+        if (selected != null)
+        {
+            for (int i = 0; i < selected.Count; i++)
+            {
+                if (selected[i] is Building_PoluxRootEnricher terraformer &&
+                    IsMultiSelectPeer(source, terraformer) &&
+                    !result.Contains(terraformer))
+                    result.Add(terraformer);
+            }
+        }
+        if (IsMultiSelectPeer(source, source) && !result.Contains(source))
+            result.Add(source);
+        return result;
+    }
+
+    public static bool AllSelectedWasteAutomationEnabled(
+        Building_PoluxRootEnricher source)
+    {
+        if (source == null)
+            return false;
+
+        bool found = false;
+        List<object> selected = Find.Selector?.SelectedObjectsListForReading;
+        if (selected != null)
+        {
+            for (int i = 0; i < selected.Count; i++)
+            {
+                if (selected[i] is not Building_PoluxRootEnricher terraformer ||
+                    !IsMultiSelectPeer(source, terraformer))
+                    continue;
+                found = true;
+                if (!terraformer.WasteAutomationEnabled)
+                    return false;
+            }
+        }
+        return found ? true : source.WasteAutomationEnabled;
+    }
+
+    public static void SetSelectedWasteAutomationEnabled(
+        Building_PoluxRootEnricher source, bool enabled)
+    {
+        if (source == null)
+            return;
+
+        bool found = false;
+        List<object> selected = Find.Selector?.SelectedObjectsListForReading;
+        if (selected != null)
+        {
+            for (int i = 0; i < selected.Count; i++)
+            {
+                if (selected[i] is not Building_PoluxRootEnricher terraformer ||
+                    !IsMultiSelectPeer(source, terraformer))
+                    continue;
+                found = true;
+                terraformer.SetWasteAutomationEnabled(enabled);
+            }
+        }
+        if (!found)
+            source.SetWasteAutomationEnabled(enabled);
+    }
+
+    private static bool IsMultiSelectPeer(
+        Building_PoluxRootEnricher source, Building_PoluxRootEnricher candidate)
+    {
+        return candidate != null &&
+               !candidate.Destroyed &&
+               candidate.Spawned &&
+               candidate.Map == source.Map &&
+               candidate.Faction == Faction.OfPlayer;
     }
 
     public static int CountOverlappingOtherPoluxTrees(Map map, IntVec3 cell)
@@ -383,6 +473,12 @@ public class Building_PoluxRootEnricher : Building
 
     public bool WasteRuptureFailed => wasteRuptureFailed;
 
+    public override void SetFaction(Faction newFaction, Pawn recruiter = null)
+    {
+        base.SetFaction(newFaction, recruiter);
+        Map?.GetComponent<MapComponent_FertilizerPipeline>()?.Invalidate();
+    }
+
     public void SetWasteAutomationEnabled(bool enabled)
     {
         if (wasteAutomationEnabled == enabled)
@@ -596,6 +692,12 @@ public class Building_PoluxRootEnricher : Building
 
         Thing ejected = ThingMaker.MakeThing(def);
         ejected.stackCount = packs;
+        if (Faction == Faction.OfPlayer &&
+            Map.GetComponent<MapComponent_FertilizerPipeline>().TryDeliver(this, ejected))
+        {
+            totalPacksEjected += packs;
+            return;
+        }
         if (!GenPlace.TryPlaceThing(ejected, Position, Map, ThingPlaceMode.Near))
         {
             ejected.Destroy();
@@ -627,6 +729,14 @@ public class Building_PoluxRootEnricher : Building
 
         string result = string.IsNullOrEmpty(baseText) ? status : baseText + "\n" + status;
 
+        if (Spawned && Faction == Faction.OfPlayer)
+        {
+            var pipeline = Map.GetComponent<MapComponent_FertilizerPipeline>();
+            if (pipeline.HasOutput(this))
+                result += "\n" + (pipeline.HasOutput(this, includePlans: false)
+                    ? "PoluxKeeper_PipelineConnected" : "PoluxKeeper_PipelinePlanned").Translate();
+        }
+
 #if RIMWORLD16 || RIMWORLD17
         if (Spawned && Map != null && tree != null &&
             PoluxWasteUtility.FeatureAvailable(Map))
@@ -649,20 +759,32 @@ public class Building_PoluxRootEnricher : Building
         foreach (Gizmo gizmo in base.GetGizmos())
             yield return gizmo;
 
+        if (Spawned && Faction == Faction.OfPlayer)
+        {
+            var pipeline = Map.GetComponent<MapComponent_FertilizerPipeline>();
+            if (!pipeline.HasOutput(this))
+            {
+                if (pipeline.HasTerminalNetwork())
+                    yield return FertilizerPipeline.ConnectCommand(this);
+                yield return FertilizerPipeline.OutputCommand(this);
+            }
+        }
+
 #if RIMWORLD16 || RIMWORLD17
         if (Spawned && Map != null && PoluxWasteUtility.FeatureAvailable(Map))
         {
             Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
             if (tree != null && PoluxWasteUtility.PumpProps(tree) != null)
             {
-                yield return new Command_Toggle
+                yield return new Command_Toggle_SelectionWide
                 {
                     defaultLabel = "PoluxKeeper_WasteAutomation".Translate(),
                     defaultDesc = "PoluxKeeper_WasteAutomationDesc".Translate(),
-                    groupable = false,
+                    alsoClickIfOtherInGroupClicked = false,
                     icon = PoluxWasteUtility.WastepackDef?.uiIcon ?? TexButton.OpenInspector,
-                    isActive = () => wasteAutomationEnabled,
-                    toggleAction = () => SetWasteAutomationEnabled(!wasteAutomationEnabled)
+                    isActive = () => PoluxTerraformerUtility.AllSelectedWasteAutomationEnabled(this),
+                    toggleAction = () => PoluxTerraformerUtility.SetSelectedWasteAutomationEnabled(
+                        this, !PoluxTerraformerUtility.AllSelectedWasteAutomationEnabled(this))
                 };
             }
         }

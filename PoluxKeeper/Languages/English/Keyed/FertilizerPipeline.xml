@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <PoluxKeeper_PipelineBuildOutput>Build output terminal</PoluxKeeper_PipelineBuildOutput>
+  <PoluxKeeper_PipelineBuildOutputDesc>Place a steel fertilizer output terminal and automatically plan the connecting pipeline. Existing and planned pipes can be shared with other terraformers; when several terraformers are selected, the terminal and routes serve all of them. Terminal: 30 steel; each new pipe: 1 steel. Packs move as soon as a completed connection exists.</PoluxKeeper_PipelineBuildOutputDesc>
+  <PoluxKeeper_PipelineConnect>Connect to fertilizer pipeline</PoluxKeeper_PipelineConnect>
+  <PoluxKeeper_PipelineConnectDesc>Plan a pipe route from this terraformer to the nearest existing output terminal, sharing its grid. When several terraformers are selected, each one is connected. No second terminal is built; each new pipe costs 1 steel.</PoluxKeeper_PipelineConnectDesc>
+  <PoluxKeeper_PipelineAlreadyConnected>This terraformer is unavailable or already has an existing or planned connection to an output terminal.</PoluxKeeper_PipelineAlreadyConnected>
+  <PoluxKeeper_PipelineNoRoute>No buildable pipeline route to that terminal location. Choose another location or clear a route first.</PoluxKeeper_PipelineNoRoute>
+  <PoluxKeeper_PipelineOutputInspect>Receives surplus fertilizer from connected terraformers. Keep an adjacent cell clear for output.</PoluxKeeper_PipelineOutputInspect>
+  <PoluxKeeper_PipelineConnected>Fertilizer pipeline: connected</PoluxKeeper_PipelineConnected>
+  <PoluxKeeper_PipelinePlanned>Fertilizer pipeline: awaiting construction</PoluxKeeper_PipelinePlanned>
+</LanguageData>
