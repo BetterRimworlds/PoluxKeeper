@@ -272,13 +272,20 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         if (IsToxicRainActive())
             return;
 
+        int totalPollution = pollutionGrid.TotalPollution;
+
+        // Gate 3: at least one wastepack-accepting storage slot (or active
+        // Imperial dispatch terminal) still has room for hauled packs.
+        // Checked before the area pollution scan so full storage exits cheaply.
+        if (totalPollution > 0 && !HasWastepackStorageSpace())
+            return;
+
         FogGrid fogGrid = map.fogGrid;
 
-        // Gate 3: no currently polluted cell anywhere in PollutionClear.
+        // Gate 4: no currently polluted cell anywhere in PollutionClear.
         // If all unfogged cells are clean and only hidden (fogged) polluted
         // cells remain, alert the player, highlight them in magenta, and keep
         // automode paused until they are exposed and cleaned.
-        int totalPollution = pollutionGrid.TotalPollution;
         if (totalPollution > 0 && area.TrueCount > 0)
         {
             areaFoggedPollutedScratch.Clear();
@@ -365,6 +372,70 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         finally
         {
             activeConditionsBuffer.Clear();
+        }
+
+        return false;
+    }
+
+    // Fast, intentionally approximate check for whether any wastepack-accepting
+    // storage slot or active Imperial dispatch terminal still has room. Skips
+    // reachability, reservations, and forbid checks to stay cheap.
+    private bool HasWastepackStorageSpace()
+    {
+        Building_ImperialDispatchTerminal terminal =
+            ImperialLogisticsUtility.FindDispatchTerminalOnMap(map);
+        if (terminal != null && terminal.CanAcceptWastepackLoading)
+            return true;
+
+        ThingDef wastepackDef = PoluxWasteUtility.WastepackDef;
+        if (wastepackDef == null)
+            return true;
+
+        HaulDestinationManager haulManager = map.haulDestinationManager;
+        ThingGrid thingGrid = map.thingGrid;
+        if (haulManager == null || thingGrid == null)
+            return false;
+
+        int stackLimit = wastepackDef.stackLimit;
+        List<SlotGroup> groups = haulManager.AllGroupsListForReading;
+        for (int i = 0; i < groups.Count; i++)
+        {
+            SlotGroup group = groups[i];
+            ISlotGroupParent parent = group?.parent;
+            if (parent == null || !parent.HaulDestinationEnabled)
+                continue;
+
+            StorageSettings settings = group.Settings;
+            if (settings == null || !settings.AllowedToAccept(wastepackDef))
+                continue;
+
+            int maxItems = parent is Building building ? building.MaxItemsInCell : 1;
+            if (maxItems <= 0)
+                continue;
+
+            List<IntVec3> cells = group.CellsList;
+            if (cells == null)
+                continue;
+
+            for (int c = 0; c < cells.Count; c++)
+            {
+                List<Thing> things = thingGrid.ThingsListAtFast(cells[c]);
+                int itemCount = 0;
+                for (int t = 0; t < things.Count; t++)
+                {
+                    Thing thing = things[t];
+                    if (thing.def.category != ThingCategory.Item)
+                        continue;
+
+                    if (thing.def == wastepackDef && thing.stackCount < stackLimit)
+                        return true;
+
+                    itemCount++;
+                }
+
+                if (itemCount < maxItems)
+                    return true;
+            }
         }
 
         return false;
