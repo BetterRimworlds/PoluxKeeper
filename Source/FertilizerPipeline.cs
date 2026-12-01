@@ -382,12 +382,13 @@ public sealed class Building_FertilizerOutput : Building_FertilizerPipe
             TryOutput(stranded[i]);
     }
 
-    private const float OutdoorSpiralRadius = 10f;
+    private const int PartialStackLookahead = 16;
 
     // Never use the terminal's own cell: items would sit beneath the building
     // sprite, look as if they vanished, and be awkward to haul. Spiral outward
-    // across the terminal's room (or a bounded radius outdoors), filling
-    // partial stacks first and then any free cell or shelf slot until full.
+    // across the terminal's room (or up to the full radial pattern outdoors),
+    // topping up partial stacks near the frontier and filling every open floor
+    // or shelf slot until full.
     public bool TryOutput(Thing packs)
     {
         if (Map == null || packs == null || packs.Destroyed || packs.stackCount <= 0)
@@ -406,52 +407,61 @@ public sealed class Building_FertilizerOutput : Building_FertilizerPipe
         }
         else
         {
-            searchRadius = OutdoorSpiralRadius;
+            searchRadius = GenRadial.MaxRadialPatternRadius;
         }
 
         int cellCount = GenRadial.NumCellsInRadius(searchRadius);
+        int stopIndex = cellCount;
+        IntVec3 firstOpenCell = IntVec3.Invalid;
 
-        for (int pass = 0; pass < 2; pass++)
+        for (int i = 1; i < stopIndex; i++)
         {
-            for (int i = 1; i < cellCount; i++)
+            IntVec3 cell = Position + GenRadial.RadialPattern[i];
+            if (!cell.InBounds(Map) || !cell.Walkable(Map))
+                continue;
+            if (indoorRoom && cell.GetRoom(Map) != terminalRoom)
+                continue;
+            if (cell.GetDoor(Map) != null)
+                continue;
+
+            Building edifice = cell.GetEdifice(Map);
+            if (edifice != null && edifice is not Building_Storage)
+                continue;
+
+            SlotGroup slotGroup = cell.GetSlotGroup(Map);
+            if (slotGroup != null && !slotGroup.Settings.AllowedToAccept(packs))
+                continue;
+
+            List<Thing> things = cell.GetThingList(Map);
+            int itemCount = 0;
+            for (int j = 0; j < things.Count; j++)
             {
-                IntVec3 cell = Position + GenRadial.RadialPattern[i];
-                if (!cell.InBounds(Map) || !cell.Walkable(Map))
+                Thing existing = things[j];
+                if (existing.def.category != ThingCategory.Item)
                     continue;
-                if (indoorRoom && cell.GetRoom(Map) != terminalRoom)
-                    continue;
-                if (cell.GetDoor(Map) != null)
-                    continue;
-
-                Building edifice = cell.GetEdifice(Map);
-                if (edifice != null && edifice is not Building_Storage)
-                    continue;
-
-                SlotGroup slotGroup = cell.GetSlotGroup(Map);
-                if (slotGroup != null && !slotGroup.Settings.AllowedToAccept(packs))
-                    continue;
-
-                List<Thing> things = cell.GetThingList(Map);
-                int itemCount = 0;
-                for (int j = 0; j < things.Count; j++)
+                itemCount++;
+                if (existing.def == packs.def &&
+                    existing.stackCount < existing.def.stackLimit && existing.CanStackWith(packs))
                 {
-                    Thing existing = things[j];
-                    if (existing.def.category != ThingCategory.Item)
-                        continue;
-                    itemCount++;
-                    if (pass == 0 && existing.def == packs.def &&
-                        existing.stackCount < existing.def.stackLimit && existing.CanStackWith(packs))
-                    {
-                        existing.TryAbsorbStack(packs, respectStackLimit: true);
-                        if (packs.Destroyed || packs.stackCount == 0)
-                            return true;
-                    }
+                    existing.TryAbsorbStack(packs, respectStackLimit: true);
+                    if (packs.Destroyed || packs.stackCount == 0)
+                        return true;
                 }
-                if (pass == 1 && itemCount < cell.GetMaxItemsAllowedInCell(Map) &&
-                    GenPlace.TryPlaceThing(packs, cell, Map, ThingPlaceMode.Direct))
-                    return true;
+            }
+
+            if (!firstOpenCell.IsValid && itemCount < cell.GetMaxItemsAllowedInCell(Map))
+            {
+                firstOpenCell = cell;
+                int lookaheadStop = i + PartialStackLookahead;
+                if (lookaheadStop < stopIndex)
+                    stopIndex = lookaheadStop;
             }
         }
+
+        if (firstOpenCell.IsValid &&
+            GenPlace.TryPlaceThing(packs, firstOpenCell, Map, ThingPlaceMode.Direct))
+            return true;
+
         return false;
     }
 
