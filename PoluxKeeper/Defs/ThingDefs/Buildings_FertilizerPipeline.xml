@@ -43,7 +43,7 @@
   <ThingDef ParentName="BuildingBase">
     <defName>PoluxKeeper_FertilizerOutput</defName>
     <label>fertilizer output terminal</label>
-    <description>A steel receiving hopper for the Polux fertilizer pipeline. Connected terraformers immediately send surplus packs here, stacking them in the terminal's cell or one of its eight neighboring cells. Multiple terraformers can share the same pipe grid. If all connected terminals are blocked or the pipes are broken, packs are ejected beside their source terraformer instead.\n\nPlace this terminal using the Build output terminal action on a Polux Terraformer without an existing or planned connection. Placing it automatically plans the connecting pipes. It needs no separate power supply: the terraformer supplies the transport pressure.</description>
+    <description>A steel receiving hopper for the Polux fertilizer pipeline. Connected terraformers immediately send surplus packs here, spiraling outward across the terminal's room (including shelves and stockpiles that accept fertilizer packs) until the room is full. Multiple terraformers can share the same pipe grid. If all connected terminals are full or the pipes are broken, packs are ejected beside their source terraformer instead.\n\nPlace this terminal using the Build output terminal action on a Polux Terraformer without an existing or planned connection. Placing it automatically plans the connecting pipes. It needs no separate power supply: the terraformer supplies the transport pressure.</description>
     <thingClass>BetterRimworlds.PoluxKeeper.Building_FertilizerOutput</thingClass>
     <graphicData>
       <texPath>Things/Building/FertilizerOutput</texPath>
