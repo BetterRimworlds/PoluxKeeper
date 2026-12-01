@@ -23,7 +23,7 @@ public sealed class PlaceWorker_PipelineTerrain : PlaceWorker
                 return false;
             TerrainDef terrain = map.terrainGrid.TerrainAt(cell);
             if (!terrain.affordances.Contains(light) && !terrain.affordances.Contains(shallowWater))
-                return "Fertilizer pipes must be built on solid ground or shallow water.";
+                return "Pipes must be built on solid ground or shallow water.";
         }
 
         return true;

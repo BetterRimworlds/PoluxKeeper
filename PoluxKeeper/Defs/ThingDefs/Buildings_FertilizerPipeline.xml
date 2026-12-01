@@ -2,7 +2,7 @@
 <Defs>
   <ThingDef ParentName="BuildingBase">
     <defName>PoluxKeeper_FertilizerPipe</defName>
-    <label>fertilizer pipe</label>
+    <label>pipe</label>
     <description>A steel pneumatic pipe carrying surplus fertilizer from Polux Terraformers to output terminals. Pipes connect along their four edges, forming a shared grid. Only completed connections transport packs; blueprints and frames do not. Build branches to connect more terraformers to an existing terminal.</description>
     <thingClass>BetterRimworlds.PoluxKeeper.Building_FertilizerPipe</thingClass>
     <graphicData>
@@ -43,7 +43,7 @@
   <ThingDef ParentName="BuildingBase">
     <defName>PoluxKeeper_FertilizerOutput</defName>
     <label>fertilizer output terminal</label>
-    <description>A steel receiving hopper for the Polux fertilizer pipeline. Connected terraformers immediately send surplus packs here, spiraling outward across the terminal's room (including shelves and stockpiles that accept fertilizer packs) until the room is full. Multiple terraformers can share the same pipe grid. If all connected terminals are full or the pipes are broken, packs are ejected beside their source terraformer instead.\n\nPlace this terminal using the Build output terminal action on a Polux Terraformer without an existing or planned connection. Placing it automatically plans the connecting pipes. It needs no separate power supply: the terraformer supplies the transport pressure.</description>
+    <description>A steel receiving hopper for the Polux fertilizer pipeline. Must be built indoors. Connected terraformers immediately send surplus packs here, spiraling outward across the terminal's room (including shelves and stockpiles that accept fertilizer packs) until the room is full. Multiple terraformers can share the same pipe grid. If all connected terminals are full or the pipes are broken, packs are ejected beside their source terraformer instead.\n\nPlace this terminal using the Build output terminal action on a Polux Terraformer without an existing or planned connection. Placing it automatically plans the connecting pipes. It needs no separate power supply: the terraformer supplies the transport pressure.</description>
     <thingClass>BetterRimworlds.PoluxKeeper.Building_FertilizerOutput</thingClass>
     <graphicData>
       <texPath>Things/Building/FertilizerOutput</texPath>
@@ -60,6 +60,7 @@
     <drawerType>MapMeshOnly</drawerType>
     <placeWorkers>
       <li>BetterRimworlds.PoluxKeeper.PlaceWorker_PipelineTerrain</li>
+      <li>PlaceWorker_MustBeIndoors</li>
     </placeWorkers>
     <designationCategory>Biotech</designationCategory>
     <canGenerateDefaultDesignator>false</canGenerateDefaultDesignator>
