@@ -37,6 +37,9 @@ public sealed class PoluxTerraformerTendrilRenderer
     private const int TipRootletPointCount = 5;
     private const int RingSegments = 20;
     private const int TargetRefreshInterval = 30;
+    private const int IdleTargetRefreshInterval = 120;
+    private const int StateUpdateIntervalTicks = 4;
+    private const float MeshRefreshIntervalSeconds = 1f / 24f;
     private const int MaxBatchVertices = 60000;
     private const float MinVisibleProgress = 0.025f;
 
@@ -54,10 +57,8 @@ public sealed class PoluxTerraformerTendrilRenderer
 
     private struct GlowDraw
     {
-        public Vector2 Pos;
-        public float Size;
+        public Matrix4x4 Matrix;
         public Color Color;
-        public float Altitude;
     }
 
     private sealed class RootBranch
@@ -66,17 +67,20 @@ public sealed class PoluxTerraformerTendrilRenderer
         public float GrowSpan;
         public float BaseHalfWidth;
         public readonly Vector2[] Points = new Vector2[BranchPointCount];
+        public readonly Vector2[] Normals = new Vector2[BranchPointCount];
     }
 
     private sealed class TipRootlet
     {
         public float BaseHalfWidth;
         public readonly Vector2[] Points = new Vector2[TipRootletPointCount];
+        public readonly Vector2[] Normals = new Vector2[TipRootletPointCount];
     }
 
     private sealed class TendrilEntry
     {
         public Building_PoluxRootEnricher Terraformer;
+        public IntVec3 Position;
         public IntVec3 TargetCell = IntVec3.Invalid;
         public int NextTargetScanTick = -1;
         public bool Operational;
@@ -91,6 +95,7 @@ public sealed class PoluxTerraformerTendrilRenderer
         public float PathLength;
         public float PhaseOffset;
         public readonly Vector2[] MainPoints = new Vector2[MainPointCount];
+        public readonly Vector2[] MainNormals = new Vector2[MainPointCount];
         public readonly float[] MainKnotWidth = new float[MainPointCount];
         public int BranchCount;
         public readonly RootBranch[] Branches = new RootBranch[MaxBranches];
@@ -109,6 +114,17 @@ public sealed class PoluxTerraformerTendrilRenderer
     private readonly List<TendrilEntry> entries = new List<TendrilEntry>();
     private readonly Dictionary<int, TendrilEntry> entriesById = new Dictionary<int, TendrilEntry>();
     private readonly Dictionary<IntVec3, TendrilEntry> winnersByCell = new Dictionary<IntVec3, TendrilEntry>();
+    private readonly List<TendrilEntry> visibleCandidates = new List<TendrilEntry>(64);
+
+    // Cached render state so paused/stationary frames reuse the built mesh directly.
+    private int maxPumpRadius = 9;
+    private int lastStateTick = int.MinValue;
+    private int lastTotalPollution = -1;
+    private CellRect lastViewRect;
+    private bool stateDirty = true;
+    private bool meshDirty = true;
+    private float lastMeshBuildTime = -1f;
+    private bool hasMeshGeometry;
 
     // Reusable mesh and scratch buffers (zero per-frame GC allocations).
     private Mesh batchMesh;
@@ -132,10 +148,13 @@ public sealed class PoluxTerraformerTendrilRenderer
         TendrilEntry entry = new TendrilEntry
         {
             Terraformer = terraformer,
+            Position = terraformer.Position,
             PhaseOffset = (terraformer.thingIDNumber * 0.6180339f) % 1f * Mathf.PI * 2f
         };
         entries.Add(entry);
         entriesById[terraformer.thingIDNumber] = entry;
+        stateDirty = true;
+        meshDirty = true;
     }
 
     public void Deregister(Building_PoluxRootEnricher terraformer)
@@ -147,6 +166,8 @@ public sealed class PoluxTerraformerTendrilRenderer
 
         entriesById.Remove(terraformer.thingIDNumber);
         entries.Remove(entry);
+        stateDirty = true;
+        meshDirty = true;
     }
 
     public void NotifyPollutionConsumed(Building_PoluxRootEnricher terraformer)
@@ -160,12 +181,22 @@ public sealed class PoluxTerraformerTendrilRenderer
         entry.TargetCell = IntVec3.Invalid;
         entry.NextTargetScanTick = -1;
         entry.ActiveThisFrame = false;
+        stateDirty = true;
+        meshDirty = true;
     }
 
     public void ResetForLoad()
     {
         entries.Clear();
         entriesById.Clear();
+        winnersByCell.Clear();
+        visibleCandidates.Clear();
+        glows.Clear();
+        hasMeshGeometry = false;
+        lastStateTick = int.MinValue;
+        lastTotalPollution = -1;
+        stateDirty = true;
+        meshDirty = true;
 
         ThingDef def = PoluxTerraformerUtility.BuildingDef;
         if (def == null || map?.listerThings == null)
@@ -188,23 +219,87 @@ public sealed class PoluxTerraformerTendrilRenderer
             !ModsConfig.BiotechActive)
             return;
 
+        int totalPollution = map.pollutionGrid.TotalPollution;
+        if (totalPollution <= 0)
+        {
+            hasMeshGeometry = false;
+            glows.Clear();
+            lastTotalPollution = 0;
+            return;
+        }
+
         CellRect viewRect = Find.CameraDriver.CurrentViewRect.ExpandedBy(2);
         int tick = Find.TickManager.TicksGame;
+        bool paused = Find.TickManager.Paused;
         float now = Time.realtimeSinceStartup;
-        // Hug the ground just above floors/pollution/filth and underneath pawns, items, and trees.
-        float altitude = AltitudeLayer.Filth.AltitudeFor() + 0.03f;
 
-        vertices.Clear();
-        uvs.Clear();
-        triangles.Clear();
-        glows.Clear();
+        bool viewChanged = viewRect != lastViewRect;
+        bool pollutionChanged = totalPollution != lastTotalPollution;
+        bool tickElapsed = tick < lastStateTick || (tick - lastStateTick) >= StateUpdateIntervalTicks;
+
+        if (stateDirty || viewChanged || pollutionChanged || (!paused && tickElapsed))
+        {
+            UpdateVisibleState(viewRect, tick);
+            lastStateTick = tick;
+            lastTotalPollution = totalPollution;
+            lastViewRect = viewRect;
+            stateDirty = false;
+            meshDirty = true;
+        }
+
+        if (meshDirty || (!paused && hasMeshGeometry && (now - lastMeshBuildTime) >= MeshRefreshIntervalSeconds))
+        {
+            RebuildBatchMesh(viewRect, now);
+            lastMeshBuildTime = now;
+            meshDirty = false;
+        }
+
+        if (!hasMeshGeometry && glows.Count == 0)
+            return;
+
+        EnsureResources();
+
+        if (hasMeshGeometry && batchMesh != null)
+            Graphics.DrawMesh(batchMesh, Matrix4x4.identity, ribbonMaterial, 0);
+
+        if (glows.Count > 0)
+        {
+            glowProps ??= new MaterialPropertyBlock();
+            for (int i = 0; i < glows.Count; i++)
+            {
+                GlowDraw g = glows[i];
+                glowProps.SetColor(ShaderPropertyIDs.Color, g.Color);
+                Graphics.DrawMesh(MeshPool.plane10, g.Matrix, softGlowMaterial, 0, null, 0, glowProps);
+            }
+        }
+    }
+
+    private void UpdateVisibleState(CellRect viewRect, int tick)
+    {
         winnersByCell.Clear();
+        visibleCandidates.Clear();
 
-        // Pass 1: update active pump state and resolve contested squares across
-        // all terraformers on the map so only the one reaching a cell first draws.
+        // Any drawn terraformer is within viewRect + maxPumpRadius; its target cell
+        // is within viewRect + 2*maxPumpRadius; any competing terraformer that could
+        // contest that target cell must be within viewRect + 3*maxPumpRadius.
+        int queryPad = maxPumpRadius * 3;
+        int queryMinX = viewRect.minX - queryPad;
+        int queryMaxX = viewRect.maxX + queryPad;
+        int queryMinZ = viewRect.minZ - queryPad;
+        int queryMaxZ = viewRect.maxZ + queryPad;
+
+        PollutionGrid pollutionGrid = map.pollutionGrid;
+
+        // Pass 1: update active pump state and resolve contested squares for
+        // terraformers that can affect the visible viewport.
         for (int i = entries.Count - 1; i >= 0; i--)
         {
             TendrilEntry entry = entries[i];
+            IntVec3 pos = entry.Position;
+            if (pos.x < queryMinX || pos.x > queryMaxX ||
+                pos.z < queryMinZ || pos.z > queryMaxZ)
+                continue;
+
             Building_PoluxRootEnricher tf = entry.Terraformer;
             if (tf == null || tf.Destroyed || !tf.Spawned || tf.Map != map)
             {
@@ -220,19 +315,23 @@ public sealed class PoluxTerraformerTendrilRenderer
                 continue;
 
             entry.PumpRadius = props.radius;
+            int ceilRadius = Mathf.CeilToInt(props.radius);
+            if (ceilRadius > maxPumpRadius)
+                maxPumpRadius = ceilRadius;
+
             entry.Progress = progress;
             entry.TicksLeft = ticksLeft;
 
-            if (tick >= entry.NextTargetScanTick ||
-                !entry.TargetCell.IsValid ||
-                !map.pollutionGrid.IsPolluted(entry.TargetCell))
+            bool targetCleaned = entry.TargetCell.IsValid && !pollutionGrid.IsPolluted(entry.TargetCell);
+            if (targetCleaned || tick >= entry.NextTargetScanTick)
             {
-                entry.NextTargetScanTick = tick + TargetRefreshInterval;
                 entry.Operational = PoluxWasteUtility.IsOperational(map, tree, props);
-                IntVec3 pos = tf.Position;
                 IntVec3 nextTarget = entry.Operational
                     ? FindNextPollutedCell(map, pos, props.radius)
                     : IntVec3.Invalid;
+
+                int stagger = tf.thingIDNumber & 15;
+                entry.NextTargetScanTick = tick + (nextTarget.IsValid ? TargetRefreshInterval : IdleTargetRefreshInterval) + stagger;
 
                 if (nextTarget != entry.TargetCell)
                 {
@@ -246,6 +345,7 @@ public sealed class PoluxTerraformerTendrilRenderer
                 continue;
 
             entry.ActiveThisFrame = true;
+            visibleCandidates.Add(entry);
 
             if (!winnersByCell.TryGetValue(entry.TargetCell, out TendrilEntry currentWinner) ||
                 IsEarlierArrival(entry, currentWinner))
@@ -253,18 +353,27 @@ public sealed class PoluxTerraformerTendrilRenderer
                 winnersByCell[entry.TargetCell] = entry;
             }
         }
+    }
+
+    private void RebuildBatchMesh(CellRect viewRect, float now)
+    {
+        // Hug the ground just above floors/pollution/filth and underneath pawns, items, and trees.
+        float altitude = AltitudeLayer.Filth.AltitudeFor() + 0.03f;
+
+        vertices.Clear();
+        uvs.Clear();
+        triangles.Clear();
+        glows.Clear();
 
         // Pass 2: frustum-cull and emit geometry only for the winning root per cell.
-        for (int i = 0; i < entries.Count; i++)
+        for (int i = 0; i < visibleCandidates.Count; i++)
         {
             if (vertices.Count >= MaxBatchVertices)
                 break;
 
-            TendrilEntry entry = entries[i];
-            Building_PoluxRootEnricher tf = entry.Terraformer;
-
+            TendrilEntry entry = visibleCandidates[i];
             int cullPad = entry.PumpRadius > 0f ? Mathf.CeilToInt(entry.PumpRadius) : 9;
-            IntVec3 pos = tf.Position;
+            IntVec3 pos = entry.Position;
             if (pos.x + cullPad < viewRect.minX || pos.x - cullPad > viewRect.maxX ||
                 pos.z + cullPad < viewRect.minZ || pos.z - cullPad > viewRect.maxZ)
                 continue;
@@ -290,11 +399,6 @@ public sealed class PoluxTerraformerTendrilRenderer
             }
         }
 
-        if (vertices.Count == 0 && glows.Count == 0)
-            return;
-
-        EnsureResources();
-
         if (vertices.Count > 0)
         {
             if (batchMesh == null)
@@ -307,23 +411,11 @@ public sealed class PoluxTerraformerTendrilRenderer
             batchMesh.SetVertices(vertices);
             batchMesh.SetUVs(0, uvs);
             batchMesh.SetTriangles(triangles, 0);
-
-            Graphics.DrawMesh(batchMesh, Matrix4x4.identity, ribbonMaterial, 0);
+            hasMeshGeometry = true;
         }
-
-        if (glows.Count > 0)
+        else
         {
-            glowProps ??= new MaterialPropertyBlock();
-            for (int i = 0; i < glows.Count; i++)
-            {
-                GlowDraw g = glows[i];
-                glowProps.SetColor(ShaderPropertyIDs.Color, g.Color);
-                Matrix4x4 matrix = Matrix4x4.TRS(
-                    new Vector3(g.Pos.x, g.Altitude, g.Pos.y),
-                    Quaternion.identity,
-                    new Vector3(g.Size, 1f, g.Size));
-                Graphics.DrawMesh(MeshPool.plane10, matrix, softGlowMaterial, 0, null, 0, glowProps);
-            }
+            hasMeshGeometry = false;
         }
     }
 
@@ -430,15 +522,28 @@ public sealed class PoluxTerraformerTendrilRenderer
 
     private static IntVec3 FindNextPollutedCell(Map map, IntVec3 origin, float radius)
     {
-        if (map?.pollutionGrid == null || radius <= 0f)
+        PollutionGrid grid = map?.pollutionGrid;
+        if (grid == null || radius <= 0f)
             return IntVec3.Invalid;
 
         int count = GenRadial.NumCellsInRadius(radius);
+        IntVec3[] pattern = GenRadial.RadialPattern;
+        int sizeX = map.Size.x;
+        int sizeZ = map.Size.z;
+        int ox = origin.x;
+        int oz = origin.z;
+
         for (int i = 0; i < count; i++)
         {
-            IntVec3 cell = origin + GenRadial.RadialPattern[i];
-            if (cell.InBounds(map) && map.pollutionGrid.IsPolluted(cell))
-                return cell;
+            IntVec3 offset = pattern[i];
+            int cx = ox + offset.x;
+            int cz = oz + offset.z;
+            if ((uint)cx < (uint)sizeX && (uint)cz < (uint)sizeZ)
+            {
+                IntVec3 cell = new IntVec3(cx, 0, cz);
+                if (grid.IsPolluted(cell))
+                    return cell;
+            }
         }
         return IntVec3.Invalid;
     }
@@ -491,6 +596,7 @@ public sealed class PoluxTerraformerTendrilRenderer
             entry.MainPoints[i] = p0 + delta * t + perp * (wiggle * envelope);
             entry.MainKnotWidth[i] = 0.92f + 0.16f * (0.5f + 0.5f * HashToSigned(seed + i * 131 + 11));
         }
+        ComputePolylineNormals(entry.MainPoints, entry.MainNormals, MainPointCount);
 
         // Generate 2 to 5 staggered lateral rootlets depending on distance.
         int desiredBranches = Mathf.Clamp(Mathf.RoundToInt(dist * 0.72f), 2, MaxBranches);
@@ -531,6 +637,7 @@ public sealed class PoluxTerraformerTendrilRenderer
                 cursor += curDir * segLen;
                 branch.Points[j] = cursor;
             }
+            ComputePolylineNormals(branch.Points, branch.Normals, BranchPointCount);
         }
 
         // Terminal grasping rootlets that curl gently into the polluted tile as the root arrives.
@@ -554,6 +661,20 @@ public sealed class PoluxTerraformerTendrilRenderer
                 cursor += curDir * segLen;
                 rootlet.Points[j] = cursor;
             }
+            ComputePolylineNormals(rootlet.Points, rootlet.Normals, TipRootletPointCount);
+        }
+    }
+
+    private static void ComputePolylineNormals(Vector2[] points, Vector2[] normals, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            Vector2 prev = i > 0 ? points[i - 1] : points[i];
+            Vector2 next = i < count - 1 ? points[i + 1] : points[i];
+            Vector2 d = next - prev;
+            float mag = d.magnitude;
+            Vector2 tangent = mag > 0.0001f ? d / mag : Vector2.right;
+            normals[i] = new Vector2(-tangent.y, tangent.x);
         }
     }
 
@@ -615,6 +736,7 @@ public sealed class PoluxTerraformerTendrilRenderer
         // Primary slender root creeping across the ground toward the polluted tile.
         EmitPolylineRoot(
             entry.MainPoints,
+            entry.MainNormals,
             MainPointCount,
             entry.MainKnotWidth,
             grow,
@@ -641,6 +763,7 @@ public sealed class PoluxTerraformerTendrilRenderer
             float tipColor = Mathf.Clamp01(forkColor + bGrow * 0.24f);
             EmitPolylineRoot(
                 branch.Points,
+                branch.Normals,
                 BranchPointCount,
                 knotWidths: null,
                 bGrow,
@@ -662,6 +785,7 @@ public sealed class PoluxTerraformerTendrilRenderer
                 TipRootlet rootlet = entry.TipRootlets[r];
                 EmitPolylineRoot(
                     rootlet.Points,
+                    rootlet.Normals,
                     TipRootletPointCount,
                     knotWidths: null,
                     graspGrow,
@@ -680,12 +804,14 @@ public sealed class PoluxTerraformerTendrilRenderer
         float breath = 0.88f + 0.14f * Mathf.Sin(now * 3.4f + entry.PhaseOffset);
         Color tipCol = EvaluateRootColor(Mathf.Clamp01(grow * 1.08f));
         tipCol.a = 0.48f;
+        float glowSize = Mathf.Lerp(0.18f, 0.32f, grow) * breath;
         glows.Add(new GlowDraw
         {
-            Pos = tipPos,
-            Size = Mathf.Lerp(0.18f, 0.32f, grow) * breath,
-            Color = tipCol,
-            Altitude = altitude + 0.008f
+            Matrix = Matrix4x4.TRS(
+                new Vector3(tipPos.x, altitude + 0.008f, tipPos.y),
+                Quaternion.identity,
+                new Vector3(glowSize, 1f, glowSize)),
+            Color = tipCol
         });
     }
 
@@ -712,17 +838,20 @@ public sealed class PoluxTerraformerTendrilRenderer
 
         Color tipCol = EvaluateRootColor(colorU);
         tipCol.a = 0.45f;
+        float glowSize = Mathf.Lerp(0.24f, 0.40f, grow);
         glows.Add(new GlowDraw
         {
-            Pos = entry.Origin2D,
-            Size = Mathf.Lerp(0.24f, 0.40f, grow),
-            Color = tipCol,
-            Altitude = altitude + 0.01f
+            Matrix = Matrix4x4.TRS(
+                new Vector3(entry.Origin2D.x, altitude + 0.01f, entry.Origin2D.y),
+                Quaternion.identity,
+                new Vector3(glowSize, 1f, glowSize)),
+            Color = tipCol
         });
     }
 
     private void EmitPolylineRoot(
         Vector2[] points,
+        Vector2[] normals,
         int pointCount,
         float[] knotWidths,
         float fraction,
@@ -743,22 +872,24 @@ public sealed class PoluxTerraformerTendrilRenderer
             return;
 
         int baseVert = vertices.Count;
+        float invScaledEnd = scaledEnd > 0.0001f ? 1f / scaledEnd : 0f;
+        float timePhase = phaseOffset - now * 2.4f;
+        float widthDelta = tipHalfWidth - baseHalfWidth;
+        float colorDelta = endColorU - startColorU;
 
         for (int i = 0; i <= totalSegments; i++)
         {
             Vector2 pos;
-            Vector2 tangent;
+            Vector2 normal;
             float knot;
+            float u;
 
             if (i <= fullSegs)
             {
                 pos = points[i];
+                normal = normals[i];
                 knot = knotWidths != null ? knotWidths[i] : 1f;
-                Vector2 prev = i > 0 ? points[i - 1] : pos;
-                Vector2 next = i < pointCount - 1 ? points[i + 1] : pos;
-                Vector2 d = next - prev;
-                float mag = d.magnitude;
-                tangent = mag > 0.0001f ? d / mag : Vector2.right;
+                u = i * invScaledEnd;
             }
             else
             {
@@ -768,18 +899,15 @@ public sealed class PoluxTerraformerTendrilRenderer
                 knot = knotWidths != null ? Mathf.Lerp(knotWidths[fullSegs], knotWidths[fullSegs + 1], tipFrac) : 1f;
                 Vector2 d = b - a;
                 float mag = d.magnitude;
-                tangent = mag > 0.0001f ? d / mag : Vector2.right;
+                normal = mag > 0.0001f ? new Vector2(-d.y / mag, d.x / mag) : Vector2.up;
+                u = 1f;
             }
 
-            Vector2 normal = new Vector2(-tangent.y, tangent.x);
-            float u = i <= fullSegs
-                ? (scaledEnd > 0.0001f ? i / scaledEnd : 0f)
-                : 1f;
-
             // Slow, organic sap-flow pulse creeping from collar -> tip (not a fast sci-fi strobe).
-            float sapPulse = 0.90f + 0.14f * Mathf.Sin(u * 9.0f - now * 2.4f + phaseOffset);
-            float halfW = Mathf.Lerp(baseHalfWidth, tipHalfWidth, Mathf.Pow(u, 0.85f)) * knot * sapPulse;
-            float colorU = Mathf.Lerp(startColorU, endColorU, u);
+            float sapPulse = 0.90f + 0.14f * Mathf.Sin(u * 9.0f + timePhase);
+            float taper = u * (1.24f - 0.24f * u);
+            float halfW = (baseHalfWidth + widthDelta * taper) * knot * sapPulse;
+            float colorU = startColorU + colorDelta * u;
 
             AddRibbonStation(pos, normal, halfW, colorU, altitude);
         }

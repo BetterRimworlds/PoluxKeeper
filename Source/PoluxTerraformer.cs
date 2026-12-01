@@ -464,6 +464,8 @@ public class Building_PoluxRootEnricher : Building
 
     private Plant cachedTree;
     private CompPollutionPump cachedPump;
+    private CompProperties_PollutionPump cachedPumpProps;
+    private int nextNullTreeLookupTick = -1;
     private bool replantTaskDirty = true;
 
     public int TotalPacksApplied => totalPacksApplied;
@@ -530,6 +532,25 @@ public class Building_PoluxRootEnricher : Building
         }
     }
 
+    private Plant RefreshCachedTree(bool allowNullCooldown)
+    {
+        Plant currentTree = cachedTree;
+        if (currentTree == null || currentTree.Destroyed || !currentTree.Spawned ||
+            currentTree.Map != Map || currentTree.Position != Position)
+        {
+            int nowTick = Find.TickManager.TicksGame;
+            if (allowNullCooldown && currentTree == null && nowTick < nextNullTreeLookupTick)
+                return null;
+
+            currentTree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
+            cachedTree = currentTree;
+            cachedPump = currentTree?.GetComp<CompPollutionPump>();
+            cachedPumpProps = cachedPump != null ? PoluxWasteUtility.PumpProps(currentTree) : null;
+            nextNullTreeLookupTick = currentTree == null ? nowTick + 30 : -1;
+        }
+        return currentTree;
+    }
+
     internal bool TryGetTendrilPumpState(
         out Plant tree,
         out CompProperties_PollutionPump props,
@@ -544,20 +565,10 @@ public class Building_PoluxRootEnricher : Building
         if (!Spawned || Map == null || TicksUntilPumpRef == null)
             return false;
 
-        Plant currentTree = cachedTree;
-        if (currentTree == null || currentTree.Destroyed || !currentTree.Spawned ||
-            currentTree.Map != Map || currentTree.Position != Position)
-        {
-            currentTree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
-            cachedTree = currentTree;
-            cachedPump = currentTree?.GetComp<CompPollutionPump>();
-        }
-
-        if (currentTree == null || cachedPump == null)
-            return false;
-
-        CompProperties_PollutionPump pumpProps = PoluxWasteUtility.PumpProps(currentTree);
-        if (pumpProps == null || pumpProps.intervalTicks <= 0 || pumpProps.radius <= 0f)
+        Plant currentTree = RefreshCachedTree(allowNullCooldown: true);
+        CompProperties_PollutionPump pumpProps = cachedPumpProps;
+        if (currentTree == null || cachedPump == null || pumpProps == null ||
+            pumpProps.intervalTicks <= 0 || pumpProps.radius <= 0f)
             return false;
 
         ticksLeft = TicksUntilPumpRef(cachedPump);
@@ -582,14 +593,7 @@ public class Building_PoluxRootEnricher : Building
         if (TicksUntilPumpRef == null || !this.IsHashIntervalTick(PumpPollInterval))
             return;
 
-        Plant tree = cachedTree;
-        if (tree == null || tree.Destroyed || !tree.Spawned || tree.Map != Map || tree.Position != Position)
-        {
-            tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
-            cachedTree = tree;
-            cachedPump = tree?.GetComp<CompPollutionPump>();
-        }
-
+        Plant tree = RefreshCachedTree(allowNullCooldown: false);
         if (tree == null)
         {
             trackedTreeId = -1;
@@ -659,13 +663,7 @@ public class Building_PoluxRootEnricher : Building
 
     private void SyncReplantTask()
     {
-        Plant tree = cachedTree;
-        if (tree == null || tree.Destroyed || !tree.Spawned || tree.Map != Map || tree.Position != Position)
-        {
-            tree = PoluxTerraformerUtility.FindPoluxTreeAt(Map, Position);
-            cachedTree = tree;
-            cachedPump = tree?.GetComp<CompPollutionPump>();
-        }
+        Plant tree = RefreshCachedTree(allowNullCooldown: false);
 
         if (tree != null)
         {
