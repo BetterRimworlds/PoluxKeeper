@@ -84,6 +84,26 @@ public sealed class PoluxCleaningCoordinator
         return coordinator != null && coordinator.initialized && coordinator.IsEnrolled(plant);
     }
 
+    internal static bool TryGetInspectLineForPump(CompPollutionPump pump, out string line)
+    {
+        line = null;
+        if (!HooksReady || pump?.parent is not Plant plant)
+            return false;
+        if (plant.def != PoluxWasteUtility.TreeDef)
+            return false;
+
+        Map map = plant.Map;
+        if (map == null)
+            return false;
+
+        PoluxCleaningCoordinator coordinator = TryGetForMap(map);
+        if (coordinator == null || !coordinator.initialized)
+            return false;
+
+        line = coordinator.GetInspectLine(plant);
+        return !string.IsNullOrEmpty(line);
+    }
+
     internal sealed class RingEntry
     {
         public int RingId;
@@ -663,7 +683,22 @@ public sealed class PoluxCleaningCoordinator
             return null;
 
         int now = Find.TickManager?.TicksGame ?? 0;
+        return FormatInspectLine(entry, now);
+    }
 
+    public string GetInspectLine(Plant tree)
+    {
+        if (!initialized || tree == null)
+            return null;
+        if (!ringsByTreeId.TryGetValue(tree.thingIDNumber, out RingEntry entry) || !entry.IsPairActive)
+            return null;
+
+        int now = Find.TickManager?.TicksGame ?? 0;
+        return FormatInspectLine(entry, now);
+    }
+
+    private string FormatInspectLine(RingEntry entry, int now)
+    {
         if (entry.HasClaim)
         {
             int remaining = Math.Max(0, entry.DueTick - now);
@@ -1368,6 +1403,20 @@ internal static class CompPollutionPumpTickPatch
     private static bool Prefix(CompPollutionPump __instance)
     {
         return !PoluxCleaningCoordinator.ShouldBypassVanillaPump(__instance);
+    }
+}
+
+[HarmonyPatch(typeof(CompPollutionPump), nameof(CompPollutionPump.CompInspectStringExtra))]
+internal static class CompPollutionPumpInspectPatch
+{
+    private static bool Prefix(CompPollutionPump __instance, ref string __result)
+    {
+        if (PoluxCleaningCoordinator.TryGetInspectLineForPump(__instance, out string line))
+        {
+            __result = line;
+            return false;
+        }
+        return true;
     }
 }
 
