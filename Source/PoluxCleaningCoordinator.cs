@@ -304,7 +304,11 @@ public sealed class PoluxCleaningCoordinator
 
     public bool IsEnrolled(Plant tree)
     {
-        return initialized && tree != null && ringsByTreeId.ContainsKey(tree.thingIDNumber);
+        return initialized &&
+               tree != null &&
+               ringsByTreeId.TryGetValue(tree.thingIDNumber, out RingEntry entry) &&
+               ReferenceEquals(entry.Tree, tree) &&
+               entry.IsPairActive;
     }
 
     public bool IsEnrolled(Building_PoluxRootEnricher terraformer)
@@ -429,12 +433,12 @@ public sealed class PoluxCleaningCoordinator
                 entry.NextAllowedCleanTick = saved.nextAllowedCleanTick;
                 entry.Blocked = saved.blocked;
                 entry.PrimingPath = saved.primingPath;
-                if (entry.IsPairActive)
+                if (IsReadyToIndex(entry))
                     IndexFootprint(entry);
                 if (entry.PollutedCount == 0)
                     entry.Blocked = false;
             }
-            else if (!hasCoordinatedSaveData && entry.IsPairActive)
+            else if (!hasCoordinatedSaveData && IsReadyToIndex(entry))
             {
                 // Existing save with no coordinated state: seed from vanilla pump remaining time.
                 int vanillaRemaining = TicksUntilPumpRef(entry.Pump);
@@ -443,7 +447,7 @@ public sealed class PoluxCleaningCoordinator
                 IndexFootprint(entry);
                 entry.PrimingPath = entry.PollutedCount == 0;
             }
-            else if (entry.IsPairActive)
+            else if (IsReadyToIndex(entry))
             {
                 IndexFootprint(entry);
             }
@@ -510,7 +514,7 @@ public sealed class PoluxCleaningCoordinator
         if (tree != null)
         {
             AttachTreeToRing(entry, tree);
-            if (entry.Tree != null && entry.Pump != null)
+            if (IsReadyToIndex(entry))
             {
                 // A ring reinstalled on a tree keeps that tree's vanilla pump
                 // cooldown instead of restarting with an immediate clean.
@@ -580,7 +584,7 @@ public sealed class PoluxCleaningCoordinator
             return;
 
         AttachTreeToRing(entry, plant);
-        if (entry.IsPairActive)
+        if (IsReadyToIndex(entry))
         {
             IndexFootprint(entry);
             if (entry.PollutedCount > 0)
@@ -784,6 +788,11 @@ public sealed class PoluxCleaningCoordinator
         ringsById[entry.RingId] = entry;
         ringsByPos[entry.Position] = entry;
         return entry;
+    }
+
+    private static bool IsReadyToIndex(RingEntry entry)
+    {
+        return entry.HasRing && entry.HasTree && entry.Pump != null && entry.PumpProps != null;
     }
 
     private void AttachTreeToRing(RingEntry entry, Plant tree)
