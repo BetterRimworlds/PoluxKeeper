@@ -2,6 +2,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- Workaround for SHA-256 Git repositories -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <TargetFramework>net48</TargetFramework>
     <LangVersion>10</LangVersion>
 
