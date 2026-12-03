@@ -500,6 +500,7 @@ public sealed class PoluxCleaningCoordinator
         if (!initialized || terraformer == null || terraformer.Destroyed || !terraformer.Spawned)
             return;
 
+        bool isNewRing = !ringsById.ContainsKey(terraformer.thingIDNumber);
         RingEntry entry = CreateOrGetRingEntry(terraformer);
         RecomputePhasesForGridChange(entry);
 
@@ -509,7 +510,18 @@ public sealed class PoluxCleaningCoordinator
             AttachTreeToRing(entry, tree);
             if (entry.IsPairActive)
             {
+                if (isNewRing && entry.Pump != null && TicksUntilPumpRef != null)
+                {
+                    int now = Find.TickManager?.TicksGame ?? 0;
+                    int vanillaRemaining = TicksUntilPumpRef(entry.Pump);
+                    int clamped = Mathf.Clamp(vanillaRemaining, PrimeTicks, VanillaMaxClampTicks);
+                    entry.NextAllowedCleanTick = now + clamped;
+                }
+
                 IndexFootprint(entry);
+                if (isNewRing)
+                    entry.PrimingPath = entry.PollutedCount == 0;
+
                 if (entry.PollutedCount > 0)
                 {
                     if (PoluxWasteUtility.IsOperational(map, entry.Tree, entry.PumpProps))
