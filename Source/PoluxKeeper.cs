@@ -42,17 +42,26 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxSeedPlantHotkeyPatch));
         ApplyPatch(harmony, typeof(PoluxFarZoomMarkersHudTogglePatch));
         ApplyPatch(harmony, typeof(PoluxPipelineIdeoBuildPatch));
+
+        bool pumpTickPatched = ApplyPatch(harmony, typeof(CompPollutionPumpTickPatch));
+        bool gridSetPatched = ApplyPatch(harmony, typeof(PollutionGridSetPollutedPatch));
+        PoluxCleaningCoordinator.HooksReady =
+            pumpTickPatched &&
+            gridSetPatched &&
+            PoluxCleaningCoordinator.TicksUntilPumpRef != null;
     }
 
-    private static void ApplyPatch(Harmony harmony, Type patch)
+    private static bool ApplyPatch(Harmony harmony, Type patch)
     {
         try
         {
             harmony.CreateClassProcessor(patch).Patch();
+            return true;
         }
         catch (Exception exception)
         {
             Log.Error($"[PoluxKeeper] Could not apply {patch.Name}: {exception}");
+            return false;
         }
     }
 

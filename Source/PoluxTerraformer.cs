@@ -515,12 +515,14 @@ public class Building_PoluxRootEnricher : Building
         PoluxTreeMapComponent comp = map.GetComponent<PoluxTreeMapComponent>();
         comp?.Waste.NotifyAutomationChanged(tree);
         comp?.Tendrils.Register(this);
+        comp?.Cleaning.NotifyTerraformerSpawned(this);
     }
 
     public override void DeSpawn(DestroyMode mode = DestroyMode.Vanish)
     {
         Map map = Map;
         IntVec3 pos = Position;
+        map?.GetComponent<PoluxTreeMapComponent>()?.Cleaning.NotifyTerraformerRemoved(this);
         base.DeSpawn(mode);
         if (map != null)
         {
@@ -554,15 +556,30 @@ public class Building_PoluxRootEnricher : Building
     internal bool TryGetTendrilPumpState(
         out Plant tree,
         out CompProperties_PollutionPump props,
+        out IntVec3 claimedTarget,
+        out bool isCoordinated,
         out float progress,
         out int ticksLeft)
     {
         tree = null;
         props = null;
+        claimedTarget = IntVec3.Invalid;
+        isCoordinated = false;
         progress = 0f;
         ticksLeft = int.MaxValue;
 
-        if (!Spawned || Map == null || TicksUntilPumpRef == null)
+        if (!Spawned || Map == null)
+            return false;
+
+        PoluxCleaningCoordinator cleaning = Map.GetComponent<PoluxTreeMapComponent>()?.Cleaning;
+        if (cleaning != null &&
+            cleaning.TryGetTendrilState(this, out tree, out props, out claimedTarget, out progress, out ticksLeft))
+        {
+            isCoordinated = true;
+            return true;
+        }
+
+        if (TicksUntilPumpRef == null)
             return false;
 
         Plant currentTree = RefreshCachedTree(allowNullCooldown: true);
@@ -578,6 +595,19 @@ public class Building_PoluxRootEnricher : Building
         return true;
     }
 
+    internal void HandleSuccessfulClean()
+    {
+        Map.GetComponent<PoluxTreeMapComponent>()?.Tendrils.NotifyPollutionConsumed(this);
+        int packs = FertilizerSpreadMath.PacksPerPollutionUnit;
+        int strikes = PoluxFertilizerSpread.Rehabilitate(
+            Map, Position, packs, out bool attempted);
+        totalPollutionProcessed++;
+        if (strikes > 0)
+            totalPacksApplied += packs;
+        else if (attempted)
+            EjectFertilizerPacks(packs);
+    }
+
     protected override void Tick()
     {
         base.Tick();
@@ -591,6 +621,9 @@ public class Building_PoluxRootEnricher : Building
         }
 
         if (TicksUntilPumpRef == null || !this.IsHashIntervalTick(PumpPollInterval))
+            return;
+
+        if (Map.GetComponent<PoluxTreeMapComponent>()?.Cleaning.IsEnrolled(this) == true)
             return;
 
         Plant tree = RefreshCachedTree(allowNullCooldown: false);
@@ -614,17 +647,7 @@ public class Building_PoluxRootEnricher : Building
         }
 
         if (currentTicks > lastTicksUntilPump)
-        {
-            Map.GetComponent<PoluxTreeMapComponent>()?.Tendrils.NotifyPollutionConsumed(this);
-            int packs = FertilizerSpreadMath.PacksPerPollutionUnit;
-            int strikes = PoluxFertilizerSpread.Rehabilitate(
-                Map, Position, packs, out bool attempted);
-            totalPollutionProcessed++;
-            if (strikes > 0)
-                totalPacksApplied += packs;
-            else if (attempted)
-                EjectFertilizerPacks(packs);
-        }
+            HandleSuccessfulClean();
 
         lastTicksUntilPump = currentTicks;
     }
@@ -720,10 +743,18 @@ public class Building_PoluxRootEnricher : Building
         if (!string.IsNullOrEmpty(biomeProgress))
             status += "\n" + biomeProgress;
 
-        CompPollutionPump pump = tree?.GetComp<CompPollutionPump>();
-        string pumpInspect = pump?.CompInspectStringExtra();
-        if (!string.IsNullOrEmpty(pumpInspect))
-            status += "\n" + pumpInspect;
+        string coordinatedInspect = Map?.GetComponent<PoluxTreeMapComponent>()?.Cleaning.GetInspectLine(this);
+        if (!string.IsNullOrEmpty(coordinatedInspect))
+        {
+            status += "\n" + coordinatedInspect;
+        }
+        else
+        {
+            CompPollutionPump pump = tree?.GetComp<CompPollutionPump>();
+            string pumpInspect = pump?.CompInspectStringExtra();
+            if (!string.IsNullOrEmpty(pumpInspect))
+                status += "\n" + pumpInspect;
+        }
 
         string result = string.IsNullOrEmpty(baseText) ? status : baseText + "\n" + status;
 

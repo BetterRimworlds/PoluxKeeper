@@ -94,4 +94,10 @@
 	<PoluxKeeper_BiomeChangedLetter>Polux terraforming has restored enough fertile ground ({2}% ground cover) to transform this colony's biome from {0} to {1}.\n\nWild plants, wildlife, and weather patterns will gradually shift to match the new biome, and the world map now reflects the restored terrain.</PoluxKeeper_BiomeChangedLetter>
 	<PoluxKeeper_BiomeProgress>Biome restoration: {1}% / {2}% ground cover toward {0}</PoluxKeeper_BiomeProgress>
 	<PoluxKeeper_BiomeProgressBlockedByPollution>Biome restoration: {1}% / {2}% ground cover toward {0} (clean pollution below {4}%, currently {3}%)</PoluxKeeper_BiomeProgressBlockedByPollution>
+	<PoluxKeeper_CoordinatedPrimed>Coordinated cleanup: primed ({0} on spill)</PoluxKeeper_CoordinatedPrimed>
+	<PoluxKeeper_CoordinatedPriming>Coordinated cleanup: priming ({0} until ready)</PoluxKeeper_CoordinatedPriming>
+	<PoluxKeeper_CoordinatedScheduled>Coordinated cleanup: cleaning in {0}</PoluxKeeper_CoordinatedScheduled>
+	<PoluxKeeper_CoordinatedBlocked>Coordinated cleanup: blocked by artificial buildings</PoluxKeeper_CoordinatedBlocked>
+	<PoluxKeeper_CoordinatedWaitingOverlap>Coordinated cleanup: dormant (nearby pollution claimed by another ring)</PoluxKeeper_CoordinatedWaitingOverlap>
+	<PoluxKeeper_GrowthPausedDormant>Growth paused while dormant</PoluxKeeper_GrowthPausedDormant>
 </LanguageData>
