@@ -229,7 +229,21 @@ public static class PoluxTerraformerUtility
     // lets the player cancel it.
     public static bool MarkReplantTask(Map map, IntVec3 cell)
     {
+        return MarkReplantTask(map, cell, out _);
+    }
+
+    public static bool MarkReplantTask(Map map, IntVec3 cell, out Thing markedSeed)
+    {
+        markedSeed = null;
         if (map == null || !cell.IsValid)
+            return false;
+
+        ThingDef seed = SeedDef;
+        if (seed == null)
+            return false;
+
+        List<Thing> seeds = map.listerThings.ThingsOfDef(seed);
+        if (seeds.Count == 0)
             return false;
 
         ThingDef tree = PoluxWasteUtility.TreeDef;
@@ -240,11 +254,6 @@ public static class PoluxTerraformerUtility
             return false;
         }
 
-        ThingDef seed = SeedDef;
-        if (seed == null)
-            return false;
-
-        List<Thing> seeds = map.listerThings.ThingsOfDef(seed);
         for (int i = 0; i < seeds.Count; i++)
         {
             Thing thing = seeds[i];
@@ -256,11 +265,15 @@ public static class PoluxTerraformerUtility
             if (plantable == null)
                 continue;
             if (plantable.PlantCells.Contains(cell))
+            {
+                markedSeed = thing;
                 return true;
+            }
             if (plantable.PlantCells.Count >= thing.stackCount)
                 continue;
 
             plantable.PlantCells.Add(cell);
+            markedSeed = thing;
             return true;
         }
         return false;
@@ -438,6 +451,8 @@ public class Building_PoluxRootEnricher : Building
 
     private const int MechaniteInterval = 250;
     private const int PumpPollInterval = 30;
+    private const int ReplantScanRetryTicks = 500;
+    private const int ReplantValidateTicks = 2500;
     private const float MechaniteDamage = 1f;
 
     private static ThingDef mechaniteMoteDef;
@@ -467,6 +482,9 @@ public class Building_PoluxRootEnricher : Building
     private CompProperties_PollutionPump cachedPumpProps;
     private int nextNullTreeLookupTick = -1;
     private bool replantTaskDirty = true;
+    private Thing cachedReplantSeed;
+    private int nextReplantTaskScanTick;
+    private int nextReplantTaskValidateTick;
 
     public int TotalPacksApplied => totalPacksApplied;
     private bool wasteRuptureFailed;
@@ -510,6 +528,11 @@ public class Building_PoluxRootEnricher : Building
                 PoluxTerraformerUtility.CountOverlappingOtherPoluxTrees(map, Position) >= 2;
             wasteRuptureFailed = false;
         }
+
+        cachedReplantSeed = null;
+        replantTaskDirty = true;
+        nextReplantTaskScanTick = 0;
+        nextReplantTaskValidateTick = 0;
 
         Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(map, Position);
         PoluxTreeMapComponent comp = map.GetComponent<PoluxTreeMapComponent>();
@@ -684,6 +707,19 @@ public class Building_PoluxRootEnricher : Building
         }
     }
 
+    // Called by the map coordinator on a rotating budget. Coordinated
+    // terraformers are removed from the normal tick list, so this preserves
+    // their periodic footprint and replant maintenance without a per-tick
+    // callback per building.
+    internal void CoordinatorMaintenance()
+    {
+        if (!Spawned || Map == null)
+            return;
+
+        PoisonBlockingGrowth();
+        SyncReplantTask();
+    }
+
     private void SyncReplantTask()
     {
         Plant tree = RefreshCachedTree(allowNullCooldown: false);
@@ -695,11 +731,61 @@ public class Building_PoluxRootEnricher : Building
                 PoluxTerraformerUtility.ClearReplantTask(Map, Position);
                 replantTaskDirty = false;
             }
+            cachedReplantSeed = null;
             return;
         }
 
-        PoluxTerraformerUtility.MarkReplantTask(Map, Position);
-        replantTaskDirty = true;
+        int now = Find.TickManager?.TicksGame ?? 0;
+
+        // The common steady state is a task that has already been marked. Check
+        // the cached seed directly, and only re-run the expensive cell
+        // validation occasionally so a harvested grove does not rescan every
+        // stored seed for every empty harness every few seconds.
+        if (replantTaskDirty && IsCachedReplantSeedValid())
+        {
+            if (now < nextReplantTaskValidateTick)
+                return;
+        }
+        else if (now < nextReplantTaskScanTick)
+        {
+            return;
+        }
+
+        if (PoluxTerraformerUtility.MarkReplantTask(Map, Position, out Thing seed) &&
+            seed != null)
+        {
+            cachedReplantSeed = seed;
+            replantTaskDirty = true;
+            nextReplantTaskScanTick = now + ReplantScanRetryTicks;
+        }
+        else
+        {
+            cachedReplantSeed = null;
+            replantTaskDirty = false;
+            nextReplantTaskScanTick = now + ReplantScanRetryTicks;
+        }
+
+        // Stagger validation across harnesses instead of waking them together.
+        nextReplantTaskValidateTick =
+            now + ReplantValidateTicks + (thingIDNumber & 1023);
+    }
+
+    private bool IsCachedReplantSeedValid()
+    {
+        Thing seed = cachedReplantSeed;
+        if (seed == null || seed.Destroyed || !seed.Spawned || seed.Map != Map)
+        {
+            cachedReplantSeed = null;
+            return false;
+        }
+
+        CompPlantable plantable = seed.TryGetComp<CompPlantable>();
+        if (plantable == null || !plantable.PlantCells.Contains(Position))
+        {
+            cachedReplantSeed = null;
+            return false;
+        }
+        return true;
     }
 
     private void EjectFertilizerPacks(int packs)

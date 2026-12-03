@@ -49,6 +49,16 @@ public sealed class CompPoluxTree : ThingComp
             TryClearPollutionRemovalArea();
     }
 
+    // The coordinator removes dormant fitted trees from the normal tick list,
+    // so run the cheap, state-based upkeep on their rotating maintenance turn.
+    internal void CoordinatedMaintenance()
+    {
+        if (!parent.Spawned || parent.Destroyed || parent.Map == null)
+            return;
+        SyncHarvestGate();
+        TryClearPollutionRemovalArea();
+    }
+
     // Vanilla cancels pollution-cleaning jobs whose cell leaves the
     // PollutionClear area, so carving the tree's radius out of the area both
     // stops new cleaners and aborts anyone already walking to those cells.
@@ -132,7 +142,7 @@ public sealed class CompPoluxTree : ThingComp
             (Plant.def.plant.vacuumResistant || Plant.Position.GetVacuum(Plant.Map) < 0.5f);
         string result = "PoluxKeeper_Growth".Translate(percent);
         bool isDormant = Plant.Spawned && Plant.Map != null &&
-            (Plant.Map.GetComponent<PoluxTreeMapComponent>()?.Cleaning.IsTreeDormant(Plant) ?? false);
+            (PoluxCleaningCoordinator.TryGetForMap(Plant.Map)?.IsTreeDormant(Plant) ?? false);
         if (Plant.LifeStage == PlantLifeStage.Growing && canGrow)
         {
             float days = (1f - Plant.Growth) * Plant.def.plant.growDays / growthRate;
@@ -165,7 +175,7 @@ public sealed class CompPoluxTree : ThingComp
         if (!Plant.Spawned || Plant.Map == null)
             return 0f;
 
-        if (Plant.Map.GetComponent<PoluxTreeMapComponent>()?.Cleaning.IsTreeDormant(Plant) == true)
+        if (PoluxCleaningCoordinator.TryGetForMap(Plant.Map)?.IsTreeDormant(Plant) == true)
             return 0f;
 
         int now = Find.TickManager?.TicksGame ?? -1;

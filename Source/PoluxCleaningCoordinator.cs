@@ -34,6 +34,9 @@ public sealed class PoluxCleaningCoordinator
     private const int VanillaMaxClampTicks = CooldownTicks;
     private const int BlockedRetryInterval = 60;
     private const int GridNeighborSearchRadius = 20;
+    private const int GridStabilityThreshold = 9;
+    private const int MaintenanceCycleTicks = 250;
+    private const int MaxMaintenanceBudget = 8;
 
     internal static bool HooksReady { get; set; }
 
@@ -81,7 +84,7 @@ public sealed class PoluxCleaningCoordinator
             return false;
 
         PoluxCleaningCoordinator coordinator = TryGetForMap(map);
-        return coordinator != null && coordinator.initialized && coordinator.IsEnrolled(plant);
+        return coordinator != null && coordinator.HasCoverage && coordinator.IsEnrolled(plant);
     }
 
     internal static bool TryGetInspectLineForPump(CompPollutionPump pump, out string line)
@@ -128,6 +131,15 @@ public sealed class PoluxCleaningCoordinator
         public bool Blocked;
         public bool Indexed;
         public bool PrimingPath = true;
+
+        // Tick-list ownership. Coordinated rings are driven by the map-level
+        // scheduler, so their building never needs a per-tick callback. A tree
+        // only ticks while it has assigned work (or needs ordinary upkeep such
+        // as healing); otherwise it is removed from the normal tick list too.
+        public bool BuildingTickSuppressed;
+        public bool TreeTicking = true;
+        public int OperationalCacheTick = -1;
+        public bool OperationalCacheValue;
 
         public bool HasRing => Terraformer != null && !Terraformer.Destroyed && Terraformer.Spawned;
         public bool HasTree => Tree != null && !Tree.Destroyed && Tree.Spawned;
@@ -254,6 +266,8 @@ public sealed class PoluxCleaningCoordinator
     private readonly Dictionary<IntVec3, RingEntry> ringsByPos = new Dictionary<IntVec3, RingEntry>();
     private int gridStepX;
     private int gridStepZ;
+    private readonly List<RingEntry> allRings = new List<RingEntry>();
+    private int maintenanceCursor;
 
     private List<RingEntry>[] cellToRings;
     private int activeIndexedPairs;
@@ -261,15 +275,19 @@ public sealed class PoluxCleaningCoordinator
     private readonly Dictionary<int, RingEntry> claimedCells = new Dictionary<int, RingEntry>();
     private readonly DueMinHeap dueQueue = new DueMinHeap();
 
-    private readonly HashSet<int> queuedCellChanges = new HashSet<int>();
+    // Double-buffered change queue: the buffer being consumed is swapped with
+    // an empty one so nested pollution writes can enqueue safely without
+    // copying the set or allocating a new collection each tick.
+    private HashSet<int> queuedCellChanges = new HashSet<int>();
+    private HashSet<int> processingCellChanges = new HashSet<int>();
     private readonly HashSet<int> pendingAssignmentCells = new HashSet<int>();
     private readonly List<RingEntry> ringsNeedingTarget = new List<RingEntry>();
     private readonly HashSet<int> ringsNeedingTargetIds = new HashSet<int>();
     private readonly List<RingEntry> blockedRings = new List<RingEntry>();
     private readonly HashSet<int> blockedRingIds = new HashSet<int>();
+    private int nextBlockedRetryTick;
 
     // Reusable scratch buffers to avoid per-tick GC allocations.
-    private readonly List<int> scratchCells = new List<int>(64);
     private readonly List<(int cellIdx, int eligibleCount)> scratchBatch = new List<(int, int)>(64);
     private readonly List<RingEntry> scratchRings = new List<RingEntry>(16);
 
@@ -309,6 +327,17 @@ public sealed class PoluxCleaningCoordinator
                ringsByTreeId.TryGetValue(tree.thingIDNumber, out RingEntry entry) &&
                ReferenceEquals(entry.Tree, tree) &&
                entry.IsPairActive;
+    }
+
+    private bool IsOperationalCached(RingEntry ring, int now)
+    {
+        if (ring.OperationalCacheTick == now)
+            return ring.OperationalCacheValue;
+
+        bool operational = PoluxWasteUtility.IsOperational(map, ring.Tree, ring.PumpProps);
+        ring.OperationalCacheTick = now;
+        ring.OperationalCacheValue = operational;
+        return operational;
     }
 
     public bool IsEnrolled(Building_PoluxRootEnricher terraformer)
@@ -468,7 +497,7 @@ public sealed class PoluxCleaningCoordinator
                 if (cell.InBounds(map) &&
                     map.pollutionGrid.IsPolluted(cell) &&
                     !claimedCells.ContainsKey(saved.claimedCellIndex) &&
-                    PoluxWasteUtility.IsOperational(map, entry.Tree, entry.PumpProps))
+                    IsOperationalCached(entry, now))
                 {
                     entry.ClaimedCellIndex = saved.claimedCellIndex;
                     entry.AssignedTick = saved.assignedTick >= 0 ? saved.assignedTick : now;
@@ -481,7 +510,7 @@ public sealed class PoluxCleaningCoordinator
 
             if (entry.PollutedCount > 0)
             {
-                if (PoluxWasteUtility.IsOperational(map, entry.Tree, entry.PumpProps))
+                if (IsOperationalCached(entry, now))
                 {
                     MarkNeedsTarget(entry);
                 }
@@ -498,6 +527,7 @@ public sealed class PoluxCleaningCoordinator
         // Assign any unclaimed dirty cells from initialization.
         ProcessRingsNeedingTarget(now);
         ProcessPendingAssignments(now);
+        ApplyCoordinatedTickPolicy();
     }
 
     public void NotifyTerraformerSpawned(Building_PoluxRootEnricher terraformer)
@@ -507,8 +537,7 @@ public sealed class PoluxCleaningCoordinator
 
         bool newlyCreated = !ringsById.ContainsKey(terraformer.thingIDNumber);
         RingEntry entry = CreateOrGetRingEntry(terraformer);
-        if (!RecomputePhasesIfGridChanged())
-            entry.Phase = ComputePhaseForPosition(entry.Position);
+        AssignPhaseForNewRing(entry);
 
         Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(map, entry.Position);
         if (tree != null)
@@ -516,11 +545,12 @@ public sealed class PoluxCleaningCoordinator
             AttachTreeToRing(entry, tree);
             if (IsReadyToIndex(entry))
             {
+                int now = Find.TickManager?.TicksGame ?? 0;
+
                 // A ring reinstalled on a tree keeps that tree's vanilla pump
                 // cooldown instead of restarting with an immediate clean.
                 if (newlyCreated && TicksUntilPumpRef != null)
                 {
-                    int now = Find.TickManager?.TicksGame ?? 0;
                     int vanillaRemaining = TicksUntilPumpRef(entry.Pump);
                     int clamped = Mathf.Clamp(vanillaRemaining, PrimeTicks, VanillaMaxClampTicks);
                     entry.NextAllowedCleanTick = now + clamped;
@@ -533,7 +563,7 @@ public sealed class PoluxCleaningCoordinator
 
                 if (entry.PollutedCount > 0)
                 {
-                    if (PoluxWasteUtility.IsOperational(map, entry.Tree, entry.PumpProps))
+                    if (IsOperationalCached(entry, now))
                         MarkNeedsTarget(entry);
                     else
                     {
@@ -543,6 +573,9 @@ public sealed class PoluxCleaningCoordinator
                 }
             }
         }
+
+        SuppressBuildingTick(entry);
+        RefreshTreeTicking(entry);
     }
 
     public void NotifyTerraformerRemoved(Building_PoluxRootEnricher terraformer)
@@ -564,14 +597,14 @@ public sealed class PoluxCleaningCoordinator
 
         ReleaseClaimAndReconsider(entry);
         UnindexFootprint(entry);
+        SetTreeTicking(entry, true);
         DetachTreeFromRing(entry);
         RemoveBlockedRing(entry);
 
+        allRings.Remove(entry);
         ringsById.Remove(entry.RingId);
         if (ringsByPos.TryGetValue(entry.Position, out RingEntry atPos) && ReferenceEquals(atPos, entry))
             ringsByPos.Remove(entry.Position);
-
-        RecomputePhasesIfGridChanged();
     }
 
     public void NotifyTreeSpawned(Plant plant)
@@ -586,10 +619,11 @@ public sealed class PoluxCleaningCoordinator
         AttachTreeToRing(entry, plant);
         if (IsReadyToIndex(entry))
         {
+            int now = Find.TickManager?.TicksGame ?? 0;
             IndexFootprint(entry);
             if (entry.PollutedCount > 0)
             {
-                if (PoluxWasteUtility.IsOperational(map, entry.Tree, entry.PumpProps))
+                if (IsOperationalCached(entry, now))
                     MarkNeedsTarget(entry);
                 else
                 {
@@ -598,6 +632,9 @@ public sealed class PoluxCleaningCoordinator
                 }
             }
         }
+
+        SuppressBuildingTick(entry);
+        RefreshTreeTicking(entry);
     }
 
     public void NotifyTreeRemoved(Plant plant)
@@ -611,6 +648,7 @@ public sealed class PoluxCleaningCoordinator
         // Keep the ring's RingEntry and cooldown state so replants inherit it.
         ReleaseClaimAndReconsider(entry);
         UnindexFootprint(entry);
+        entry.TreeTicking = false;
         DetachTreeFromRing(entry);
         RemoveBlockedRing(entry);
     }
@@ -631,8 +669,11 @@ public sealed class PoluxCleaningCoordinator
         if (queuedCellChanges.Count > 0)
             ProcessQueuedPollutionChanges();
 
-        if (blockedRings.Count > 0 && now % BlockedRetryInterval == 0)
-            RetryBlockedRings();
+        if (blockedRings.Count > 0 && now >= nextBlockedRetryTick)
+        {
+            RetryBlockedRings(now);
+            nextBlockedRetryTick = now + BlockedRetryInterval;
+        }
 
         if (ringsNeedingTarget.Count > 0)
             ProcessRingsNeedingTarget(now);
@@ -661,6 +702,8 @@ public sealed class PoluxCleaningCoordinator
             ProcessRingsNeedingTarget(now);
         if (pendingAssignmentCells.Count > 0)
             ProcessPendingAssignments(now);
+
+        RunMaintenanceBudget();
     }
 
     public bool TryGetTendrilState(
@@ -728,7 +771,7 @@ public sealed class PoluxCleaningCoordinator
 
         if (entry.Blocked)
         {
-            if (PoluxWasteUtility.IsOperational(map, entry.Tree, entry.PumpProps))
+            if (IsOperationalCached(entry, now))
             {
                 entry.Blocked = false;
                 RemoveBlockedRing(entry);
@@ -759,17 +802,21 @@ public sealed class PoluxCleaningCoordinator
         ringsByPos.Clear();
         gridStepX = 0;
         gridStepZ = 0;
+        allRings.Clear();
+        maintenanceCursor = 0;
         cellToRings = null;
         activeIndexedPairs = 0;
         dirtyIndexedCells.Clear();
         claimedCells.Clear();
         dueQueue.Clear();
         queuedCellChanges.Clear();
+        processingCellChanges.Clear();
         pendingAssignmentCells.Clear();
         ringsNeedingTarget.Clear();
         ringsNeedingTargetIds.Clear();
         blockedRings.Clear();
         blockedRingIds.Clear();
+        nextBlockedRetryTick = 0;
     }
 
     private RingEntry CreateOrGetRingEntry(Building_PoluxRootEnricher terraformer)
@@ -787,6 +834,7 @@ public sealed class PoluxCleaningCoordinator
         };
         ringsById[entry.RingId] = entry;
         ringsByPos[entry.Position] = entry;
+        allRings.Add(entry);
         return entry;
     }
 
@@ -810,6 +858,7 @@ public sealed class PoluxCleaningCoordinator
         entry.PumpProps = props;
         entry.Radius = props.radius;
         entry.RadialCount = GenRadial.NumCellsInRadius(props.radius);
+        entry.TreeTicking = true;
         ringsByTreeId[tree.thingIDNumber] = entry;
     }
 
@@ -908,17 +957,19 @@ public sealed class PoluxCleaningCoordinator
 
     private void ProcessQueuedPollutionChanges()
     {
-        scratchCells.Clear();
-        foreach (int cellIdx in queuedCellChanges)
-            scratchCells.Add(cellIdx);
+        if (queuedCellChanges.Count == 0)
+            return;
+
+        HashSet<int> changes = processingCellChanges;
+        processingCellChanges = queuedCellChanges;
+        queuedCellChanges = changes;
         queuedCellChanges.Clear();
 
         PollutionGrid grid = map.pollutionGrid;
         CellIndices indices = map.cellIndices;
 
-        for (int i = 0; i < scratchCells.Count; i++)
+        foreach (int cellIdx in processingCellChanges)
         {
-            int cellIdx = scratchCells[i];
             if (cellToRings == null || (uint)cellIdx >= (uint)cellToRings.Length)
                 continue;
             List<RingEntry> rings = cellToRings[cellIdx];
@@ -965,12 +1016,16 @@ public sealed class PoluxCleaningCoordinator
                         ?.Tendrils.NotifyPollutionConsumed(claimant.Terraformer);
                     if (claimant.IsPairActive && claimant.PollutedCount > 0)
                         MarkNeedsTarget(claimant);
+                    else
+                        RefreshTreeTicking(claimant);
                 }
             }
         }
+
+        processingCellChanges.Clear();
     }
 
-    private void RetryBlockedRings()
+    private void RetryBlockedRings(int now)
     {
         for (int i = blockedRings.Count - 1; i >= 0; i--)
         {
@@ -980,10 +1035,11 @@ public sealed class PoluxCleaningCoordinator
                 blockedRings.RemoveAt(i);
                 blockedRingIds.Remove(ring.RingId);
                 ring.Blocked = false;
+                RefreshTreeTicking(ring);
                 continue;
             }
 
-            if (PoluxWasteUtility.IsOperational(map, ring.Tree, ring.PumpProps))
+            if (IsOperationalCached(ring, now))
             {
                 ring.Blocked = false;
                 blockedRings.RemoveAt(i);
@@ -1001,10 +1057,11 @@ public sealed class PoluxCleaningCoordinator
             if (!ring.IsPairActive || ring.HasClaim || ring.PollutedCount <= 0)
                 continue;
 
-            if (!PoluxWasteUtility.IsOperational(map, ring.Tree, ring.PumpProps))
+            if (!IsOperationalCached(ring, now))
             {
                 ring.Blocked = true;
                 AddBlockedRing(ring);
+                RefreshTreeTicking(ring);
                 continue;
             }
 
@@ -1014,6 +1071,8 @@ public sealed class PoluxCleaningCoordinator
             int bestCellIdx = FindNearestUnclaimedPollutedCell(ring);
             if (bestCellIdx >= 0)
                 AssignClaim(ring, bestCellIdx, now);
+            else
+                RefreshTreeTicking(ring);
         }
 
         ringsNeedingTarget.Clear();
@@ -1045,7 +1104,7 @@ public sealed class PoluxCleaningCoordinator
             for (int r = 0; r < rings.Count; r++)
             {
                 RingEntry ring = rings[r];
-                if (IsRingAvailableForClaim(ring))
+                if (IsRingAvailableForClaim(ring, now))
                     eligibleCount++;
             }
 
@@ -1081,7 +1140,7 @@ public sealed class PoluxCleaningCoordinator
             for (int r = 0; r < rings.Count; r++)
             {
                 RingEntry candidate = rings[r];
-                if (!IsRingAvailableForClaim(candidate))
+                if (!IsRingAvailableForClaim(candidate, now))
                     continue;
 
                 int dx = candidate.Position.x - cell.x;
@@ -1101,17 +1160,18 @@ public sealed class PoluxCleaningCoordinator
         }
     }
 
-    private bool IsRingAvailableForClaim(RingEntry ring)
+    private bool IsRingAvailableForClaim(RingEntry ring, int now)
     {
         if (!ring.IsPairActive || ring.HasClaim)
             return false;
-        if (!PoluxWasteUtility.IsOperational(map, ring.Tree, ring.PumpProps))
+        if (!IsOperationalCached(ring, now))
         {
             if (ring.PollutedCount > 0)
             {
                 ring.Blocked = true;
                 AddBlockedRing(ring);
             }
+            RefreshTreeTicking(ring);
             return false;
         }
         ring.Blocked = false;
@@ -1157,6 +1217,7 @@ public sealed class PoluxCleaningCoordinator
         ring.DueTick = dueTick;
         claimedCells[cellIdx] = ring;
         EnqueueDueTurn(ring);
+        RefreshTreeTicking(ring);
     }
 
     private void EnqueueDueTurn(RingEntry ring)
@@ -1186,11 +1247,12 @@ public sealed class PoluxCleaningCoordinator
             return;
         }
 
-        if (!PoluxWasteUtility.IsOperational(map, ring.Tree, ring.PumpProps))
+        if (!IsOperationalCached(ring, now))
         {
             ReleaseClaimAndReconsider(ring);
             ring.Blocked = true;
             AddBlockedRing(ring);
+            RefreshTreeTicking(ring);
             return;
         }
 
@@ -1242,6 +1304,7 @@ public sealed class PoluxCleaningCoordinator
             }
         }
         ClearClaimFields(ring);
+        RefreshTreeTicking(ring);
     }
 
     private void ReleaseClaimAndReconsider(RingEntry ring)
@@ -1262,6 +1325,7 @@ public sealed class PoluxCleaningCoordinator
 
     private void MarkNeedsTarget(RingEntry ring)
     {
+        SetTreeTicking(ring, true);
         if (ringsNeedingTargetIds.Add(ring.RingId))
             ringsNeedingTarget.Add(ring);
     }
@@ -1278,6 +1342,86 @@ public sealed class PoluxCleaningCoordinator
             blockedRings.Remove(ring);
     }
 
+    private void SuppressBuildingTick(RingEntry entry)
+    {
+        if (entry.BuildingTickSuppressed || !HooksReady || !entry.HasRing)
+            return;
+        // Keep the fallback per-tick pump watch for a fitted tree the
+        // coordinator could not index. Empty harnesses are handled by the
+        // coordinator's replant maintenance instead.
+        if (entry.HasTree && !entry.IsPairActive)
+            return;
+
+        Find.TickManager?.DeRegisterAllTickabilityFor(entry.Terraformer);
+        entry.BuildingTickSuppressed = true;
+    }
+
+    private void SetTreeTicking(RingEntry entry, bool ticking)
+    {
+        if (entry.Tree == null || !entry.HasTree)
+        {
+            entry.TreeTicking = ticking;
+            return;
+        }
+        if (entry.TreeTicking == ticking)
+            return;
+
+        if (ticking)
+            Find.TickManager?.RegisterAllTickabilityFor(entry.Tree);
+        else
+            Find.TickManager?.DeRegisterAllTickabilityFor(entry.Tree);
+        entry.TreeTicking = ticking;
+    }
+
+    // A fitted tree only needs ordinary plant ticks while it has assigned work
+    // or is healing. Everything else is driven from this coordinator.
+    private void RefreshTreeTicking(RingEntry entry)
+    {
+        if (!initialized || entry.Tree == null || !entry.HasTree)
+            return;
+
+        bool shouldTick = !entry.IsPairActive ||
+            entry.HasClaim ||
+            entry.Tree.HitPoints < entry.Tree.MaxHitPoints;
+        SetTreeTicking(entry, shouldTick);
+    }
+
+    private void ApplyCoordinatedTickPolicy()
+    {
+        for (int i = 0; i < allRings.Count; i++)
+        {
+            RingEntry entry = allRings[i];
+            SuppressBuildingTick(entry);
+            RefreshTreeTicking(entry);
+        }
+    }
+
+    private void RunMaintenanceBudget()
+    {
+        int count = allRings.Count;
+        if (count == 0)
+            return;
+
+        int budget = (count + MaintenanceCycleTicks - 1) / MaintenanceCycleTicks;
+        if (budget > MaxMaintenanceBudget)
+            budget = MaxMaintenanceBudget;
+
+        for (int i = 0; i < budget; i++)
+        {
+            if (maintenanceCursor >= allRings.Count)
+                maintenanceCursor = 0;
+            if (allRings.Count == 0)
+                return;
+
+            RingEntry entry = allRings[maintenanceCursor++];
+            if (entry.HasRing && entry.BuildingTickSuppressed)
+                entry.Terraformer.CoordinatorMaintenance();
+            if (entry.Tree != null && entry.HasTree && !entry.TreeTicking)
+                entry.Tree.TryGetComp<CompPoluxTree>()?.CoordinatedMaintenance();
+            RefreshTreeTicking(entry);
+        }
+    }
+
     private static int GetRemainingTicksForHandoff(RingEntry entry, int now)
     {
         if (entry.HasClaim)
@@ -1288,6 +1432,20 @@ public sealed class PoluxCleaningCoordinator
     }
 
     // --- 9-Phase Stagger & Deterministic Sub-Offset ---
+
+    private void AssignPhaseForNewRing(RingEntry entry)
+    {
+        // Once a grove is large enough to have a settled grid, adding or
+        // removing one ring must not re-sort or re-phase every other ring.
+        if (ringsById.Count > GridStabilityThreshold)
+        {
+            entry.Phase = ComputePhaseForPosition(entry.Position);
+            return;
+        }
+
+        if (!RecomputePhasesIfGridChanged())
+            entry.Phase = ComputePhaseForPosition(entry.Position);
+    }
 
     private void RecomputeAllPhases()
     {
