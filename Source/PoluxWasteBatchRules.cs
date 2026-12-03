@@ -8,12 +8,14 @@ public readonly struct PoluxRoutePoint
     public readonly int Index;
     public readonly int X;
     public readonly int Z;
+    public readonly bool IsPrimed;
 
-    public PoluxRoutePoint(int index, int x, int z)
+    public PoluxRoutePoint(int index, int x, int z, bool isPrimed = false)
     {
         Index = index;
         X = x;
         Z = z;
+        IsPrimed = isPrimed;
     }
 }
 
@@ -78,9 +80,8 @@ public static class PoluxWasteBatchRules
         return Math.Min(maxAvailableStack, desiredBatch);
     }
 
-    // Orders delivery stops by greedy nearest-neighbor starting from the pickup
-    // point so a hauler carrying up to 5 packs walks a short path through the
-    // grove without backtracking.
+    // Visits primed trees first, using greedy nearest-neighbor ordering within
+    // each readiness class, starting from the pickup point.
     public static List<int> OrderRoute(
         int startX,
         int startZ,
@@ -107,8 +108,11 @@ public static class PoluxWasteBatchRules
                 long dx = points[i].X - curX;
                 long dz = points[i].Z - curZ;
                 long distSq = dx * dx + dz * dz;
-                if (distSq < bestDistSq ||
-                    (distSq == bestDistSq && best >= 0 && points[i].Index < points[best].Index))
+                if (best < 0 ||
+                    (points[i].IsPrimed && !points[best].IsPrimed) ||
+                    (points[i].IsPrimed == points[best].IsPrimed &&
+                     (distSq < bestDistSq ||
+                      (distSq == bestDistSq && points[i].Index < points[best].Index))))
                 {
                     bestDistSq = distSq;
                     best = i;

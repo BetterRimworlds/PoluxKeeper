@@ -49,6 +49,10 @@ own targets, without global phases or reserved tiles. With no pollution in
 range, fitted pumps advance to 300 ticks remaining and wait there. Replanting
 preserves the ring's remaining cooldown. Unfitted trees retain vanilla timing.
 
+Wastepack haulers prefer eligible primed trees over nearby trees still on
+cooldown. Batch planning and queued stops use the live pump timer, falling back
+to cooling trees when no primed destination is deliverable.
+
 Whenever the tree absorbs one unit of ground pollution, the terraformer spreads
 one fertilizer pack outward from its base. Each pack improves up to six
 ground cells; three hits advance a cell by one stage. Soft sand progresses to

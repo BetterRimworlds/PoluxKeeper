@@ -181,6 +181,23 @@ public sealed class PoluxTeamworkService
             ? state.interval : tree?.GetComp<CompPollutionPump>()?.Props.intervalTicks ?? PoluxTeamworkRules.IntervalTicks(1);
     }
 
+    // A primed pump has recently been prevented from cleaning because no
+    // target was available. Read the live vanilla timer when choosing a job;
+    // this deliberately does not alter the timer or use cached state.
+    public static bool IsPrimedForDelivery(Plant tree)
+    {
+        if (tree == null || tree.Destroyed || !tree.Spawned || TimerRef == null ||
+            !IsPolux(tree) || PoluxTerraformerUtility.FindTerraformerAt(tree.Map, tree.Position) == null)
+            return false;
+        CompPollutionPump pump = tree.GetComp<CompPollutionPump>();
+        if (pump == null)
+            return false;
+        int remaining = TimerRef(pump);
+        if (remaining < 0 || remaining > PoluxTeamworkRules.PrimedTicks)
+            return false;
+        return PoluxWasteUtility.IsOperational(tree.Map, tree, pump.Props);
+    }
+
     public int TeamworkInterval(Plant tree)
     {
         if (!IsPolux(tree)) return PoluxTeamworkRules.IntervalTicks(1);

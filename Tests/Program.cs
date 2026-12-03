@@ -5,6 +5,11 @@ if (args.Contains("PoluxTeamworkRulesTests"))
     PoluxTeamworkRulesTests.Run();
     return;
 }
+if (args.Contains("PoluxWasteBatchRulesTests"))
+{
+    PoluxWasteBatchRulesTests.Run();
+    return;
+}
 
 static void Equal(float expected, float actual, string label)
 {
@@ -614,63 +619,9 @@ Console.WriteLine("All imperial-logistics assertions passed.");
 
 Console.WriteLine("All biome-progression assertions passed.");
 
-// =========================================================================
-// Polux Waste Batch Delivery tests
-// =========================================================================
-{
-    // 1. Batch sizing caps at 5, pawn carry capacity, and source stack count
-    Assert(PoluxWasteBatchRules.ComputeBatchCapacity(5, 5) == 5, "Normal pawn + full stack -> 5");
-    Assert(PoluxWasteBatchRules.ComputeBatchCapacity(10, 5) == 5, "High carry capacity still caps at 5");
-    Assert(PoluxWasteBatchRules.ComputeBatchCapacity(5, 3) == 3, "Partial stack of 3 -> 3");
-    Assert(PoluxWasteBatchRules.ComputeBatchCapacity(2, 5) == 2, "Low carry capacity pawn -> 2");
-    Assert(PoluxWasteBatchRules.ComputeBatchCapacity(0, 5) == 0, "Zero carry capacity -> 0");
-    Assert(PoluxWasteBatchRules.ComputeBatchCapacity(5, 0) == 0, "Empty stack -> 0");
-
-    // 2. Preferred minimum stack favors full stacks of 5 over partial stacks of 1
-    Assert(PoluxWasteBatchRules.PreferredMinimumStack(5, 5) == 5, "Prefer full stack of 5 when available");
-    Assert(PoluxWasteBatchRules.PreferredMinimumStack(3, 5) == 3, "Prefer largest stack (3) when no 5-stack exists");
-    Assert(PoluxWasteBatchRules.PreferredMinimumStack(5, 2) == 2, "Cap preferred stack at desired batch");
-
-    // 3. Greedy nearest-neighbor route ordering from pickup point
-    var points = new List<PoluxRoutePoint>
-    {
-        new PoluxRoutePoint(0, 30, 0),
-        new PoluxRoutePoint(1, 5, 0),
-        new PoluxRoutePoint(2, 20, 0),
-        new PoluxRoutePoint(3, 12, 0),
-        new PoluxRoutePoint(4, 40, 0)
-    };
-    var order = PoluxWasteBatchRules.OrderRoute(0, 0, points);
-    Assert(order.Count == 5, "Route preserves all 5 stops");
-    Assert(order[0] == 1 && order[1] == 3 && order[2] == 2 && order[3] == 0 && order[4] == 4,
-        $"Expected nearest-neighbor order [1,3,2,0,4], got [{string.Join(",", order)}]");
-
-    // 4. Per-tree remaining pack capacity (vanilla Polux: 6 cells/pack, buffer 2 packs, 197-cell footprint)
-    Assert(PoluxWasteBatchRules.RemainingPackCapacity(0, 6, 2, 197) == 2,
-        "Clean tree can absorb 2 packs in one trip");
-    Assert(PoluxWasteBatchRules.RemainingPackCapacity(6, 6, 2, 197) == 1,
-        "Tree with 6 polluted cells can absorb 1 pack");
-    Assert(PoluxWasteBatchRules.RemainingPackCapacity(7, 6, 2, 197) == 0,
-        "Tree with 7 polluted cells has no room for another pack");
-    Assert(PoluxWasteBatchRules.RemainingPackCapacity(0, 6, 2, 10) == 1,
-        "Small footprint caps pack capacity at footprint size");
-
-    // 5. Batch dispatch gating avoids single-pack steady-state trickle while keeping trees fed
-    Assert(!PoluxWasteBatchRules.ShouldDispatchBatch(1, 5, false),
-        "Single non-urgent tree waits for a full batch of 5");
-    Assert(!PoluxWasteBatchRules.ShouldDispatchBatch(4, 5, false),
-        "Four non-urgent trees still wait for 5th pack");
-    Assert(PoluxWasteBatchRules.ShouldDispatchBatch(5, 5, false),
-        "Full batch of 5 dispatches immediately even without urgent trees");
-    Assert(PoluxWasteBatchRules.ShouldDispatchBatch(1, 5, true),
-        "Urgent (clean / nearly clean) tree dispatches immediately even with 1 pack");
-    Assert(PoluxWasteBatchRules.ShouldDispatchBatch(2, 2, false),
-        "Low-carry pawn dispatches once its own carry cap is met");
-    Assert(!PoluxWasteBatchRules.ShouldDispatchBatch(0, 5, true),
-        "Zero effective batch never dispatches");
-}
-
-Console.WriteLine("All polux-waste-batch assertions passed.");
+// Polux waste batch coverage is kept in PoluxWasteBatchRulesTests so it can
+// run independently with the focused validator selector.
+PoluxWasteBatchRulesTests.Run();
 
 // =========================================================================
 // Polux clean-zone radius tests
