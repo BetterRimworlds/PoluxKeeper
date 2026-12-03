@@ -45,6 +45,7 @@ public class PoluxKeeper : Mod
 
         bool pumpTickPatched = ApplyPatch(harmony, typeof(CompPollutionPumpTickPatch));
         bool gridSetPatched = ApplyPatch(harmony, typeof(PollutionGridSetPollutedPatch));
+        ApplyPatch(harmony, typeof(CompPollutionPumpInspectPatch));
         PoluxCleaningCoordinator.HooksReady =
             pumpTickPatched &&
             gridSetPatched &&
