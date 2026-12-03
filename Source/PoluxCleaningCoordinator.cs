@@ -107,6 +107,7 @@ public sealed class PoluxCleaningCoordinator
         public int PollutedCount;
         public bool Blocked;
         public bool Indexed;
+        public bool PrimingPath = true;
 
         public bool HasRing => Terraformer != null && !Terraformer.Destroyed && Terraformer.Spawned;
         public bool HasTree => Tree != null && !Tree.Destroyed && Tree.Spawned;
@@ -117,7 +118,7 @@ public sealed class PoluxCleaningCoordinator
             ? NextAllowedCleanTick - PrimeTicks
             : 0;
 
-        public bool IsPrimedAt(int tick) => tick >= PrimeReadyTick;
+        public bool IsPrimedAt(int tick) => PrimingPath && tick >= PrimeReadyTick;
     }
 
     private sealed class SavedRingState : IExposable
@@ -128,6 +129,7 @@ public sealed class PoluxCleaningCoordinator
         public int assignedTick = -1;
         public int dueTick = -1;
         public bool blocked;
+        public bool primingPath = true;
 
         public void ExposeData()
         {
@@ -137,6 +139,7 @@ public sealed class PoluxCleaningCoordinator
             Scribe_Values.Look(ref assignedTick, "assignedTick", -1);
             Scribe_Values.Look(ref dueTick, "dueTick", -1);
             Scribe_Values.Look(ref blocked, "blocked", false);
+            Scribe_Values.Look(ref primingPath, "primingPath", true);
         }
     }
 
@@ -335,7 +338,8 @@ public sealed class PoluxCleaningCoordinator
                     claimedCellIndex = entry.ClaimedCellIndex,
                     assignedTick = entry.AssignedTick,
                     dueTick = entry.DueTick,
-                    blocked = entry.Blocked
+                    blocked = entry.Blocked,
+                    primingPath = entry.PrimingPath
                 });
             }
             Scribe_Collections.Look(ref states, "poluxCoordinatedRings", LookMode.Deep);
@@ -405,6 +409,7 @@ public sealed class PoluxCleaningCoordinator
             {
                 entry.NextAllowedCleanTick = saved.nextAllowedCleanTick;
                 entry.Blocked = saved.blocked;
+                entry.PrimingPath = saved.primingPath;
                 if (entry.IsPairActive)
                     IndexFootprint(entry);
             }
@@ -415,6 +420,7 @@ public sealed class PoluxCleaningCoordinator
                 int clamped = Mathf.Clamp(vanillaRemaining, PrimeTicks, VanillaMaxClampTicks);
                 entry.NextAllowedCleanTick = now + clamped;
                 IndexFootprint(entry);
+                entry.PrimingPath = entry.PollutedCount == 0;
             }
             else if (entry.IsPairActive)
             {
@@ -869,7 +875,11 @@ public sealed class PoluxCleaningCoordinator
                 dirtyIndexedCells.Remove(cellIdx);
                 pendingAssignmentCells.Remove(cellIdx);
                 for (int r = 0; r < rings.Count; r++)
+                {
                     rings[r].PollutedCount = Math.Max(0, rings[r].PollutedCount - 1);
+                    if (rings[r].PollutedCount == 0)
+                        rings[r].PrimingPath = true;
+                }
 
                 // If a pawn, bare tree, or other system cleaned a claimed tile,
                 // release the claim without restarting the ring's cooldown.
@@ -1058,12 +1068,14 @@ public sealed class PoluxCleaningCoordinator
 
     private void AssignClaim(RingEntry ring, int cellIdx, int now)
     {
-        int dueTick;
+        bool wasPrimed = ring.IsPrimedAt(now);
         int minAllowed = Math.Max(now + PrimeTicks, ring.NextAllowedCleanTick);
-        if (ring.IsPrimedAt(now))
-            dueTick = minAllowed;
-        else
-            dueTick = NextRegularTurnAtOrAfter(ring, minAllowed);
+        int dueTick = wasPrimed
+            ? minAllowed
+            : NextRegularTurnAtOrAfter(ring, minAllowed);
+
+        if (!wasPrimed)
+            ring.PrimingPath = false;
 
         ring.ClaimedCellIndex = cellIdx;
         ring.AssignedTick = now;
@@ -1124,12 +1136,17 @@ public sealed class PoluxCleaningCoordinator
             if (covering != null)
             {
                 for (int i = 0; i < covering.Count; i++)
+                {
                     covering[i].PollutedCount = Math.Max(0, covering[i].PollutedCount - 1);
+                    if (covering[i].PollutedCount == 0)
+                        covering[i].PrimingPath = true;
+                }
             }
         }
 
         ReleaseClaimOnly(ring);
         ring.NextAllowedCleanTick = now + CooldownTicks;
+        ring.PrimingPath = ring.PollutedCount == 0;
 
         // Preserve Polux pump visuals and invoke the unified successful-clean handler.
         ring.PumpProps.pumpEffecterDef?.SpawnMaintained(ring.Tree.Position, map);
