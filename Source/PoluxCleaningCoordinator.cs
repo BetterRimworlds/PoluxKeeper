@@ -28,9 +28,9 @@ namespace BetterRimworlds.PoluxKeeper;
 /// </summary>
 public sealed class PoluxCleaningCoordinator
 {
-    public const int PrimeTicks = 300;
-    public const int PhaseCount = 9;
-    public const int CooldownTicks = PhaseCount * GenDate.TicksPerHour; // 22,500 ticks (9h)
+    public const int PrimeTicks = PoluxCleaningRules.PrimeTicks;
+    public const int PhaseCount = PoluxCleaningRules.PhaseCount;
+    public const int CooldownTicks = PoluxCleaningRules.CooldownTicks; // 22,500 ticks (9h)
     private const int VanillaMaxClampTicks = CooldownTicks;
     private const int BlockedRetryInterval = 60;
     private const int GridNeighborSearchRadius = 20;
@@ -134,11 +134,10 @@ public sealed class PoluxCleaningCoordinator
         public bool IsPairActive => HasRing && HasTree && Indexed;
         public bool HasClaim => ClaimedCellIndex >= 0;
 
-        public int PrimeReadyTick => NextAllowedCleanTick > PrimeTicks
-            ? NextAllowedCleanTick - PrimeTicks
-            : 0;
+        public int PrimeReadyTick => PoluxCleaningRules.PrimeReadyTick(NextAllowedCleanTick);
 
-        public bool IsPrimedAt(int tick) => PrimingPath && tick >= PrimeReadyTick;
+        public bool IsPrimedAt(int tick) =>
+            PoluxCleaningRules.IsPrimedAt(PrimingPath, NextAllowedCleanTick, tick);
     }
 
     private sealed class SavedRingState : IExposable
@@ -504,7 +503,8 @@ public sealed class PoluxCleaningCoordinator
 
         bool newlyCreated = !ringsById.ContainsKey(terraformer.thingIDNumber);
         RingEntry entry = CreateOrGetRingEntry(terraformer);
-        RecomputePhasesForGridChange(entry);
+        if (!RecomputePhasesIfGridChanged())
+            entry.Phase = ComputePhaseForPosition(entry.Position);
 
         Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(map, entry.Position);
         if (tree != null)
@@ -567,7 +567,7 @@ public sealed class PoluxCleaningCoordinator
         if (ringsByPos.TryGetValue(entry.Position, out RingEntry atPos) && ReferenceEquals(atPos, entry))
             ringsByPos.Remove(entry.Position);
 
-        RecomputePhasesForGridChange();
+        RecomputePhasesIfGridChanged();
     }
 
     public void NotifyTreeSpawned(Plant plant)
@@ -778,7 +778,8 @@ public sealed class PoluxCleaningCoordinator
             RingId = terraformer.thingIDNumber,
             Terraformer = terraformer,
             Position = terraformer.Position,
-            SubOffset = ComputeSubOffset(terraformer.Position)
+            SubOffset = PoluxCleaningRules.ComputeSubOffset(
+                terraformer.Position.x, terraformer.Position.z)
         };
         ringsById[entry.RingId] = entry;
         ringsByPos[entry.Position] = entry;
@@ -1132,12 +1133,12 @@ public sealed class PoluxCleaningCoordinator
     private void AssignClaim(RingEntry ring, int cellIdx, int now)
     {
         bool wasPrimed = ring.IsPrimedAt(now);
-        int dueTick;
-        int minAllowed = Math.Max(now + PrimeTicks, ring.NextAllowedCleanTick);
-        if (wasPrimed)
-            dueTick = minAllowed;
-        else
-            dueTick = NextRegularTurnAtOrAfter(ring, minAllowed);
+        int dueTick = PoluxCleaningRules.ComputeDueTick(
+            ring.PrimingPath,
+            ring.NextAllowedCleanTick,
+            ring.Phase,
+            ring.SubOffset,
+            now);
 
         if (!wasPrimed)
             ring.PrimingPath = false;
@@ -1279,149 +1280,51 @@ public sealed class PoluxCleaningCoordinator
 
     // --- 9-Phase Stagger & Deterministic Sub-Offset ---
 
-    // Matches PLAN-CoordinatedCleaning.md:
-    //   Row 0: T1 (+9h)=0,  T7 (+15h)=6, T3 (+10h)=1
-    //   Row 1: T6 (+13h)=4, T5 (+11h)=2, T8 (+16h)=7
-    //   Row 2: T4 (+12h)=3, T9 (+17h)=8, T2 (+14h)=5
-    // Regular order: T1 -> T3 -> T5 -> T4 -> T6 -> T2 -> T7 -> T8 -> T9
-    private static readonly int[,] StaggeredPhase3x3 =
-    {
-        { 0, 6, 1 },
-        { 4, 2, 7 },
-        { 3, 8, 5 }
-    };
-
-    private static int ComputeSubOffset(IntVec3 pos)
-    {
-        uint hash = (uint)Gen.HashCombineInt(pos.x * 73856093, pos.z * 19349663);
-        return (int)(hash % GenDate.TicksPerHour);
-    }
-
-    private static int NextRegularTurnAtOrAfter(RingEntry ring, int earliestTick)
-    {
-        int slot = ring.Phase * GenDate.TicksPerHour + ring.SubOffset;
-        int rem = earliestTick % CooldownTicks;
-        if (rem < 0)
-            rem += CooldownTicks;
-        int delta = slot - rem;
-        if (delta < 0)
-            delta += CooldownTicks;
-        return earliestTick + delta;
-    }
-
     private void RecomputeAllPhases()
     {
-        (gridStepX, gridStepZ) = DetectDominantGridSpacing();
+        ComputeGridSteps();
         foreach (RingEntry entry in ringsById.Values)
             entry.Phase = ComputePhaseForPosition(entry.Position);
     }
 
-    private void RecomputePhasesForGridChange(RingEntry newlySpawned = null)
+    /// <summary>
+    /// Re-detects the map's dominant grid spacing. When the spacing changed,
+    /// every ring's phase is reassigned; otherwise existing phases stay stable.
+    /// Returns true when the grid spacing changed.
+    /// </summary>
+    private bool RecomputePhasesIfGridChanged()
     {
-        (int newStepX, int newStepZ) = DetectDominantGridSpacing();
-        if (newStepX != gridStepX || newStepZ != gridStepZ)
-        {
-            gridStepX = newStepX;
-            gridStepZ = newStepZ;
-            foreach (RingEntry entry in ringsById.Values)
-                entry.Phase = ComputePhaseForPosition(entry.Position);
-        }
-        else if (newlySpawned != null)
-        {
-            newlySpawned.Phase = ComputePhaseForPosition(newlySpawned.Position);
-        }
+        int previousStepX = gridStepX;
+        int previousStepZ = gridStepZ;
+        ComputeGridSteps();
+        if (gridStepX == previousStepX && gridStepZ == previousStepZ)
+            return false;
+
+        foreach (RingEntry entry in ringsById.Values)
+            entry.Phase = ComputePhaseForPosition(entry.Position);
+        return true;
+    }
+
+    // Detects the dominant spacing between rings on each axis in O(N log N),
+    // instead of comparing every ring against every other ring.
+    private void ComputeGridSteps()
+    {
+        gridStepX = 0;
+        gridStepZ = 0;
+        if (ringsById.Count < 2)
+            return;
+
+        List<(int x, int z)> positions = new List<(int x, int z)>(ringsById.Count);
+        foreach (RingEntry entry in ringsById.Values)
+            positions.Add((entry.Position.x, entry.Position.z));
+
+        (gridStepX, gridStepZ) =
+            PoluxCleaningRules.DetectDominantGridSteps(positions, GridNeighborSearchRadius);
     }
 
     private int ComputePhaseForPosition(IntVec3 pos)
     {
-        if (gridStepX > 0 && gridStepZ > 0)
-        {
-            int col = PositiveMod(FloorDiv(pos.x, gridStepX), 3);
-            int row = PositiveMod(FloorDiv(pos.z, gridStepZ), 3);
-            return StaggeredPhase3x3[row, col];
-        }
-
-        // Deterministic position-based fallback for irregular groves.
-        int hash = Gen.HashCombineInt(pos.x, pos.z);
-        return PositiveMod(hash, PhaseCount);
-    }
-
-    private (int stepX, int stepZ) DetectDominantGridSpacing()
-    {
-        int count = ringsById.Count;
-        if (count < 2)
-            return (0, 0);
-
-        List<IntVec3> positions = new List<IntVec3>(count);
-        foreach (RingEntry entry in ringsById.Values)
-            positions.Add(entry.Position);
-
-        int[] deltaCounts = new int[GridNeighborSearchRadius + 1];
-
-        // X spacing: group by z, sort by x, count adjacent dx in 1..GridNeighborSearchRadius.
-        positions.Sort((a, b) =>
-        {
-            int cmp = a.z.CompareTo(b.z);
-            return cmp != 0 ? cmp : a.x.CompareTo(b.x);
-        });
-        for (int i = 1; i < positions.Count; i++)
-        {
-            if (positions[i].z != positions[i - 1].z)
-                continue;
-            int dx = positions[i].x - positions[i - 1].x;
-            if (dx >= 1 && dx <= GridNeighborSearchRadius)
-                deltaCounts[dx]++;
-        }
-        int stepX = PickDominantDelta(deltaCounts);
-
-        // Z spacing: group by x, sort by z, count adjacent dz in 1..GridNeighborSearchRadius.
-        Array.Clear(deltaCounts, 0, deltaCounts.Length);
-        positions.Sort((a, b) =>
-        {
-            int cmp = a.x.CompareTo(b.x);
-            return cmp != 0 ? cmp : a.z.CompareTo(b.z);
-        });
-        for (int i = 1; i < positions.Count; i++)
-        {
-            if (positions[i].x != positions[i - 1].x)
-                continue;
-            int dz = positions[i].z - positions[i - 1].z;
-            if (dz >= 1 && dz <= GridNeighborSearchRadius)
-                deltaCounts[dz]++;
-        }
-        int stepZ = PickDominantDelta(deltaCounts);
-
-        return (stepX, stepZ);
-    }
-
-    private static int PickDominantDelta(int[] deltaCounts)
-    {
-        int bestStep = 0;
-        int bestCount = 0;
-        for (int d = 1; d < deltaCounts.Length; d++)
-        {
-            if (deltaCounts[d] > bestCount)
-            {
-                bestCount = deltaCounts[d];
-                bestStep = d;
-            }
-        }
-        return bestStep;
-    }
-
-    private static int FloorDiv(int a, int b)
-    {
-        int q = a / b;
-        int r = a % b;
-        if (r != 0 && ((a < 0) ^ (b < 0)))
-            q--;
-        return q;
-    }
-
-    private static int PositiveMod(int value, int modulus)
-    {
-        int m = value % modulus;
-        return m < 0 ? m + modulus : m;
+        return PoluxCleaningRules.PhaseForGridCell(pos.x, pos.z, gridStepX, gridStepZ);
     }
 }
 
