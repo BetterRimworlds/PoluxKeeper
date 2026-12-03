@@ -571,7 +571,7 @@ public class Building_PoluxRootEnricher : Building
         if (!Spawned || Map == null)
             return false;
 
-        PoluxCleaningCoordinator cleaning = Map.GetComponent<PoluxTreeMapComponent>()?.Cleaning;
+        PoluxCleaningCoordinator cleaning = PoluxCleaningCoordinator.TryGetForMap(Map);
         if (cleaning != null &&
             cleaning.TryGetTendrilState(this, out tree, out props, out claimedTarget, out progress, out ticksLeft))
         {
@@ -623,7 +623,7 @@ public class Building_PoluxRootEnricher : Building
         if (TicksUntilPumpRef == null || !this.IsHashIntervalTick(PumpPollInterval))
             return;
 
-        if (Map.GetComponent<PoluxTreeMapComponent>()?.Cleaning.IsEnrolled(this) == true)
+        if (PoluxCleaningCoordinator.TryGetForMap(Map)?.IsEnrolled(this) == true)
             return;
 
         Plant tree = RefreshCachedTree(allowNullCooldown: false);
