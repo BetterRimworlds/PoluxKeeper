@@ -33,6 +33,22 @@ restore the terrain around it. Find it in the **Biotech** build menu. It costs
 tree. Only one terraformer can be placed on each tree. Construction preserves
 the tree and its roots.
 
+Fitted trees receive a teamwork bonus from nearby operational fitted trees whose
+cleanup radii overlap. Each tree counts itself, up to nine participants:
+
+| Fitted trees in the local group | Cleanup interval per tree |
+| --- | --- |
+| 1 | 10 in-game hours |
+| 2–3 | 9 hours |
+| 4–6 | 8 hours |
+| 7–9 | 7 hours |
+
+The bonus is sampled when a tree is fitted and after each successful clean;
+neighbor changes apply to its next cycle. Vanilla pumps choose and clean their
+own targets, without global phases or reserved tiles. With no pollution in
+range, fitted pumps advance to 300 ticks remaining and wait there. Replanting
+preserves the ring's remaining cooldown. Unfitted trees retain vanilla timing.
+
 Whenever the tree absorbs one unit of ground pollution, the terraformer spreads
 one fertilizer pack outward from its base. Each pack improves up to six
 ground cells; three hits advance a cell by one stage. Soft sand progresses to

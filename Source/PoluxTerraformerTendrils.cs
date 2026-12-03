@@ -314,8 +314,6 @@ public sealed class PoluxTerraformerTendrilRenderer
             if (!tf.TryGetTendrilPumpState(
                     out Plant tree,
                     out CompProperties_PollutionPump props,
-                    out IntVec3 claimedTarget,
-                    out bool isCoordinated,
                     out float progress,
                     out int ticksLeft))
                 continue;
@@ -328,38 +326,24 @@ public sealed class PoluxTerraformerTendrilRenderer
             entry.Progress = progress;
             entry.TicksLeft = ticksLeft;
 
-            if (isCoordinated)
+            bool targetCleaned = entry.TargetCell.IsValid && !pollutionGrid.IsPolluted(entry.TargetCell);
+            if (targetCleaned || tick >= entry.NextTargetScanTick)
             {
-                entry.Operational = claimedTarget.IsValid && pollutionGrid.IsPolluted(claimedTarget);
-                if (claimedTarget != entry.TargetCell)
+                entry.Operational = PoluxWasteUtility.IsOperational(map, tree, props);
+                IntVec3 nextTarget = entry.Operational
+                    ? FindNextPollutedCell(map, pos, props.radius)
+                    : IntVec3.Invalid;
+
+                int stagger = tf.thingIDNumber & 15;
+                entry.NextTargetScanTick = tick + (nextTarget.IsValid ? TargetRefreshInterval : IdleTargetRefreshInterval) + stagger;
+
+                if (nextTarget != entry.TargetCell)
                 {
-                    entry.TargetCell = claimedTarget;
-                    if (claimedTarget.IsValid)
-                        RebuildRootNetwork(entry, pos, claimedTarget);
+                    entry.TargetCell = nextTarget;
+                    if (nextTarget.IsValid)
+                        RebuildRootNetwork(entry, pos, nextTarget);
                 }
             }
-            else
-            {
-                bool targetCleaned = entry.TargetCell.IsValid && !pollutionGrid.IsPolluted(entry.TargetCell);
-                if (targetCleaned || tick >= entry.NextTargetScanTick)
-                {
-                    entry.Operational = PoluxWasteUtility.IsOperational(map, tree, props);
-                    IntVec3 nextTarget = entry.Operational
-                        ? FindNextPollutedCell(map, pos, props.radius)
-                        : IntVec3.Invalid;
-
-                    int stagger = tf.thingIDNumber & 15;
-                    entry.NextTargetScanTick = tick + (nextTarget.IsValid ? TargetRefreshInterval : IdleTargetRefreshInterval) + stagger;
-
-                    if (nextTarget != entry.TargetCell)
-                    {
-                        entry.TargetCell = nextTarget;
-                        if (nextTarget.IsValid)
-                            RebuildRootNetwork(entry, pos, nextTarget);
-                    }
-                }
-            }
-
             if (!entry.Operational || !entry.TargetCell.IsValid)
                 continue;
 

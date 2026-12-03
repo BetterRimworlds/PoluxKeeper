@@ -43,15 +43,8 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxFarZoomMarkersHudTogglePatch));
         ApplyPatch(harmony, typeof(PoluxPipelineIdeoBuildPatch));
 
-        bool pumpTickPatched = ApplyPatch(harmony, typeof(CompPollutionPumpTickPatch));
-        bool gridSetPatched = ApplyPatch(harmony, typeof(PollutionGridSetPollutedPatch));
-        bool pumpInspectPatched = ApplyPatch(harmony, typeof(CompPollutionPumpInspectPatch));
-        PoluxCleaningCoordinator.HooksReady =
-            pumpTickPatched &&
-            gridSetPatched &&
-            pumpInspectPatched &&
-            PollutionGridSetPollutedPatch.IsReady &&
-            PoluxCleaningCoordinator.TicksUntilPumpRef != null;
+        ApplyPatch(harmony, typeof(CompPollutionPumpTeamworkPatch));
+        ApplyPatch(harmony, typeof(CompPollutionPumpSuccessPatch));
     }
 
     private static bool ApplyPatch(Harmony harmony, Type patch)

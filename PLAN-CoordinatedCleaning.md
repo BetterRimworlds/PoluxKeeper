@@ -1,48 +1,26 @@
-# Implementation Plan: Coordinated Polux Cleaning
+# Polux tree teamwork cleanup
 
-## Scope
+Terraformer Rings use the vanilla `CompPollutionPump`. A fitted tree keeps
+normal plant ticking, vanilla target selection, and vanilla `SetPolluted`
+behavior. Teamwork changes only the pump's per-instance timer.
 
-Give Polux trees fitted with Terraformer Rings a shared cleanup schedule on each loaded map. A bare tree keeps its vanilla pump, growth, and tick behavior. Removing a ring returns its tree to vanilla behavior. Leave waste-delivery permissions, including disabled dumping at the edges of a farm, in the existing waste coordinator.
+Fitted operational trees whose pump footprints overlap form a local group. The
+tree counts itself, with a maximum of nine. The effective interval is 10 hours
+for one tree, 9 hours for two or three, 8 hours for four through six, and 7
+hours for seven through nine. Bare trees retain their def interval.
 
-RimWorld 1.6 and 1.7 use a saved `CompPollutionPump.ticksUntilPump`, a 60-tick eligibility and target check, and a stock interval of 25,000 ticks (10 in-game hours). A clean footprint already pauses the vanilla countdown, but the pump keeps searching for pollution. The ring currently treats an increase in that countdown as a successful clean. Replace both the polling and the timer-based fertilizer accounting for fitted trees.
+The interval is sampled when a fitted tree enrolls and after each successful
+clean. Neighbor changes take effect on the next cycle, preserving the timer
+already owed. A clean fitted footprint advances the timer toward 300 ticks
+and parks there; new pollution cannot reset that owed cooldown. Vanilla owns
+target selection and `SetPolluted`. The private vanilla `Pump` method is
+patched only to notify the fitted terraformer after a successful clean, so
+fertilizer is awarded once per actual clean.
 
-## Player-facing behavior
-
-1. **Dormant.** A fitted tree with no assigned work stops growing. With a clean footprint, its cleanup countdown advances to **300 ticks remaining** (~5 seconds at normal speed) and parks there. Use timestamps; the tree need not tick a counter down. A tree with pollution in reach that another ring has claimed also waits without growing.
-2. **Wake and claim.** When a tile becomes polluted, the closest operational, ready fitted tree in range with no other assignment gets it. Use squared distance and a stable tie-breaker. A primed tree cleans 300 ticks after it gets the assignment; a fresh spill can wake several trees together, each for a distinct tile. A ring that still owes cooldown keeps its earliest allowed turn. Unassigned neighbors stay dormant.
-3. **Stagger sustained cleanup.** Each successful clean starts a **nine in-game hour** minimum cooldown for that ring. If pollution remains, work proceeds on repeating hourly phases across a 3×3 pattern, with the first regular turn at or after that minimum. A phase does not reserve an empty turn: if nothing is available, skip it. If the footprint later becomes clean and the ring primes again, it can respond to a new spill without waiting for a regular phase.
-
-Example: nine primed trees each get a different tile during a burst, and all nine have more pollution available at their regular turns. Hours are relative to the burst; the exact first regular turns depend on where the burst falls against the map's phase clock.
-
-```text
-                  FIRST REGULAR TURN AFTER THE BURST
-               +-----------+-----------+-----------+
-               | T1   +9h  | T7  +15h  | T3  +10h  |
-               +-----------+-----------+-----------+
-               | T6  +13h  | T5  +11h  | T8  +16h  |
-               +-----------+-----------+-----------+
-               | T4  +12h  | T9  +17h  | T2  +14h  |
-               +-----------+-----------+-----------+
-
-Regular order: T1 -> T3 -> T5 -> T4 -> T6 -> T2 -> T7 -> T8 -> T9
-Next cycle:    T1 at +18h, T3 at +19h, T5 at +20h, ...
-```
-
-Nine is the capacity of this example, not a cap for a whole farm. If several tiles share the same closest tree, that tree takes one and the next closest eligible trees can take the rest. A lone tile gets just one ring. Unfitted trees can still clean any tile they would normally reach.
-
-## Implementation
-
-1. **Register ring/tree pairs per map.** Put the coordinator under `PoluxTreeMapComponent`, using the existing tree and ring spawn/despawn hooks in `Source/PoluxTreeComp.cs` and `Source/PoluxTerraformer.cs`. Index covered cell indices to their fitted trees with the actual pump radius and `GenRadial` footprint. Track the polluted cells in that index. On save load, initialize once after the map's pollution and spawned things are ready; on a newly generated colony, initialize when it is ready. No rings means no footprint to scan. Fitting a ring or replacing a tree initializes only that footprint. Removing either releases its claim and reconsiders known polluted cells it covered. Switching the viewed colony, panning, zooming, and autosaving do not rebuild the index. Each loaded map keeps its own scheduler.
-2. **Queue actual pollution changes.** Patch `PollutionGrid.SetPolluted` with Harmony. Capture the prior cell state and enqueue the cell only if the write actually changes it, in either direction. Use a cheap early-out for maps and cells with no fitted coverage. Deduplicate changes and read the final state on the next coordinator tick; keep assignment and fertilizer work out of the patch. Toxic Rain is handled when it creates ground pollution, including when packs delivered by the storm later dissolve. `JobDriver_DeliverWastepack` already ruptures the delivered pack through vanilla dissolution, which calls the same grid setter. Placing an intact pack does not wake a ring. **No recurring pollution scan, no 2,500-tick fallback, and no fast-polling mode during rain.**
-3. **Schedule claims and due turns.** Use `GenDate.TicksPerHour` (2,500), nine phases, and a 300-tick prime. Track at most one claim per cell and one per ring. Consider dirty cells in a stable order, preferring scarce eligible coverage when choosing among tiles in the same batch; pick the nearest available ring for each cell. Record prime/cooldown as deadlines. An empty footprint enters the priming path immediately: for example, after a successful clean at tick `T`, it can park at 300 remaining at `T + 9h - 300` and never clean before `T + 9h`. If pollution returns before the ring has primed, schedule its next eligible regular turn. Process only queued work and due deadlines. Derive phases from repeating position-based row/column indices on regular farms, with a deterministic position-based fallback for irregular groves. Ring phases stay stable across tree replants and save/reload. Use a stable offset within the hourly phase to spread work across distant blocks without lengthening an individual ring's steady nine-hour cycle.
-4. **Validate and clean the exact tile.** Before committing, confirm the ring/tree pair still exists, the tile is still polluted and in range, and the tree meets the operational rules in `PoluxWasteUtility`. If a pawn, bare tree, or another system cleaned it first, release and reassign without restarting the ring's cooldown. Changes that make a ring operational again must reconsider its already-known polluted cells even if the pollution itself never changes. Use lifecycle and blocker notifications where available; if a blocker has no usable notification, retry eligibility only for blocked rings with indexed pollution pending, without rescanning the ground. Clear through the game's normal pollution setter and confirm the `true → false` transition before consuming the turn. Defer reassignments caused by that write to the coordinator to avoid reentrant scheduling.
-5. **Switch fitted trees over explicitly.** Prefix `CompPollutionPump.CompTick` and bypass it only for an enrolled fitted tree after initialization succeeds. Preserve the vanilla comp on the tree and keep its timer suitable for handoff; before unregistering a living tree, restore a valid vanilla remaining time based on the current coordinated countdown (300 for a fully primed tree). Stop growth while idle using the `Plant_Polux` growth-rate override, keeping ordinary plant upkeep in the first release. If profiling justifies literal zero routine ticks, evaluate per-instance tick-list deregistration separately and account for healing, deterioration, despawn and wake-up registration. Do not alter the shared tree def or the bare-tree execution path.
-6. **Drive fertilizer and displays from confirmed cleanup.** Extract the current ring fertilizer path into a single successful-clean handler that records the tile, raises the tendril event, updates totals, and applies or routes fertilizer through the existing pipeline. For coordinated pairs, invoke it once per confirmed clean and stop the ring's 30-tick timer-reset check. Preserve Polux pump visuals. Pass the real claim and deadline to `PoluxTerraformerTendrils` rather than letting it predict a different target. Update fitted-tree inspect text and growth estimates for dormancy, prime/cooldown and scheduled target. Reuse indexed counts in waste readiness and local pollution displays where they query the same footprint; keep the existing dumping and delivery gates.
-7. **Save the clock, rebuild the index.** Save the logical per-ring state needed to resume a pending wake-up and preserve its cooldown, including the assigned cell/deadline when a wake-up is in flight. Rebuild and validate reservations against live pairs and actual pollution after load. Existing saves with no coordinated state seed the clock from the vanilla pump's remaining time, clamped to 300 ticks through nine hours; retain time already owed by dirty trees and let clean ones prime normally. A replant uses the existing ring's cooldown so harvesting cannot reset it. Verify Harmony targets on 1.6 and 1.7 and fall back to vanilla pumping if the required hooks or timer handoff cannot initialize.
-
-## Verification and performance
-
-- Check one tile in reach of nine trees, equal-distance ties, multiple tiles with overlapping candidates, a nine-tile burst, and sustained pollution across at least two nine-hour cycles. Verify one claim per tile, the 300-tick prime, one regular turn per hour per full 3×3 block, and the nine-hour per-ring minimum.
-- Test Toxic Rain, a colonist rupturing a delivered pack, a pack placed intact, a pack that releases no pollution, and a pawn or bare tree removing a claimed tile. Verify that a canceled claim produces no fertilizer and a successful clean produces one credit.
-- Test an existing save, save/reload during a 300-tick wake-up and mid-cooldown, ring installation/removal, harvest/replant, and a blocker appearing and disappearing with pollution still in range. Switch between two loaded colonies repeatedly and verify no rescan or timing reset. Compare a bare tree's growth and pump cadence against the stock path.
-- Profile a 900-ring farm on the same save and speed: clean and idle, a fresh spill, sustained pollution, and the farm visible versus off-camera. The stock radius covers up to about 193 cells, so 900 clean, unblocked pumps can make roughly 174,000 cell checks per 60 game ticks. Expect a net gain on clean maps; measure average and worst tick times and allocations before claiming a gain on heavily polluted maps. Measure successful cleanup and fertilizer processing separately so a simultaneous burst does not hide the savings from removing idle scans.
+There is no phase scheduler, claim table, pollution coverage index, map tick
+cleaner, coordinator UI, or shared pump-props mutation. The service keeps only
+small per-ring interval and replant timer state. Neighbor queries run only at
+enrollment and successful cleans, stop at nine participants, and reject distant
+rings before checking operational status. Saved pump progress is restored across
+load and replanting. Legacy scheduler deadlines are migrated to remaining timers,
+bounded by the new interval; no legacy claims or phase schedule survive.

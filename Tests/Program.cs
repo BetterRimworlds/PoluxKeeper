@@ -1,5 +1,11 @@
 using BetterRimworlds.PoluxKeeper;
 
+if (args.Contains("PoluxTeamworkRulesTests"))
+{
+    PoluxTeamworkRulesTests.Run();
+    return;
+}
+
 static void Equal(float expected, float actual, string label)
 {
     if (Math.Abs(expected - actual) > 0.000001f)
@@ -1444,7 +1450,7 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
 Console.WriteLine("All auto-pollution-cleanup assertions passed.");
 
 FertilizerPipelineTests.Run();
-PoluxCleaningRulesTests.Run();
+PoluxTeamworkRulesTests.Run();
 
 sealed class TestAutoCleanScanner : IAutoCleanSquareScanner
 {

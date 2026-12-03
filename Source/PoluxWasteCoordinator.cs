@@ -950,15 +950,7 @@ public sealed class PoluxWasteCoordinator
             return true;
         }
 
-        if (map.GetComponent<PoluxTreeMapComponent>()?.Cleaning
-                .TryGetIndexedPollutedCount(tree, props, out int indexedPolluted) == true)
-        {
-            pollutedInRadius = indexedPolluted;
-        }
-        else
-        {
-            pollutedInRadius = PoluxWasteUtility.PollutedCellsInRadius(map, tree, props);
-        }
+        pollutedInRadius = PoluxWasteUtility.PollutedCellsInRadius(map, tree, props);
         operational = PoluxWasteUtility.IsOperational(map, tree, props);
         readiness[id] = new Readiness
         {
