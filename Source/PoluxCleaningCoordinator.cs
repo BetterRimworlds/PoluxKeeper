@@ -1424,6 +1424,8 @@ internal static class PollutionGridSetPollutedPatch
     private static readonly AccessTools.FieldRef<PollutionGrid, Map> MapRef =
         CreateMapRef();
 
+    internal static bool IsReady => MapRef != null;
+
     private static AccessTools.FieldRef<PollutionGrid, Map> CreateMapRef()
     {
         FieldInfo field = typeof(PollutionGrid).GetField(
