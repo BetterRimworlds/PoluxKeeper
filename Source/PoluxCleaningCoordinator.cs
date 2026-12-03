@@ -131,6 +131,8 @@ public sealed class PoluxCleaningCoordinator
 
         public bool HasRing => Terraformer != null && !Terraformer.Destroyed && Terraformer.Spawned;
         public bool HasTree => Tree != null && !Tree.Destroyed && Tree.Spawned;
+        public bool HasValidPump => Pump != null && PumpProps != null && RadialCount > 0;
+        public bool HasLivePair => HasRing && HasTree && HasValidPump;
         public bool IsPairActive => HasRing && HasTree && Indexed;
         public bool HasClaim => ClaimedCellIndex >= 0;
 
@@ -304,7 +306,10 @@ public sealed class PoluxCleaningCoordinator
 
     public bool IsEnrolled(Plant tree)
     {
-        return initialized && tree != null && ringsByTreeId.ContainsKey(tree.thingIDNumber);
+        return initialized &&
+               tree != null &&
+               ringsByTreeId.TryGetValue(tree.thingIDNumber, out RingEntry entry) &&
+               entry.IsPairActive;
     }
 
     public bool IsEnrolled(Building_PoluxRootEnricher terraformer)
@@ -429,12 +434,12 @@ public sealed class PoluxCleaningCoordinator
                 entry.NextAllowedCleanTick = saved.nextAllowedCleanTick;
                 entry.Blocked = saved.blocked;
                 entry.PrimingPath = saved.primingPath;
-                if (entry.IsPairActive)
+                if (entry.HasLivePair)
                     IndexFootprint(entry);
                 if (entry.PollutedCount == 0)
                     entry.Blocked = false;
             }
-            else if (!hasCoordinatedSaveData && entry.IsPairActive)
+            else if (!hasCoordinatedSaveData && entry.HasLivePair)
             {
                 // Existing save with no coordinated state: seed from vanilla pump remaining time.
                 int vanillaRemaining = TicksUntilPumpRef(entry.Pump);
@@ -443,7 +448,7 @@ public sealed class PoluxCleaningCoordinator
                 IndexFootprint(entry);
                 entry.PrimingPath = entry.PollutedCount == 0;
             }
-            else if (entry.IsPairActive)
+            else if (entry.HasLivePair)
             {
                 IndexFootprint(entry);
             }
@@ -509,9 +514,9 @@ public sealed class PoluxCleaningCoordinator
         if (tree != null)
         {
             AttachTreeToRing(entry, tree);
-            if (entry.IsPairActive)
+            if (entry.HasLivePair)
             {
-                if (isNewRing && entry.Pump != null && TicksUntilPumpRef != null)
+                if (isNewRing && TicksUntilPumpRef != null)
                 {
                     int now = Find.TickManager?.TicksGame ?? 0;
                     int vanillaRemaining = TicksUntilPumpRef(entry.Pump);
@@ -523,7 +528,7 @@ public sealed class PoluxCleaningCoordinator
                 if (isNewRing)
                     entry.PrimingPath = entry.PollutedCount == 0;
 
-                if (entry.PollutedCount > 0)
+                if (entry.IsPairActive && entry.PollutedCount > 0)
                 {
                     if (PoluxWasteUtility.IsOperational(map, entry.Tree, entry.PumpProps))
                         MarkNeedsTarget(entry);
@@ -576,10 +581,10 @@ public sealed class PoluxCleaningCoordinator
             return;
 
         AttachTreeToRing(entry, plant);
-        if (entry.IsPairActive)
+        if (entry.HasLivePair)
         {
             IndexFootprint(entry);
-            if (entry.PollutedCount > 0)
+            if (entry.IsPairActive && entry.PollutedCount > 0)
             {
                 if (PoluxWasteUtility.IsOperational(map, entry.Tree, entry.PumpProps))
                     MarkNeedsTarget(entry);
