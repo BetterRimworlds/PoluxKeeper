@@ -49,6 +49,7 @@ public class PoluxKeeper : Mod
         PoluxCleaningCoordinator.HooksReady =
             pumpTickPatched &&
             gridSetPatched &&
+            PollutionGridSetPollutedPatch.IsReady &&
             PoluxCleaningCoordinator.TicksUntilPumpRef != null;
     }
 
