@@ -432,6 +432,8 @@ public sealed class PoluxCleaningCoordinator
                 entry.PrimingPath = saved.primingPath;
                 if (entry.IsPairActive)
                     IndexFootprint(entry);
+                if (entry.PollutedCount == 0)
+                    entry.Blocked = false;
             }
             else if (!hasCoordinatedSaveData && entry.IsPairActive)
             {
@@ -721,7 +723,19 @@ public sealed class PoluxCleaningCoordinator
         }
 
         if (entry.Blocked)
-            return "PoluxKeeper_CoordinatedBlocked".Translate();
+        {
+            if (PoluxWasteUtility.IsOperational(map, entry.Tree, entry.PumpProps))
+            {
+                entry.Blocked = false;
+                RemoveBlockedRing(entry);
+                if (entry.PollutedCount > 0)
+                    MarkNeedsTarget(entry);
+            }
+            else
+            {
+                return "PoluxKeeper_CoordinatedBlocked".Translate();
+            }
+        }
 
         if (entry.PollutedCount > 0)
             return "PoluxKeeper_CoordinatedWaitingOverlap".Translate();
@@ -955,8 +969,7 @@ public sealed class PoluxCleaningCoordinator
             {
                 blockedRings.RemoveAt(i);
                 blockedRingIds.Remove(ring.RingId);
-                if (!ring.IsPairActive)
-                    ring.Blocked = false;
+                ring.Blocked = false;
                 continue;
             }
 

@@ -22,8 +22,8 @@ public sealed class Plant_Polux : Plant
         {
             if (Spawned && Map != null)
             {
-                PoluxTreeMapComponent comp = Map.GetComponent<PoluxTreeMapComponent>();
-                if (comp != null && comp.Cleaning.IsTreeDormant(this))
+                PoluxCleaningCoordinator cleaning = PoluxCleaningCoordinator.TryGetForMap(Map);
+                if (cleaning != null && cleaning.IsTreeDormant(this))
                     return 0f;
             }
             return base.GrowthRate;
