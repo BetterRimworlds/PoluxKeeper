@@ -131,16 +131,10 @@ public sealed class CompPoluxTree : ThingComp
         bool canGrow = Plant.Spawned && growthRate > 0f &&
             (Plant.def.plant.vacuumResistant || Plant.Position.GetVacuum(Plant.Map) < 0.5f);
         string result = "PoluxKeeper_Growth".Translate(percent);
-        bool isDormant = Plant.Spawned && Plant.Map != null &&
-            (Plant.Map.GetComponent<PoluxTreeMapComponent>()?.Cleaning.IsTreeDormant(Plant) ?? false);
         if (Plant.LifeStage == PlantLifeStage.Growing && canGrow)
         {
             float days = (1f - Plant.Growth) * Plant.def.plant.growDays / growthRate;
             result = "PoluxKeeper_GrowthWithRemaining".Translate(percent, days.ToString("0.0"));
-        }
-        else if (isDormant && Plant.LifeStage == PlantLifeStage.Growing)
-        {
-            result += "\n" + "PoluxKeeper_GrowthPausedDormant".Translate();
         }
 #if RIMWORLD14 || RIMWORLD15 || RIMWORLD16 || RIMWORLD17
         if (Plant.Spawned && Plant.Map != null)
@@ -163,9 +157,6 @@ public sealed class CompPoluxTree : ThingComp
     private float EstimatedGrowthRate()
     {
         if (!Plant.Spawned || Plant.Map == null)
-            return 0f;
-
-        if (Plant.Map.GetComponent<PoluxTreeMapComponent>()?.Cleaning.IsTreeDormant(Plant) == true)
             return 0f;
 
         int now = Find.TickManager?.TicksGame ?? -1;
@@ -236,14 +227,14 @@ public sealed class PoluxTreeMapComponent : MapComponent
     public PoluxWasteCoordinator Waste { get; }
     public PollutionCleanCoordinator CleanSpacing { get; }
     public PoluxTerraformerTendrilRenderer Tendrils { get; }
-    public PoluxCleaningCoordinator Cleaning { get; }
+    public PoluxTeamworkService Teamwork { get; }
 
     public PoluxTreeMapComponent(Map map) : base(map)
     {
         Waste = new PoluxWasteCoordinator(this);
         CleanSpacing = new PollutionCleanCoordinator(this);
         Tendrils = new PoluxTerraformerTendrilRenderer(map);
-        Cleaning = new PoluxCleaningCoordinator(this);
+        Teamwork = new PoluxTeamworkService(map);
     }
 
     public void Register(Plant plant)
@@ -253,7 +244,7 @@ public sealed class PoluxTreeMapComponent : MapComponent
             trees.Add(plant);
             cleanEstimateTick = -999999;
             Waste.NotifyTreeAdded(plant);
-            Cleaning.NotifyTreeSpawned(plant);
+            Teamwork.NotifyTreeSpawned(plant);
         }
     }
 
@@ -263,7 +254,7 @@ public sealed class PoluxTreeMapComponent : MapComponent
         {
             cleanEstimateTick = -999999;
             Waste.NotifyTreeRemoved(plant);
-            Cleaning.NotifyTreeRemoved(plant);
+            Teamwork.NotifyTreeRemoved(plant);
         }
     }
 
@@ -281,19 +272,20 @@ public sealed class PoluxTreeMapComponent : MapComponent
 
         CompProperties_PollutionPump pumpProps = PoluxWasteUtility.PumpProps(plant);
         if (pumpProps != null &&
-            Cleaning.TryGetIndexedPollutedCount(plant, pumpProps, out int indexedPolluted))
+            PoluxTerraformerUtility.FindTerraformerAt(map, plant.Position) != null)
         {
+            int polluted = PoluxWasteUtility.PollutedCellsInRadius(map, plant, pumpProps);
             int cellsPerPack = PoluxWasteUtility.CellsPerDissolution;
             if (cellsPerPack <= 0)
                 cellsPerPack = 6;
-            wastepacks = Mathf.CeilToInt(indexedPolluted / (float)cellsPerPack);
-            if (indexedPolluted == 0)
+            wastepacks = Mathf.CeilToInt(polluted / (float)cellsPerPack);
+            if (polluted == 0)
             {
                 cleanDays = "0.0";
             }
             else if (PoluxWasteUtility.IsOperational(map, plant, pumpProps))
             {
-                float days = indexedPolluted * (float)PoluxCleaningCoordinator.CooldownTicks / GenDate.TicksPerDay;
+                float days = polluted * (float)Teamwork.CurrentInterval(plant) / GenDate.TicksPerDay;
                 cleanDays = days.ToString("0.0");
             }
             else
@@ -477,7 +469,6 @@ public sealed class PoluxTreeMapComponent : MapComponent
     public override void MapComponentTick()
     {
         base.MapComponentTick();
-        Cleaning.Tick();
         if (Find.TickManager.TicksGame % 60 == 0)
         {
             Waste.Tick();
@@ -488,13 +479,7 @@ public sealed class PoluxTreeMapComponent : MapComponent
     public override void ExposeData()
     {
         base.ExposeData();
-        Cleaning.ExposeData();
-    }
-
-    public override void MapRemoved()
-    {
-        base.MapRemoved();
-        Cleaning.OnMapRemoved();
+        Teamwork.ExposeData();
     }
 
     private static readonly string[] GrowthPercentLabels = BuildGrowthPercentLabels();
@@ -561,6 +546,6 @@ public sealed class PoluxTreeMapComponent : MapComponent
                 if (thing is Plant plant)
                     Register(plant);
         }
-        Cleaning.InitializeOnMapReady();
+        Teamwork.InitializeOnMapReady();
     }
 }

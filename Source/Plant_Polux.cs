@@ -16,20 +16,6 @@ public sealed class Plant_Polux : Plant
     private static readonly int[] SeedWeights = { 10, 25, 50, 15 };
     private const int TotalSeedWeight = 100;
 
-    public override float GrowthRate
-    {
-        get
-        {
-            if (Spawned && Map != null)
-            {
-                PoluxTreeMapComponent comp = Map.GetComponent<PoluxTreeMapComponent>();
-                if (comp != null && comp.Cleaning.IsTreeDormant(this))
-                    return 0f;
-            }
-            return base.GrowthRate;
-        }
-    }
-
     public override int YieldNow()
     {
         // Keep the def's harvestedThingDef so the vanilla harvest flow is happy,

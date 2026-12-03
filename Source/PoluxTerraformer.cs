@@ -437,7 +437,6 @@ public class Building_PoluxRootEnricher : Building
         CreateTicksUntilPumpRef();
 
     private const int MechaniteInterval = 250;
-    private const int PumpPollInterval = 30;
     private const float MechaniteDamage = 1f;
 
     private static ThingDef mechaniteMoteDef;
@@ -455,8 +454,6 @@ public class Building_PoluxRootEnricher : Building
             : null;
     }
 
-    private int trackedTreeId = -1;
-    private int lastTicksUntilPump = -1;
     private int totalPollutionProcessed;
     private int totalPacksApplied;
     private int totalPacksEjected;
@@ -515,14 +512,14 @@ public class Building_PoluxRootEnricher : Building
         PoluxTreeMapComponent comp = map.GetComponent<PoluxTreeMapComponent>();
         comp?.Waste.NotifyAutomationChanged(tree);
         comp?.Tendrils.Register(this);
-        comp?.Cleaning.NotifyTerraformerSpawned(this);
+        comp?.Teamwork.NotifyTerraformerSpawned(this);
     }
 
     public override void DeSpawn(DestroyMode mode = DestroyMode.Vanish)
     {
         Map map = Map;
         IntVec3 pos = Position;
-        map?.GetComponent<PoluxTreeMapComponent>()?.Cleaning.NotifyTerraformerRemoved(this);
+        map?.GetComponent<PoluxTreeMapComponent>()?.Teamwork.NotifyTerraformerRemoved(this);
         base.DeSpawn(mode);
         if (map != null)
         {
@@ -556,28 +553,16 @@ public class Building_PoluxRootEnricher : Building
     internal bool TryGetTendrilPumpState(
         out Plant tree,
         out CompProperties_PollutionPump props,
-        out IntVec3 claimedTarget,
-        out bool isCoordinated,
         out float progress,
         out int ticksLeft)
     {
         tree = null;
         props = null;
-        claimedTarget = IntVec3.Invalid;
-        isCoordinated = false;
         progress = 0f;
         ticksLeft = int.MaxValue;
 
         if (!Spawned || Map == null)
             return false;
-
-        PoluxCleaningCoordinator cleaning = Map.GetComponent<PoluxTreeMapComponent>()?.Cleaning;
-        if (cleaning != null &&
-            cleaning.TryGetTendrilState(this, out tree, out props, out claimedTarget, out progress, out ticksLeft))
-        {
-            isCoordinated = true;
-            return true;
-        }
 
         if (TicksUntilPumpRef == null)
             return false;
@@ -591,7 +576,8 @@ public class Building_PoluxRootEnricher : Building
         ticksLeft = TicksUntilPumpRef(cachedPump);
         tree = currentTree;
         props = pumpProps;
-        progress = 1f - (float)ticksLeft / pumpProps.intervalTicks;
+        int interval = Map.GetComponent<PoluxTreeMapComponent>()?.Teamwork.CurrentInterval(currentTree) ?? pumpProps.intervalTicks;
+        progress = UnityEngine.Mathf.Clamp01(1f - (float)ticksLeft / interval);
         return true;
     }
 
@@ -620,36 +606,8 @@ public class Building_PoluxRootEnricher : Building
             SyncReplantTask();
         }
 
-        if (TicksUntilPumpRef == null || !this.IsHashIntervalTick(PumpPollInterval))
-            return;
-
-        if (Map.GetComponent<PoluxTreeMapComponent>()?.Cleaning.IsEnrolled(this) == true)
-            return;
-
-        Plant tree = RefreshCachedTree(allowNullCooldown: false);
-        if (tree == null)
-        {
-            trackedTreeId = -1;
-            lastTicksUntilPump = -1;
-            return;
-        }
-
-        CompPollutionPump pump = cachedPump;
-        if (pump == null)
-            return;
-
-        int currentTicks = TicksUntilPumpRef(pump);
-        if (trackedTreeId != tree.thingIDNumber)
-        {
-            trackedTreeId = tree.thingIDNumber;
-            lastTicksUntilPump = currentTicks;
-            return;
-        }
-
-        if (currentTicks > lastTicksUntilPump)
-            HandleSuccessfulClean();
-
-        lastTicksUntilPump = currentTicks;
+        // Vanilla CompPollutionPump owns target selection. Its Pump postfix
+        // awards fertilizer exactly once for each successful clean.
     }
 
     // The harness releases mechanites that kill anything growing in its 3x3
@@ -743,18 +701,9 @@ public class Building_PoluxRootEnricher : Building
         if (!string.IsNullOrEmpty(biomeProgress))
             status += "\n" + biomeProgress;
 
-        string coordinatedInspect = Map?.GetComponent<PoluxTreeMapComponent>()?.Cleaning.GetInspectLine(this);
-        if (!string.IsNullOrEmpty(coordinatedInspect))
-        {
-            status += "\n" + coordinatedInspect;
-        }
-        else
-        {
-            CompPollutionPump pump = tree?.GetComp<CompPollutionPump>();
-            string pumpInspect = pump?.CompInspectStringExtra();
-            if (!string.IsNullOrEmpty(pumpInspect))
-                status += "\n" + pumpInspect;
-        }
+        CompPollutionPump pump = tree?.GetComp<CompPollutionPump>();
+        string pumpInspect = pump?.CompInspectStringExtra();
+        if (!string.IsNullOrEmpty(pumpInspect)) status += "\n" + pumpInspect;
 
         string result = string.IsNullOrEmpty(baseText) ? status : baseText + "\n" + status;
 
@@ -823,8 +772,6 @@ public class Building_PoluxRootEnricher : Building
     public override void ExposeData()
     {
         base.ExposeData();
-        Scribe_Values.Look(ref trackedTreeId, "trackedTreeId", -1);
-        Scribe_Values.Look(ref lastTicksUntilPump, "lastTicksUntilPump", -1);
         Scribe_Values.Look(ref totalPollutionProcessed, "totalPollutionProcessed", 0);
         Scribe_Values.Look(ref totalPacksApplied, "totalPacksApplied", 0);
         Scribe_Values.Look(ref totalPacksEjected, "totalPacksEjected", 0);

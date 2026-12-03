@@ -714,10 +714,32 @@ public class JobDriver_DeliverWastepack : JobDriver
             return false;
         }
 
-        LocalTargetInfo nextTree = queueTrees[0];
-        LocalTargetInfo nextCell = queueCells[0];
-        queueTrees.RemoveAt(0);
-        queueCells.RemoveAt(0);
+        int nextIndex = 0;
+        int bestDistance = int.MaxValue;
+        int bestThingId = int.MaxValue;
+        for (int i = 0; i < Math.Min(queueTrees.Count, queueCells.Count); i++)
+        {
+            Plant candidate = queueTrees[i].Thing as Plant;
+            if (candidate != null && PoluxTeamworkService.IsPrimedForDelivery(candidate) &&
+                IsTreeEligibleForStop(candidate) && IsCellReadyForStop(candidate, queueCells[i].Cell))
+            {
+                int distance = candidate.Position.DistanceToSquared(pawn.Position);
+                if (distance < bestDistance ||
+                    (distance == bestDistance &&
+                     (candidate.thingIDNumber < bestThingId ||
+                      (candidate.thingIDNumber == bestThingId && i < nextIndex))))
+                {
+                    nextIndex = i;
+                    bestDistance = distance;
+                    bestThingId = candidate.thingIDNumber;
+                }
+            }
+        }
+
+        LocalTargetInfo nextTree = queueTrees[nextIndex];
+        LocalTargetInfo nextCell = queueCells[nextIndex];
+        queueTrees.RemoveAt(nextIndex);
+        queueCells.RemoveAt(nextIndex);
 
         job.SetTarget(TreeInd, nextTree);
         job.SetTarget(CellInd, nextCell);

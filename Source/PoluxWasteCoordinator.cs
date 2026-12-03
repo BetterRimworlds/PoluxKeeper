@@ -370,8 +370,10 @@ public sealed class PoluxWasteCoordinator
         pack = null;
         stops.Clear();
 
-        if (!TryFindDelivery(pawn, seedTree, out pack, out IntVec3 seedCell))
+        Plant chosenSeed;
+        if (!TryFindPrimedSeedDelivery(pawn, seedTree, out pack, out IntVec3 seedCell, out chosenSeed))
             return false;
+        seedTree = chosenSeed;
 
         int maxCarry = MaxCarryFor(pawn);
         int availablePacks = CountAvailablePacksNear(pawn, pack, maxCarry);
@@ -419,16 +421,23 @@ public sealed class PoluxWasteCoordinator
             while (selected.Count < maxStops && candidates.Count > 0)
             {
                 int bestIndex = -1;
+                bool bestPrimed = false;
                 bool bestUrgent = false;
                 int bestDistSq = int.MaxValue;
                 for (int i = 0; i < candidates.Count; i++)
                 {
+                    bool primed = PoluxTeamworkService.IsPrimedForDelivery(candidates[i]);
                     bool urgent = IsTreeUrgent(candidates[i], false);
                     int distSq = candidates[i].Position.DistanceToSquared(anchor);
                     if (bestIndex < 0 ||
-                        (urgent && !bestUrgent) ||
-                        (urgent == bestUrgent && distSq < bestDistSq))
+                        (primed && !bestPrimed) ||
+                        (primed == bestPrimed &&
+                         (urgent && !bestUrgent ||
+                          urgent == bestUrgent && (distSq < bestDistSq ||
+                           distSq == bestDistSq && candidates[i].thingIDNumber <
+                            candidates[bestIndex].thingIDNumber))))
                     {
+                        bestPrimed = primed;
                         bestUrgent = urgent;
                         bestDistSq = distSq;
                         bestIndex = i;
@@ -507,12 +516,47 @@ public sealed class PoluxWasteCoordinator
 
         List<PoluxRoutePoint> routePoints = new List<PoluxRoutePoint>(selected.Count);
         for (int i = 0; i < selected.Count; i++)
-            routePoints.Add(new PoluxRoutePoint(i, selected[i].Cell.x, selected[i].Cell.z));
+            routePoints.Add(new PoluxRoutePoint(
+                i, selected[i].Cell.x, selected[i].Cell.z,
+                PoluxTeamworkService.IsPrimedForDelivery(selected[i].Tree)));
 
         List<int> order = PoluxWasteBatchRules.OrderRoute(start.x, start.z, routePoints);
         for (int i = 0; i < order.Count; i++)
             stops.Add(selected[order[i]]);
         return stops.Count > 0;
+    }
+
+    private bool TryFindPrimedSeedDelivery(
+        Pawn pawn, Plant originalSeed, out Thing pack, out IntVec3 cell, out Plant chosen)
+    {
+        pack = null;
+        cell = IntVec3.Invalid;
+        chosen = originalSeed;
+        if (pawn == null || !pawn.Spawned || pawn.Map != map)
+            return false;
+        List<Plant> primed = new List<Plant>();
+        foreach (Plant tree in owner.LiveTrees())
+        {
+            if (tree != null && PoluxTeamworkService.IsPrimedForDelivery(tree))
+                primed.Add(tree);
+        }
+        IntVec3 origin = pawn.Position;
+        primed.Sort((a, b) =>
+        {
+            int compare = a.Position.DistanceToSquared(origin).CompareTo(
+                b.Position.DistanceToSquared(origin));
+            return compare != 0 ? compare : a.thingIDNumber.CompareTo(b.thingIDNumber);
+        });
+        for (int i = 0; i < primed.Count; i++)
+        {
+            Plant candidate = primed[i];
+            if (TryFindDelivery(pawn, candidate, out pack, out cell))
+            {
+                chosen = candidate;
+                return true;
+            }
+        }
+        return TryFindDelivery(pawn, originalSeed, out pack, out cell);
     }
 
     public PoluxWasteClaim TryClaim(
@@ -950,15 +994,7 @@ public sealed class PoluxWasteCoordinator
             return true;
         }
 
-        if (map.GetComponent<PoluxTreeMapComponent>()?.Cleaning
-                .TryGetIndexedPollutedCount(tree, props, out int indexedPolluted) == true)
-        {
-            pollutedInRadius = indexedPolluted;
-        }
-        else
-        {
-            pollutedInRadius = PoluxWasteUtility.PollutedCellsInRadius(map, tree, props);
-        }
+        pollutedInRadius = PoluxWasteUtility.PollutedCellsInRadius(map, tree, props);
         operational = PoluxWasteUtility.IsOperational(map, tree, props);
         readiness[id] = new Readiness
         {
