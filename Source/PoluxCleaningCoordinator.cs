@@ -435,7 +435,11 @@ public sealed class PoluxCleaningCoordinator
                 entry.Blocked = saved.blocked;
                 entry.PrimingPath = saved.primingPath;
                 if (entry.HasLivePair)
+                {
                     IndexFootprint(entry);
+                    if (entry.PollutedCount == 0)
+                        entry.PrimingPath = true;
+                }
                 if (entry.PollutedCount == 0)
                     entry.Blocked = false;
             }
@@ -516,6 +520,9 @@ public sealed class PoluxCleaningCoordinator
             AttachTreeToRing(entry, tree);
             if (entry.HasLivePair)
             {
+                if (queuedCellChanges.Count > 0)
+                    ProcessQueuedPollutionChanges();
+
                 if (isNewRing && TicksUntilPumpRef != null)
                 {
                     int now = Find.TickManager?.TicksGame ?? 0;
@@ -527,6 +534,8 @@ public sealed class PoluxCleaningCoordinator
                 IndexFootprint(entry);
                 if (isNewRing)
                     entry.PrimingPath = entry.PollutedCount == 0;
+                else if (entry.PollutedCount == 0)
+                    entry.PrimingPath = true;
 
                 if (entry.IsPairActive && entry.PollutedCount > 0)
                 {
@@ -583,7 +592,13 @@ public sealed class PoluxCleaningCoordinator
         AttachTreeToRing(entry, plant);
         if (entry.HasLivePair)
         {
+            if (queuedCellChanges.Count > 0)
+                ProcessQueuedPollutionChanges();
+
             IndexFootprint(entry);
+            if (entry.PollutedCount == 0)
+                entry.PrimingPath = true;
+
             if (entry.IsPairActive && entry.PollutedCount > 0)
             {
                 if (PoluxWasteUtility.IsOperational(map, entry.Tree, entry.PumpProps))
