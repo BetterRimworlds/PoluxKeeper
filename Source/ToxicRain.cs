@@ -119,10 +119,7 @@ public static class ToxicRainTransfer
     // The removal budget is based on full tile capacity, not on what remains.
     public static bool HasPollutionToDrop(Map map)
     {
-        CompProperties_DissolutionEffectPollution props =
-            ThingDefOf.Wastepack.GetCompProperties<CompProperties_DissolutionEffectPollution>();
-        if (props == null || props.tilePollutionPerDissolution <= 0f || map?.Tile.Valid != true
-            || !map.Tile.Layer.IsRootSurface || !HasOpenGround(map))
+        if (map?.Tile.Valid != true || !map.Tile.Layer.IsRootSurface || !HasOpenGround(map))
             return false;
 
         List<PlanetTile> neighbors = new List<PlanetTile>();
@@ -130,28 +127,24 @@ public static class ToxicRainTransfer
         for (int i = 0; i < neighbors.Count; i++)
         {
             Tile worldTile = Find.WorldGrid[neighbors[i]];
-            if (worldTile == null || worldTile.pollution <= 0f)
-                continue;
-
-            float perPack = props.tilePollutionPerDissolution;
-            if (worldTile.WaterCovered)
-                perPack *= props.waterTilePollutionFactor;
-            if (perPack > 0f)
+            if (worldTile != null && worldTile.pollution > 0f)
                 return true;
         }
 
         return false;
     }
 
-    // Moves a requested amount of pollution off each tile, as whole wastepacks.
-    // A partial slice places only whole packs. The closing slice rounds the
-    // remainder up. Cells can be reused across sources within one dump step.
+    // Moves a requested amount of pollution off each tile directly onto the
+    // map's pollution grid at a 1:1 ratio (1% world tile = 1% pollutable map
+    // cells). A partial slice pollutes only whole cells; the closing slice
+    // rounds the remainder up. Unroofed ground is polluted first, falling back
+    // to roofed pollutable cells only after all outdoor ground is saturated.
     public static void MovePollution(Map map, List<PollutionPull> pulls, List<IntVec3> cells,
         bool recordCleanup = true)
     {
-        CompProperties_DissolutionEffectPollution props =
-            ThingDefOf.Wastepack.GetCompProperties<CompProperties_DissolutionEffectPollution>();
-        if (props == null || props.tilePollutionPerDissolution <= 0f || map?.Tile.Valid != true
+        PollutionGrid grid = map?.pollutionGrid;
+        int pollutableCells = grid?.AllPollutableCells.Count ?? 0;
+        if (grid == null || pollutableCells <= 0 || map.Tile.Valid != true
             || pulls == null || pulls.Count == 0)
             return;
 
@@ -168,26 +161,26 @@ public static class ToxicRainTransfer
             if (worldTile == null || worldTile.pollution <= 0f)
                 continue;
 
-            float perPack = props.tilePollutionPerDissolution;
-            if (worldTile.WaterCovered)
-                perPack *= props.waterTilePollutionFactor;
-            if (perPack <= 0f)
-                continue;
-
             float removedHere = Mathf.Min(worldTile.pollution, pull.Requested);
-            int packs = pull.FinalSlice
-                ? Mathf.CeilToInt(removedHere / perPack - 0.0001f)
-                : Mathf.FloorToInt(removedHere / perPack + 0.0001f);
-            if (packs <= 0)
+            int targetCells = ToxicRainTransferRules.CellsForAllowance(
+                worldTile.pollution,
+                pull.Requested,
+                pollutableCells,
+                pull.FinalSlice);
+            if (targetCells <= 0)
                 continue;
 
-            sources.Add(new Source(pull.Tile, packs, perPack, removedHere));
+            sources.Add(new Source(pull.Tile, targetCells, removedHere));
         }
 
-        if (cells != null && cells.Count == 0)
-            cells.AddRange(OpenCells(map));
+        if (sources.Count == 0)
+            return;
 
-        Place(map, sources, cells ?? OpenCells(map), recordCleanup);
+        List<IntVec3> candidateCells = cells ?? new List<IntVec3>();
+        if (candidateCells.Count == 0)
+            CollectPollutableCells(map, grid, roofed: false, candidateCells);
+
+        Place(map, grid, pollutableCells, sources, candidateCells, recordCleanup);
 
         for (int i = 0; i < sources.Count; i++)
         {
@@ -203,37 +196,55 @@ public static class ToxicRainTransfer
         }
     }
 
-    private static int Place(Map map, List<Source> sources, List<IntVec3> cells,
+    private static int Place(
+        Map map,
+        PollutionGrid grid,
+        int pollutableCells,
+        List<Source> sources,
+        List<IntVec3> cells,
         bool recordCleanup)
     {
-        if (sources == null || sources.Count == 0 || cells == null || cells.Count == 0 || map == null)
+        if (sources == null || sources.Count == 0 || cells == null || map == null || grid == null)
             return 0;
 
         int placed = 0;
         int cursor = 0;
-        int totalPacks = TotalPacks(sources);
-        while (placed < totalPacks && cells.Count > 0)
+        int totalCells = TotalCells(sources);
+        bool addedRoofedFallback = false;
+
+        while (placed < totalCells)
         {
+            if (cells.Count == 0)
+            {
+                if (addedRoofedFallback)
+                    break;
+
+                addedRoofedFallback = true;
+                CollectPollutableCells(map, grid, roofed: true, cells);
+                if (cells.Count == 0)
+                    break;
+            }
+
             int guard = 0;
-            while (sources[cursor].Placed >= sources[cursor].Packs && guard < sources.Count)
+            while (sources[cursor].Placed >= sources[cursor].Cells && guard < sources.Count)
             {
                 cursor = (cursor + 1) % sources.Count;
                 guard++;
             }
 
-            if (sources[cursor].Placed >= sources[cursor].Packs)
+            if (sources[cursor].Placed >= sources[cursor].Cells)
                 break;
 
             int pick = Rand.Range(0, cells.Count);
             IntVec3 cell = cells[pick];
-            if (!TryDropWastepack(map, cell))
-            {
-                int last = cells.Count - 1;
-                cells[pick] = cells[last];
-                cells.RemoveAt(last);
-                continue;
-            }
+            int last = cells.Count - 1;
+            cells[pick] = cells[last];
+            cells.RemoveAt(last);
 
+            if (!grid.CanPollute(cell))
+                continue;
+
+            grid.SetPolluted(cell, isPolluted: true, silent: true);
             sources[cursor].Placed++;
             placed++;
             cursor = (cursor + 1) % sources.Count;
@@ -246,7 +257,11 @@ public static class ToxicRainTransfer
 
             Tile worldTile = Find.WorldGrid[sources[i].Tile];
             float before = worldTile.pollution;
-            worldTile.pollution = Mathf.Max(0f, before - Mathf.Min(sources[i].MaxRemoval, sources[i].Placed * sources[i].PerPack));
+            float delta = ToxicRainTransferRules.WorldRemovalForCells(
+                sources[i].Placed,
+                pollutableCells,
+                sources[i].MaxRemoval);
+            worldTile.pollution = Mathf.Max(0f, before - delta);
             Find.World.renderer.Notify_TilePollutionChanged(sources[i].Tile);
             float removed = before - worldTile.pollution;
             sources[i].Removed = removed;
@@ -268,98 +283,54 @@ public static class ToxicRainTransfer
 
     public static bool HasOpenGround(Map map)
     {
-        foreach (IntVec3 cell in map.AllCells)
+        PollutionGrid grid = map?.pollutionGrid;
+        if (grid == null)
+            return false;
+
+        List<IntVec3> pollutable = grid.AllPollutableCells;
+        for (int i = 0; i < pollutable.Count; i++)
         {
-            if (IsOpenGround(cell, map) || CanStackWastepack(cell, map, out _))
+            if (grid.CanPollute(pollutable[i]))
                 return true;
         }
 
         return false;
     }
 
-    private static List<IntVec3> OpenCells(Map map)
+    private static void CollectPollutableCells(Map map, PollutionGrid grid, bool roofed, List<IntVec3> dest)
     {
-        var cells = new List<IntVec3>();
-        foreach (IntVec3 cell in map.AllCells)
+        List<IntVec3> pollutable = grid.AllPollutableCells;
+        for (int i = 0; i < pollutable.Count; i++)
         {
-            if (IsOpenGround(cell, map) || CanStackWastepack(cell, map, out _))
-                cells.Add(cell);
+            IntVec3 cell = pollutable[i];
+            if (cell.Roofed(map) != roofed)
+                continue;
+
+            if (grid.CanPollute(cell))
+                dest.Add(cell);
         }
-
-        return cells;
     }
 
-    private static bool IsOpenGround(IntVec3 cell, Map map)
-    {
-        if (!cell.Standable(map) || cell.Roofed(map))
-            return false;
-
-        TerrainDef terrain = cell.GetTerrain(map);
-        if (terrain == null || terrain.IsWater)
-            return false;
-
-        return cell.GetEdifice(map) == null && cell.GetFirstItem(map) == null && cell.GetFirstPawn(map) == null;
-    }
-
-    private static bool CanStackWastepack(IntVec3 cell, Map map, out Thing existing)
-    {
-        existing = null;
-        if (cell.Roofed(map))
-            return false;
-
-        if (cell.GetFirstItem(map) is Thing item
-            && item.def == ThingDefOf.Wastepack
-            && item.stackCount < item.def.stackLimit
-            && item.HitPoints <= WastepackHitPoints)
-        {
-            existing = item;
-            return true;
-        }
-
-        return false;
-    }
-
-    private static bool TryDropWastepack(Map map, IntVec3 cell)
-    {
-        if (CanStackWastepack(cell, map, out Thing existing))
-        {
-            existing.stackCount++;
-            return true;
-        }
-
-        if (!IsOpenGround(cell, map))
-            return false;
-
-        Thing pack = ThingMaker.MakeThing(ThingDefOf.Wastepack);
-        pack.stackCount = 1;
-        GenSpawn.Spawn(pack, cell, map);
-        pack.HitPoints = Mathf.Min(WastepackHitPoints, pack.MaxHitPoints);
-        pack.SetForbidden(true, false);
-        return true;
-    }
-
-    private static int TotalPacks(List<Source> sources)
+    private static int TotalCells(List<Source> sources)
     {
         int total = 0;
         for (int i = 0; i < sources.Count; i++)
-            total += sources[i].Packs;
+            total += sources[i].Cells;
         return total;
     }
 
     private sealed class Source
     {
         public readonly PlanetTile Tile;
-        public readonly int Packs;
-        public readonly float PerPack;
+        public readonly int Cells;
         public readonly float MaxRemoval;
         public int Placed;
         public float Removed;
 
-        public Source(PlanetTile tile, int packs, float perPack, float maxRemoval = float.MaxValue)
+        public Source(PlanetTile tile, int cells, float maxRemoval = float.MaxValue)
         {
             Tile = tile;
-            Packs = packs;
-            PerPack = perPack;
+            Cells = cells;
             MaxRemoval = maxRemoval;
         }
     }

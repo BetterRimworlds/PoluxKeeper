@@ -13,6 +13,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -227,6 +228,7 @@ public sealed class RestorationMapComponent : MapComponent
     private int baselineCells = -1;
     private bool haveBaseline;
     private int atGenCells = -1;
+    private int pendingCleanedCells;
     private List<RestoredTile> adjacentTiles = new List<RestoredTile>();
 
     public RestorationMapComponent(Map map) : base(map) { }
@@ -237,9 +239,18 @@ public sealed class RestorationMapComponent : MapComponent
         Scribe_Values.Look(ref baselineCells, "baselineCells", -1);
         Scribe_Values.Look(ref haveBaseline, "haveBaseline", false);
         Scribe_Values.Look(ref atGenCells, "atGenCells", -1);
+        Scribe_Values.Look(ref pendingCleanedCells, "pendingCleanedCells", 0);
         Scribe_Collections.Look(ref adjacentTiles, "adjacentTiles", LookMode.Deep);
         if (Scribe.mode == LoadSaveMode.PostLoadInit && adjacentTiles == null)
             adjacentTiles = new List<RestoredTile>();
+    }
+
+    public void NoteCellCleaned()
+    {
+        if (!haveBaseline)
+            return;
+
+        pendingCleanedCells++;
     }
 
     // Keep toxic-rain cleanup with the map that caused it, as well as in the
@@ -305,8 +316,8 @@ public sealed class RestorationMapComponent : MapComponent
 
     public override void MapRemoved()
     {
-        RecordAbandonedMap();
         Sample();
+        RecordAbandonedMap();
         base.MapRemoved();
     }
 
@@ -380,21 +391,52 @@ public sealed class RestorationMapComponent : MapComponent
         }
 
         int now = map.pollutionGrid.TotalPollution;
-        int delta = baselineCells - now;
-        if (delta <= 0)
+        int cleaned;
+        if (PollutionGridSetPollutedPatch.IsApplied)
         {
-            // An increase, from dissolved wastepacks or a dump, moves the
-            // baseline up and does not take anything back off the ledger.
+            cleaned = pendingCleanedCells;
+            pendingCleanedCells = 0;
             baselineCells = now;
-            return;
         }
+        else
+        {
+            cleaned = baselineCells - now;
+            baselineCells = now;
+        }
+
+        if (cleaned <= 0)
+            return;
 
         int pollutable = map.pollutionGrid.AllPollutableCells.Count;
         if (pollutable <= 0)
             return;
 
-        baselineCells = now;
         Find.World?.GetComponent<PlanetRestoration>()
-            ?.NoteRemoved(map.Tile, (float)delta / pollutable, now == 0);
+            ?.NoteRemoved(map.Tile, (float)cleaned / pollutable, now == 0);
+    }
+}
+
+// Counts every cell actually unpolluted on a map so ground cleanup effort is
+// credited even when simultaneous rain or wastepacks keep net pollution rising.
+[HarmonyPatch(typeof(PollutionGrid), nameof(PollutionGrid.SetPolluted))]
+internal static class PollutionGridSetPollutedPatch
+{
+    private static readonly AccessTools.FieldRef<PollutionGrid, Map> MapRef =
+        AccessTools.FieldRefAccess<PollutionGrid, Map>("map");
+
+    public static bool IsApplied;
+
+    public static void Prefix(PollutionGrid __instance, IntVec3 cell, bool isPolluted, out bool __state)
+    {
+        __state = !isPolluted && __instance != null && __instance.IsPolluted(cell);
+    }
+
+    public static void Postfix(PollutionGrid __instance, IntVec3 cell, bool __state)
+    {
+        if (!__state || __instance == null || __instance.IsPolluted(cell))
+            return;
+
+        Map map = MapRef(__instance);
+        map?.GetComponent<RestorationMapComponent>()?.NoteCellCleaned();
     }
 }

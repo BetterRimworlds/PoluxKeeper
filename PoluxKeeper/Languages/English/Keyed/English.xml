@@ -68,7 +68,7 @@
 	<PoluxKeeper_AttractorLocalNoPollution>No polluted world tiles border this map.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorSaturationStart>Saturation storm</PoluxKeeper_AttractorSaturationStart>
 	<PoluxKeeper_AttractorSaturationStartDesc>Unleash a violent toxic thunderstorm with thunder and lightning that rapidly soaks pollution from all bordering world tiles onto this map at 10% per 12 hours. Draws {0} kW while running and stops automatically once this map reaches 100.0% pollution or all bordering tiles reach 0.00%.</PoluxKeeper_AttractorSaturationStartDesc>
-	<PoluxKeeper_AttractorSaturationRunning>Saturation storm active: pulling 10% per 12 hours at {0} kW ({1} wastepacks dropped).</PoluxKeeper_AttractorSaturationRunning>
+	<PoluxKeeper_AttractorSaturationRunning>Saturation storm active: pulling 10% per 12 hours at {0} kW ({1} cells polluted).</PoluxKeeper_AttractorSaturationRunning>
 	<PoluxKeeper_AttractorMapSaturated>This map is already at 100.0% pollution.</PoluxKeeper_AttractorMapSaturated>
 	<PoluxKeeper_AttractorSolarFlare>Cannot run a saturation storm during a solar flare.</PoluxKeeper_AttractorSolarFlare>
 	<PoluxKeeper_AttractorNeedPower>Requires {0} kW of grid power to run a saturation storm.</PoluxKeeper_AttractorNeedPower>
@@ -82,7 +82,7 @@
 	<PoluxKeeper_AttractorShutdownDesc>Stop attracting pollution. World pollution already moved stays where it is. The capacitor is spent, then it recharges to 2 kW-days.</PoluxKeeper_AttractorShutdownDesc>
 	<PoluxKeeper_AttractorNoPollution>No polluted world tiles within 25 tiles.</PoluxKeeper_AttractorNoPollution>
 	<PoluxKeeper_AttractorOnlyBorderPollution>Only bordering world tiles are polluted. Use Local toxic rain to pull them onto this map.</PoluxKeeper_AttractorOnlyBorderPollution>
-	<PoluxKeeper_AttractorNoGround>No open ground to drop toxic wastepacks on.</PoluxKeeper_AttractorNoGround>
+	<PoluxKeeper_AttractorNoGround>No unpolluted ground left on this map.</PoluxKeeper_AttractorNoGround>
 	<PoluxKeeper_AttractorNotSurface>The attractor only works on the planet surface.</PoluxKeeper_AttractorNotSurface>
 	<PoluxKeeper_AttractorNeedCharge>The capacitor is not charged for this intensity.</PoluxKeeper_AttractorNeedCharge>
 	<PoluxKeeper_AttractorPowerLost>The pollution attractor needs {0} kW. Progress pauses until the grid can supply it.</PoluxKeeper_AttractorPowerLost>

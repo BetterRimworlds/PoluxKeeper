@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../Source/AttractorFlow.cs" Link="AttractorFlow.cs" />
     <Compile Include="../Source/SaturationStormRules.cs" Link="SaturationStormRules.cs" />
+    <Compile Include="../Source/ToxicRainTransferRules.cs" Link="ToxicRainTransferRules.cs" />
     <Compile Include="../Source/BiomeProgressionRules.cs" Link="BiomeProgressionRules.cs" />
     <Compile Include="../Source/FertilizerMath.cs" Link="FertilizerMath.cs" />
     <Compile Include="../Source/ImperialLogisticsRules.cs" Link="ImperialLogisticsRules.cs" />

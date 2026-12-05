@@ -21,37 +21,54 @@ static class SaturationStormRulesTests
         CheckClose(SaturationStormRules.AllowanceForTicks(SaturationStormRules.HalfDayTicks), 0.10f, 1e-6f, "12h allowance is 10%");
         CheckClose(SaturationStormRules.AllowanceForTicks(SaturationStormRules.DropIntervalTicks), 0.0025f, 1e-6f, "drop interval allowance");
 
-        // 40 drops of 750 ticks equals 30,000 ticks and exactly 0.10f (200 land wastepacks at 0.0005/pack).
-        float totalLand = 0f;
-        float pendingLand = 0f;
-        float landTile = 0.50f;
+        // 40 drops of 750 ticks equals 30,000 ticks and exactly 0.10f (10% of pollutable map cells).
+        const int map250Cells = 62500;
+        float totalRemoved = 0f;
+        int totalCells = 0;
+        float pending = 0f;
+        float tilePollution = 0.50f;
         for (int i = 0; i < 40; i++)
         {
-            float req = SaturationStormRules.NextPendingAllowance(pendingLand, SaturationStormRules.DropIntervalTicks);
-            int packs = (int)Math.Floor(req / 0.0005f + 0.0001f);
-            float removed = Math.Min(landTile, packs * 0.0005f);
-            landTile -= removed;
-            totalLand += removed;
-            pendingLand = SaturationStormRules.RemainingPendingAfterTransfer(req, removed, landTile);
+            float req = SaturationStormRules.NextPendingAllowance(pending, SaturationStormRules.DropIntervalTicks);
+            int cells = ToxicRainTransferRules.CellsForAllowance(tilePollution, req, map250Cells, finalSlice: false);
+            float removed = ToxicRainTransferRules.WorldRemovalForCells(cells, map250Cells, Math.Min(tilePollution, req));
+            tilePollution -= removed;
+            totalRemoved += removed;
+            totalCells += cells;
+            pending = SaturationStormRules.RemainingPendingAfterTransfer(req, removed, tilePollution);
         }
-        CheckClose(totalLand, 0.10f, 1e-5f, "12h land total removed is 10%");
-        CheckClose(pendingLand, 0f, 1e-6f, "land pending clears evenly");
+        Check(totalCells == 6250, $"12h 250x250 map cells should be 6250, got {totalCells}");
+        CheckClose(totalRemoved, 0.10f, 1e-5f, "12h total removed is 10%");
+        CheckClose(pending, 0f, 1e-5f, "pending clears evenly over 4-drop cycle");
 
-        // Water tiles (0.004/pack = 25 packs per 10%) carry fractional pending allowance across drops.
-        float totalWater = 0f;
-        float pendingWater = 0f;
-        float waterTile = 0.50f;
+        // Non-round pollutable cell count (e.g. mountainous map) preserves 1:1 world-to-map ratio.
+        const int mountainCells = 48123;
+        float mountainRemoved = 0f;
+        int mountainPlaced = 0;
+        float mountainPending = 0f;
+        float mountainTile = 0.50f;
         for (int i = 0; i < 40; i++)
         {
-            float req = SaturationStormRules.NextPendingAllowance(pendingWater, SaturationStormRules.DropIntervalTicks);
-            int packs = (int)Math.Floor(req / 0.004f + 0.0001f);
-            float removed = Math.Min(waterTile, packs * 0.004f);
-            waterTile -= removed;
-            totalWater += removed;
-            pendingWater = SaturationStormRules.RemainingPendingAfterTransfer(req, removed, waterTile);
+            float req = SaturationStormRules.NextPendingAllowance(mountainPending, SaturationStormRules.DropIntervalTicks);
+            int cells = ToxicRainTransferRules.CellsForAllowance(mountainTile, req, mountainCells, finalSlice: false);
+            float removed = ToxicRainTransferRules.WorldRemovalForCells(cells, mountainCells, Math.Min(mountainTile, req));
+            mountainTile -= removed;
+            mountainRemoved += removed;
+            mountainPlaced += cells;
+            mountainPending = SaturationStormRules.RemainingPendingAfterTransfer(req, removed, mountainTile);
         }
-        CheckClose(totalWater, 0.10f, 1e-5f, "12h water total removed is 10%");
-        CheckClose(pendingWater, 0f, 1e-6f, "water pending resolves over 12h");
+        Check(mountainPlaced == 4812, $"mountain 10% should be 4812 cells, got {mountainPlaced}");
+        CheckClose(mountainRemoved, (float)mountainPlaced / mountainCells, 1e-6f, "world removal matches map % 1:1");
+
+        // Partial placement when the map hits 100% mid-batch only subtracts the fraction actually polluted.
+        float partialRemoval = ToxicRainTransferRules.WorldRemovalForCells(50, map250Cells, 0.0025f);
+        CheckClose(partialRemoval, 50f / map250Cells, 1e-7f, "partial placement scales world removal 1:1");
+
+        // Final slice rounds tiny remainder up to at least 1 cell and caps removal at remaining tile pollution.
+        int finalCells = ToxicRainTransferRules.CellsForAllowance(0.00001f, 0.0025f, map250Cells, finalSlice: true);
+        Check(finalCells == 1, $"final slice tiny remainder should be 1 cell, got {finalCells}");
+        float finalRemoval = ToxicRainTransferRules.WorldRemovalForCells(finalCells, map250Cells, 0.00001f);
+        CheckClose(finalRemoval, 0.00001f, 1e-7f, "final slice caps removal at remaining tile pollution");
 
         // Final slice triggers when remaining tile pollution <= requested allowance.
         Check(SaturationStormRules.ShouldUseFinalSlice(0.0002f, 0.0025f), "final slice for small remainder");

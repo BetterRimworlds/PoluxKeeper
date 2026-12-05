@@ -35,7 +35,7 @@ public static class SaturationStormRules
     public const int HalfDayTicks = 30000;
 
     // 750 ticks = 1/40th of 12 hours (18 in-game minutes, 3 rare ticks).
-    // Yields 0.0025 per drop = exactly 5 wastepacks per land tile per drop.
+    // Yields 0.0025 (0.25%) per drop per polluted bordering world tile.
     public const int DropIntervalTicks = 750;
 
     // 99.95%+ rounds to 100.0% in 1-decimal map readouts.
