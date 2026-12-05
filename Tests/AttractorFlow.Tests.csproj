@@ -1,11 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Source/AttractorFlow.cs" Link="AttractorFlow.cs" />
+    <Compile Include="../Source/SaturationStormRules.cs" Link="SaturationStormRules.cs" />
     <Compile Include="../Source/BiomeProgressionRules.cs" Link="BiomeProgressionRules.cs" />
     <Compile Include="../Source/FertilizerMath.cs" Link="FertilizerMath.cs" />
     <Compile Include="../Source/ImperialLogisticsRules.cs" Link="ImperialLogisticsRules.cs" />

@@ -23,6 +23,8 @@ public static class PoluxKeeperDefOf
 {
     public static GameConditionDef ToxicRain;
     public static GameConditionDef ToxicRainWeather;
+    public static GameConditionDef SaturationStorm;
+    public static GameConditionDef SolarFlare;
 
     static PoluxKeeperDefOf()
     {

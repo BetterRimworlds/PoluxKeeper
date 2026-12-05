@@ -54,4 +54,63 @@
     </skyColorsNightMid>
   </WeatherDef>
 
+  <WeatherDef>
+    <defName>SaturationStorm</defName>
+    <label>saturation storm</label>
+    <description>A violent poisoned thunderstorm driven by the toxic rain attractor. Lightning strikes frequently, and heavy toxic rain reduces accuracy, slows movement, and sickens anyone caught outside.</description>
+    <isBad>true</isBad>
+    <canOccurAsRandomForcedEvent>false</canOccurAsRandomForcedEvent>
+    <temperatureRange>-999~999</temperatureRange>
+    <windSpeedFactor>2.0</windSpeedFactor>
+    <windSpeedOffset>1.5</windSpeedOffset>
+    <accuracyMultiplier>0.7</accuracyMultiplier>
+    <favorability>VeryBad</favorability>
+    <perceivePriority>2</perceivePriority>
+    <weatherThought>SoakingWet</weatherThought>
+    <rainRate>1</rainRate>
+    <moveSpeedMultiplier>0.8</moveSpeedMultiplier>
+    <durationRange>600000~600000</durationRange>
+    <ambientSounds>
+      <li>Ambient_Wind_Storm</li>
+      <li>Ambient_Rain</li>
+    </ambientSounds>
+    <eventMakers>
+      <li>
+        <averageInterval>600</averageInterval>
+        <eventClass>WeatherEvent_LightningFlash</eventClass>
+      </li>
+      <li>
+        <averageInterval>900</averageInterval>
+        <eventClass>WeatherEvent_LightningStrike</eventClass>
+      </li>
+    </eventMakers>
+    <overlayClasses>
+      <li>WeatherOverlay_Rain</li>
+    </overlayClasses>
+    <skyColorsDay>
+      <sky>(0.42,0.56,0.32)</sky>
+      <shadow>(0.65,0.78,0.50)</shadow>
+      <overlay>(0.38,0.54,0.26)</overlay>
+      <saturation>0.85</saturation>
+    </skyColorsDay>
+    <skyColorsDusk>
+      <sky>(0.45,0.54,0.30)</sky>
+      <shadow>(0.65,0.78,0.50)</shadow>
+      <overlay>(0.34,0.46,0.24)</overlay>
+      <saturation>0.85</saturation>
+    </skyColorsDusk>
+    <skyColorsNightEdge>
+      <sky>(0.18,0.28,0.16)</sky>
+      <shadow>(0.65,0.78,0.50)</shadow>
+      <overlay>(0.24,0.36,0.18)</overlay>
+      <saturation>0.85</saturation>
+    </skyColorsNightEdge>
+    <skyColorsNightMid>
+      <sky>(0.14,0.22,0.12)</sky>
+      <shadow>(0.65,0.78,0.50)</shadow>
+      <overlay>(0.20,0.32,0.14)</overlay>
+      <saturation>0.85</saturation>
+    </skyColorsNightMid>
+  </WeatherDef>
+
 </Defs>

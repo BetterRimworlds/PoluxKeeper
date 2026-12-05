@@ -30,4 +30,20 @@
     <pennedAnimalsSeekShelter>true</pennedAnimalsSeekShelter>
   </GameConditionDef>
 
+  <GameConditionDef>
+    <defName>SaturationStorm</defName>
+    <conditionClass>BetterRimworlds.PoluxKeeper.GameCondition_SaturationStorm</conditionClass>
+    <label>saturation storm</label>
+    <description>A violent toxic thunderstorm driven by the toxic rain attractor. Lightning strikes the ground while bordering world pollution pours onto the map at 10% per 12 hours. Anyone not under a roof is slowly sickened.</description>
+    <endMessage>The saturation storm has stopped.</endMessage>
+    <letterText>The toxic rain attractor has unleashed a saturation storm, soaking pollution from all bordering world tiles onto this map at 10% per 12 hours with thunder and lightning. It will stop automatically once this map reaches 100.0% pollution or all bordering tiles reach 0.00%.</letterText>
+    <letterDef>NegativeEvent</letterDef>
+    <weatherDef>SaturationStorm</weatherDef>
+    <allowUnderground>false</allowUnderground>
+    <pennedAnimalsSeekShelter>true</pennedAnimalsSeekShelter>
+    <letterHyperlinks>
+      <li>Wastepack</li>
+    </letterHyperlinks>
+  </GameConditionDef>
+
 </Defs>

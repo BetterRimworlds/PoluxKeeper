@@ -41,6 +41,8 @@ public class Building_ToxicRainAttractor : Building
     private const float ChargeIntervalDays = GenTicks.TickRareInterval / TicksPerDay;
 
     private static readonly Texture2D chargeIcon = TexCommand.DesirePower;
+    private static readonly Texture2D saturationIcon =
+        ContentFinder<Texture2D>.Get("UI/Commands/SaturationStorm", reportFailure: false) ?? chargeIcon;
     private static readonly Texture2D intensityIcon =
         ContentFinder<Texture2D>.Get("UI/Commands/SetTargetFuelLevel");
     private static readonly Texture2D stopIcon =
@@ -54,16 +56,44 @@ public class Building_ToxicRainAttractor : Building
     private bool poweringUp;
     private bool rechargePending;
     private bool running;
+    private bool saturationStorm;
     private bool warnedPower;
     private readonly ToxicRainCycle cycle = new ToxicRainCycle();
 
+    public bool IsRunningSaturationStorm => running && saturationStorm;
+
+    public bool HasPowerForSaturationStorm()
+    {
+        return HasGridPower && power != null && power.PowerOutput < 0f;
+    }
+
+    public static bool IsSolarFlareActive(Map map)
+    {
+        return map != null
+            && PoluxKeeperDefOf.SolarFlare != null
+            && map.gameConditionManager.ConditionIsActive(PoluxKeeperDefOf.SolarFlare);
+    }
+
+    public static bool IsMapSaturated(Map map)
+    {
+        PollutionGrid grid = map?.pollutionGrid;
+        if (grid == null)
+            return false;
+
+        return SaturationStormRules.IsMapSaturated(grid.TotalPollution, grid.AllPollutableCells.Count);
+    }
+
     private float RunWatts => MaxRunWatts * percent / ToxicRainEvent.MaxPercent;
+
+    private float ActiveRunWatts => saturationStorm ? MaxRunWatts : RunWatts;
 
     private float RequiredWattDays => RunWatts; // One day's worth of running power.
 
     private bool Meets(float target) => storedWattDays >= target - 0.01f;
 
     private bool Charged => Meets(RequiredWattDays);
+
+    private bool SaturationCharged => Charged || Meets(DefaultChargeWattDays);
 
     private bool TargetMet => Meets(chargeTargetWattDays);
 
@@ -80,6 +110,8 @@ public class Building_ToxicRainAttractor : Building
         base.SpawnSetup(map, respawningAfterLoad);
         power = GetComp<CompPowerTrader>();
         percent = Mathf.Clamp(percent, ToxicRainEvent.MinPercent, ToxicRainEvent.MaxPercent);
+        if (running && saturationStorm && power != null)
+            SetDraw(MaxRunWatts);
     }
 
     public override void ExposeData()
@@ -92,6 +124,7 @@ public class Building_ToxicRainAttractor : Building
         Scribe_Values.Look(ref poweringUp, "poweringUp", false);
         Scribe_Values.Look(ref rechargePending, "rechargePending", false);
         Scribe_Values.Look(ref running, "running", false);
+        Scribe_Values.Look(ref saturationStorm, "saturationStorm", false);
         cycle.percent = percent;
         cycle.radius = Radius;
         cycle.ExposeProgress();
@@ -110,8 +143,10 @@ public class Building_ToxicRainAttractor : Building
             percent = Mathf.Clamp(percent, ToxicRainEvent.MinPercent, ToxicRainEvent.MaxPercent);
             cycle.percent = percent;
             cycle.radius = Radius;
-            if (running && !cycle.Active)
+            if (running && !saturationStorm && !cycle.Active)
                 running = false;
+            if (!running)
+                saturationStorm = false;
             // Saves from before automatic charging stored no target. Keep filling
             // toward the intensity those saves were already charging for.
             if (poweringUp && chargeTargetWattDays <= 0f)
@@ -134,6 +169,25 @@ public class Building_ToxicRainAttractor : Building
 
         if (running)
         {
+            if (saturationStorm)
+            {
+                bool stormDrawHeld = lastDrawWatts == MaxRunWatts;
+                SetDraw(MaxRunWatts);
+
+                if (PoluxKeeperDefOf.SaturationStorm == null
+                    || !Map.gameConditionManager.ConditionIsActive(PoluxKeeperDefOf.SaturationStorm))
+                {
+                    StopCycle();
+                    return;
+                }
+
+                if (stormDrawHeld && (IsSolarFlareActive(Map) || !HasGridPower || power.PowerOutput >= 0f))
+                {
+                    StopCycle();
+                }
+                return;
+            }
+
             bool drawHeld = lastDrawWatts == RunWatts;
             SetDraw(RunWatts);
 
@@ -219,7 +273,18 @@ public class Building_ToxicRainAttractor : Building
             InKiloUnits(storedWattDays),
             InKiloUnits(shownTarget));
 
-        if (running)
+        if (running && saturationStorm)
+        {
+            GameCondition_SaturationStorm storm = PoluxKeeperDefOf.SaturationStorm == null
+                ? null
+                : Map?.gameConditionManager.GetActiveCondition(PoluxKeeperDefOf.SaturationStorm)
+                    as GameCondition_SaturationStorm;
+            int dropped = storm?.packsDropped ?? 0;
+            text += "\n" + "PoluxKeeper_AttractorSaturationRunning".Translate(
+                InKiloUnits(ActiveRunWatts),
+                dropped);
+        }
+        else if (running)
         {
             float days = cycle.durationTicks / TicksPerDay;
             float done = cycle.durationTicks <= 0 ? 0f : 100f * cycle.elapsedTicks / cycle.durationTicks;
@@ -311,6 +376,33 @@ public class Building_ToxicRainAttractor : Building
                     : "PoluxKeeper_AttractorNeedCharge".Translate();
         local.action = StartLocalRain;
         yield return local;
+
+        Command_Action saturation = new Command_Action();
+        saturation.defaultLabel = "PoluxKeeper_AttractorSaturationStart".Translate();
+        saturation.defaultDesc = "PoluxKeeper_AttractorSaturationStartDesc".Translate(
+            InKiloUnits(MaxRunWatts));
+        saturation.icon = saturationIcon;
+        bool mapSaturated = IsMapSaturated(Map);
+        bool solarFlare = IsSolarFlareActive(Map);
+        bool hasPower = HasGridPower;
+        bool saturationCharged = SaturationCharged;
+        saturation.Disabled = !OnSurface || localActive || !localPollution || mapSaturated
+            || solarFlare || !hasPower || !saturationCharged;
+        saturation.disabledReason = !OnSurface
+            ? "PoluxKeeper_AttractorNotSurface".Translate()
+            : localActive
+                ? "PoluxKeeper_AttractorLocalActive".Translate()
+                : !localPollution
+                    ? "PoluxKeeper_AttractorLocalNoPollution".Translate()
+                    : mapSaturated
+                        ? "PoluxKeeper_AttractorMapSaturated".Translate()
+                        : solarFlare
+                            ? "PoluxKeeper_AttractorSolarFlare".Translate()
+                            : !hasPower
+                                ? "PoluxKeeper_AttractorNeedPower".Translate(InKiloUnits(MaxRunWatts))
+                                : "PoluxKeeper_AttractorNeedCharge".Translate();
+        saturation.action = StartSaturationStorm;
+        yield return saturation;
     }
 
     private static bool IsLocalRainActive(Map map)
@@ -322,6 +414,9 @@ public class Building_ToxicRainAttractor : Building
             return true;
         if (PoluxKeeperDefOf.ToxicRainWeather != null
             && map.gameConditionManager.ConditionIsActive(PoluxKeeperDefOf.ToxicRainWeather))
+            return true;
+        if (PoluxKeeperDefOf.SaturationStorm != null
+            && map.gameConditionManager.ConditionIsActive(PoluxKeeperDefOf.SaturationStorm))
             return true;
         return false;
     }
@@ -463,6 +558,87 @@ public class Building_ToxicRainAttractor : Building
             this);
     }
 
+    private void StartSaturationStorm()
+    {
+        Map map = Map;
+        if (map == null || running)
+            return;
+        if (!OnSurface)
+        {
+            Messages.Message("PoluxKeeper_AttractorNotSurface".Translate(), this, MessageTypeDefOf.RejectInput);
+            return;
+        }
+        if (IsLocalRainActive(map))
+        {
+            Messages.Message("PoluxKeeper_AttractorLocalActive".Translate(), this, MessageTypeDefOf.RejectInput);
+            return;
+        }
+        if (!HasLocalPollution())
+        {
+            Messages.Message("PoluxKeeper_AttractorLocalNoPollution".Translate(), this, MessageTypeDefOf.RejectInput);
+            return;
+        }
+        if (IsMapSaturated(map))
+        {
+            Messages.Message("PoluxKeeper_AttractorMapSaturated".Translate(), this, MessageTypeDefOf.RejectInput);
+            return;
+        }
+        if (IsSolarFlareActive(map))
+        {
+            Messages.Message("PoluxKeeper_AttractorSolarFlare".Translate(), this, MessageTypeDefOf.RejectInput);
+            return;
+        }
+        if (!HasGridPower)
+        {
+            Messages.Message(
+                "PoluxKeeper_AttractorNeedPower".Translate(InKiloUnits(MaxRunWatts)),
+                this,
+                MessageTypeDefOf.RejectInput);
+            return;
+        }
+        if (!SaturationCharged)
+        {
+            Messages.Message("PoluxKeeper_AttractorNeedCharge".Translate(), this, MessageTypeDefOf.RejectInput);
+            return;
+        }
+        if (!ToxicRainTransfer.HasOpenGround(map))
+        {
+            Messages.Message("PoluxKeeper_AttractorNoGround".Translate(), this, MessageTypeDefOf.RejectInput);
+            return;
+        }
+        if (PoluxKeeperDefOf.SaturationStorm == null)
+            return;
+
+        running = true;
+        saturationStorm = true;
+        warnedPower = false;
+        poweringUp = false;
+        storedWattDays = 0f;
+        chargeTargetWattDays = 0f;
+        rechargePending = true;
+        if (power != null)
+            SetDraw(MaxRunWatts);
+
+        GameCondition_SaturationStorm condition = (GameCondition_SaturationStorm)GameConditionMaker.MakeCondition(
+            PoluxKeeperDefOf.SaturationStorm);
+        condition.Permanent = true;
+        map.gameConditionManager.RegisterCondition(condition);
+
+        Find.LetterStack.ReceiveLetter(
+            "PoluxKeeper_SaturationStormLetterLabel".Translate(),
+            condition.LetterText,
+            PoluxKeeperDefOf.SaturationStorm.letterDef ?? LetterDefOf.NegativeEvent,
+            this);
+    }
+
+    public void NotifySaturationStormEnded()
+    {
+        if (!saturationStorm && !running)
+            return;
+
+        StopCycle(recharge: true);
+    }
+
     private void StartCycle()
     {
         Map map = Map;
@@ -519,7 +695,9 @@ public class Building_ToxicRainAttractor : Building
     private void StopCycle(bool recharge)
     {
         bool wasRunning = running;
+        bool wasSaturationStorm = saturationStorm;
         running = false;
+        saturationStorm = false;
         poweringUp = false;
         storedWattDays = 0f;
         chargeTargetWattDays = 0f;
@@ -527,7 +705,15 @@ public class Building_ToxicRainAttractor : Building
         if (power != null)
             power.PowerOutput = 0f;
 
-        if (!wasRunning && !cycle.Active)
+        if (wasSaturationStorm && Map != null && PoluxKeeperDefOf.SaturationStorm != null)
+        {
+            GameCondition_SaturationStorm storm =
+                Map.gameConditionManager.GetActiveCondition(PoluxKeeperDefOf.SaturationStorm)
+                    as GameCondition_SaturationStorm;
+            storm?.StopFromAttractor();
+        }
+
+        if (!wasRunning && !wasSaturationStorm && !cycle.Active)
             return;
 
         cycle.Clear();

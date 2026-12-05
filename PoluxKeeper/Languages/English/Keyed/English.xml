@@ -66,6 +66,18 @@
 	<PoluxKeeper_AttractorLocalStartDesc>Start a standard toxic rain event using only the world tiles that border this map. Pull {0}% off each polluted neighbor over {1} days and spend the stored capacitor charge.</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalActive>Toxic rain is already falling on this map.</PoluxKeeper_AttractorLocalActive>
 	<PoluxKeeper_AttractorLocalNoPollution>No polluted world tiles border this map.</PoluxKeeper_AttractorLocalNoPollution>
+	<PoluxKeeper_AttractorSaturationStart>Saturation storm</PoluxKeeper_AttractorSaturationStart>
+	<PoluxKeeper_AttractorSaturationStartDesc>Unleash a violent toxic thunderstorm with thunder and lightning that rapidly soaks pollution from all bordering world tiles onto this map at 10% per 12 hours. Draws {0} kW while running and stops automatically once this map reaches 100.0% pollution or all bordering tiles reach 0.00%.</PoluxKeeper_AttractorSaturationStartDesc>
+	<PoluxKeeper_AttractorSaturationRunning>Saturation storm active: pulling 10% per 12 hours at {0} kW ({1} wastepacks dropped).</PoluxKeeper_AttractorSaturationRunning>
+	<PoluxKeeper_AttractorMapSaturated>This map is already at 100.0% pollution.</PoluxKeeper_AttractorMapSaturated>
+	<PoluxKeeper_AttractorSolarFlare>Cannot run a saturation storm during a solar flare.</PoluxKeeper_AttractorSolarFlare>
+	<PoluxKeeper_AttractorNeedPower>Requires {0} kW of grid power to run a saturation storm.</PoluxKeeper_AttractorNeedPower>
+	<PoluxKeeper_SaturationStormLetterLabel>Saturation storm</PoluxKeeper_SaturationStormLetterLabel>
+	<PoluxKeeper_SaturationStormLetter>The toxic rain attractor has unleashed a saturation storm.\n\nHeavy toxic rain, thunder, and lightning are soaking pollution from all bordering world tiles onto this map at 10% per 12 hours while drawing {0} kW.\n\nThe storm will stop automatically once this map reaches 100.0% pollution or all bordering world tiles reach 0.00%.</PoluxKeeper_SaturationStormLetter>
+	<PoluxKeeper_SaturationStormStoppedSaturated>Saturation storm autostopped: this map reached 100.0% pollution.</PoluxKeeper_SaturationStormStoppedSaturated>
+	<PoluxKeeper_SaturationStormStoppedClean>Saturation storm autostopped: all bordering world pollution reached 0.00%.</PoluxKeeper_SaturationStormStoppedClean>
+	<PoluxKeeper_SaturationStormStoppedSolarFlare>Saturation storm autostopped: solar flare detected.</PoluxKeeper_SaturationStormStoppedSolarFlare>
+	<PoluxKeeper_SaturationStormStoppedPowerLost>Saturation storm autostopped: power lost.</PoluxKeeper_SaturationStormStoppedPowerLost>
 	<PoluxKeeper_AttractorShutdown>Shut down</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>Stop attracting pollution. World pollution already moved stays where it is. The capacitor is spent, then it recharges to 2 kW-days.</PoluxKeeper_AttractorShutdownDesc>
 	<PoluxKeeper_AttractorNoPollution>No polluted world tiles within 25 tiles.</PoluxKeeper_AttractorNoPollution>

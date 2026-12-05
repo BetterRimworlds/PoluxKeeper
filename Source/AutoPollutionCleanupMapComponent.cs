@@ -37,6 +37,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     }
 
     private static WeatherDef toxicRainWeatherDef;
+    private static WeatherDef saturationStormWeatherDef;
     private static bool toxicRainWeatherChecked;
     private static Material hiddenPollutionFillMat;
     private static readonly Color HiddenPollutionBorderColor = Color.magenta;
@@ -74,13 +75,28 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     {
         get
         {
-            if (!toxicRainWeatherChecked)
-            {
-                toxicRainWeatherDef = DefDatabase<WeatherDef>.GetNamedSilentFail("ToxicRain");
-                toxicRainWeatherChecked = true;
-            }
+            EnsureToxicWeatherDefsLoaded();
             return toxicRainWeatherDef;
         }
+    }
+
+    private static WeatherDef SaturationStormWeatherDef
+    {
+        get
+        {
+            EnsureToxicWeatherDefsLoaded();
+            return saturationStormWeatherDef;
+        }
+    }
+
+    private static void EnsureToxicWeatherDefsLoaded()
+    {
+        if (toxicRainWeatherChecked)
+            return;
+
+        toxicRainWeatherDef = DefDatabase<WeatherDef>.GetNamedSilentFail("ToxicRain");
+        saturationStormWeatherDef = DefDatabase<WeatherDef>.GetNamedSilentFail("SaturationStorm");
+        toxicRainWeatherChecked = true;
     }
 
     public AutoPollutionCleanupMapComponent(Map map) : base(map)
@@ -342,8 +358,12 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
     private bool IsToxicRainActive()
     {
+        WeatherDef curWeather = map.weatherManager?.curWeather;
         WeatherDef rainWeather = ToxicRainWeatherDef;
-        if (rainWeather != null && map.weatherManager?.curWeather == rainWeather)
+        if (rainWeather != null && curWeather == rainWeather)
+            return true;
+        WeatherDef stormWeather = SaturationStormWeatherDef;
+        if (stormWeather != null && curWeather == stormWeather)
             return true;
 
         GameConditionManager conditionManager = map.gameConditionManager;
@@ -352,6 +372,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
         GameConditionDef incidentDef = PoluxKeeperDefOf.ToxicRain;
         GameConditionDef weatherDef = PoluxKeeperDefOf.ToxicRainWeather;
+        GameConditionDef saturationDef = PoluxKeeperDefOf.SaturationStorm;
 
         activeConditionsBuffer.Clear();
         try
@@ -363,7 +384,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                 if (def == null)
                     continue;
                 if ((incidentDef != null && def == incidentDef)
-                    || (weatherDef != null && def == weatherDef))
+                    || (weatherDef != null && def == weatherDef)
+                    || (saturationDef != null && def == saturationDef))
                 {
                     return true;
                 }
