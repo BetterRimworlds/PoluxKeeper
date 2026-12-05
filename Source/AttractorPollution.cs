@@ -97,13 +97,12 @@ public sealed class AttractorPollution : WorldComponent
         dirty = true;
     }
 
-    public static List<AttractorSource> CollectSources(Map map, int percent, int radius)
+    public static List<AttractorSource> CollectSources(Map map, float removal, int radius)
     {
         var collected = new List<AttractorSource>();
         if (map?.Tile.Valid != true || radius <= 0)
             return collected;
 
-        float removal = ToxicRainEvent.RemovalFor(percent);
         map.Tile.Layer.Filler.FloodFill(
             map.Tile,
             _ => true,

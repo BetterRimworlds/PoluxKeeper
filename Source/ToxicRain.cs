@@ -32,44 +32,46 @@ public static class PoluxKeeperDefOf
     }
 }
 
-// One percentage is rolled per toxic-rain entry. Most entries land in the
-// 5-10% band, but the whole 1-20% range remains possible.
 public static class ToxicRainEvent
 {
+    public const int MinDays = 1;
+    public const int MaxDays = 15;
+
+    // The separate regional attractor mode still selects whole pollution points.
     public const int MinPercent = 1;
     public const int MaxPercent = 20;
 
-    // Index 0 is unused. Entries 1-20 sum to 100.
-    private static readonly int[] PercentWeights =
+    // The old roll weights grouped by their nearest whole-day duration.
+    private static readonly int[] DayWeights =
     {
         0,
-        2, 3, 3, 4,
-        9, 10, 11, 11, 10, 9,
-        6, 5, 4, 3, 3,
-        2, 2, 1, 1, 1
+        2, 6, 13, 10, 11, 11, 10, 9, 6, 5, 7, 3, 4, 2, 1
     };
 
     // The duration curve is straight in log(percent) between these anchors.
     private static readonly float[] AnchorPercents = { 1f, 5f, 8f, 20f };
     private static readonly float[] AnchorDays = { 1f, 3f, 6f, 15f };
 
-    public static int RollPercent()
+    public static int RollDays()
     {
         int roll = Rand.RangeInclusive(0, 99);
-        for (int percent = MinPercent; percent <= MaxPercent; percent++)
+        for (int days = MinDays; days <= MaxDays; days++)
         {
-            roll -= PercentWeights[percent];
+            roll -= DayWeights[days];
             if (roll < 0)
-                return percent;
+                return days;
         }
 
-        return MaxPercent;
+        return MaxDays;
     }
 
-    public static float RemovalFor(int percent)
+    public static float RemovalPointsForDays(int days)
     {
-        return Mathf.Clamp(percent, MinPercent, MaxPercent) / 100f;
+        days = Mathf.Clamp(days, MinDays, MaxDays);
+        return days * (days + 20) / 21f;
     }
+
+    public static int TicksForDays(int days) => Mathf.Clamp(days, MinDays, MaxDays) * 60000;
 
     public static float DaysForPercent(int percent)
     {
@@ -114,9 +116,7 @@ public static class ToxicRainTransfer
 {
     public const int WastepackHitPoints = 2;
 
-    // The rolled percent is the amount of pollution removed, not a fraction of
-    // whatever remains. A 5% roll takes five points off the tile; a tile with
-    // less than five points left is cleansed to zero.
+    // The removal budget is based on full tile capacity, not on what remains.
     public static bool HasPollutionToDrop(Map map)
     {
         CompProperties_DissolutionEffectPollution props =
@@ -379,8 +379,8 @@ public sealed class PollutionPull
 // and the Toxic Rain Attractor (radius 25).
 public sealed class ToxicRainCycle : IExposable
 {
-    public int percent = ToxicRainEvent.MinPercent;
     public int radius = 1;
+    private float removal;
     public int elapsedTicks;
     public int durationTicks;
     public int transferredTicks;
@@ -391,20 +391,20 @@ public sealed class ToxicRainCycle : IExposable
 
     public bool Active => sources != null && sources.Count > 0 && durationTicks > 0;
 
-    public bool Start(Map map, int percent, int radius, bool deliverToMap = true)
+    public bool Start(Map map, float removal, int durationTicks, int radius, bool deliverToMap = true)
     {
         Clear();
         if (map?.Tile.Valid != true || radius <= 0)
             return false;
 
-        List<AttractorSource> collected = AttractorPollution.CollectSources(map, percent, radius);
+        List<AttractorSource> collected = AttractorPollution.CollectSources(map, removal, radius);
         if (!AttractorPollution.HasPollutedSource(collected, map, includeBorder: deliverToMap))
             return false;
 
-        this.percent = Mathf.Clamp(percent, ToxicRainEvent.MinPercent, ToxicRainEvent.MaxPercent);
+        this.removal = removal;
         this.radius = radius;
         sources = collected;
-        durationTicks = ToxicRainEvent.TicksForPercent(this.percent);
+        this.durationTicks = durationTicks;
         elapsedTicks = 0;
         transferredTicks = 0;
         nextDumpIntervalTicks = ToxicRainEvent.RollDumpIntervalTicks(durationTicks);
@@ -434,7 +434,7 @@ public sealed class ToxicRainCycle : IExposable
             int step = target - transferredTicks;
             if (step > 0 && durationTicks > 0)
             {
-                float allowance = ToxicRainEvent.RemovalFor(percent) * step / durationTicks;
+                float allowance = removal * step / durationTicks;
                 landingCells.Clear();
                 AttractorPollution attractorPollution = Find.World?.GetComponent<AttractorPollution>();
                 packsAdded = attractorPollution == null
@@ -462,17 +462,21 @@ public sealed class ToxicRainCycle : IExposable
         transferredTicks = 0;
         nextDumpIntervalTicks = 0;
         packsThisCycle = 0;
+        removal = 0f;
     }
 
     public void ExposeData()
     {
-        Scribe_Values.Look(ref percent, "percent", ToxicRainEvent.MinPercent);
+        int legacyPercent = ToxicRainEvent.MinPercent;
+        if (Scribe.mode == LoadSaveMode.LoadingVars)
+            Scribe_Values.Look(ref legacyPercent, "percent", ToxicRainEvent.MinPercent);
         Scribe_Values.Look(ref radius, "radius", 1);
-        ExposeProgress();
+        ExposeProgress(Mathf.Clamp(legacyPercent, ToxicRainEvent.MinPercent, ToxicRainEvent.MaxPercent) / 100f);
     }
 
-    public void ExposeProgress()
+    public void ExposeProgress(float legacyRemoval)
     {
+        Scribe_Values.Look(ref removal, "removal", legacyRemoval, forceSave: true);
         Scribe_Values.Look(ref elapsedTicks, "elapsedTicks", 0);
         Scribe_Values.Look(ref durationTicks, "durationTicks", 0);
         Scribe_Values.Look(ref packsThisCycle, "packsThisCycle", 0);
@@ -483,7 +487,6 @@ public sealed class ToxicRainCycle : IExposable
         {
             if (sources == null)
                 sources = new List<AttractorSource>();
-            percent = Mathf.Clamp(percent, ToxicRainEvent.MinPercent, ToxicRainEvent.MaxPercent);
         }
     }
 }
@@ -496,6 +499,7 @@ public sealed class ToxicRainMapComponent : MapComponent
 {
     private bool visitStarted;
     private int percentThisVisit;
+    private int daysThisVisit;
     private int packsDroppedThisVisit;
     private ToxicRainCycle normalCycle = new ToxicRainCycle();
     private int lastNormalTick = -1;
@@ -503,7 +507,8 @@ public sealed class ToxicRainMapComponent : MapComponent
     public ToxicRainMapComponent(Map map) : base(map) { }
 
     public bool VisitStarted => visitStarted;
-    public int PercentThisVisit => percentThisVisit;
+    public int LegacyPercentThisVisit => percentThisVisit;
+    public int DaysThisVisit => daysThisVisit;
     public int PacksDroppedThisVisit => packsDroppedThisVisit;
     public bool NormalCycleActive => normalCycle != null && normalCycle.Active;
 
@@ -512,6 +517,7 @@ public sealed class ToxicRainMapComponent : MapComponent
         base.ExposeData();
         Scribe_Values.Look(ref visitStarted, "visitStarted", false);
         Scribe_Values.Look(ref percentThisVisit, "percentThisVisit", 0);
+        Scribe_Values.Look(ref daysThisVisit, "daysThisVisit", 0);
         Scribe_Values.Look(ref packsDroppedThisVisit, "packsDroppedThisVisit", 0);
         Scribe_Deep.Look(ref normalCycle, "normalCycle");
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
@@ -521,13 +527,15 @@ public sealed class ToxicRainMapComponent : MapComponent
         }
     }
 
-    public bool BeginNormalVisit(int percent)
+    public bool BeginNormalVisit(int days)
     {
         visitStarted = true;
-        percentThisVisit = percent;
+        percentThisVisit = 0;
+        daysThisVisit = days;
         packsDroppedThisVisit = 0;
         lastNormalTick = -1;
-        return normalCycle.Start(map, percent, 1);
+        return normalCycle.Start(map, ToxicRainEvent.RemovalPointsForDays(days) / 100f,
+            ToxicRainEvent.TicksForDays(days), 1);
     }
 
     public bool AdvanceNormalCycle(int ticks)
@@ -552,6 +560,7 @@ public sealed class ToxicRainMapComponent : MapComponent
     {
         visitStarted = false;
         percentThisVisit = 0;
+        daysThisVisit = 0;
         packsDroppedThisVisit = 0;
         normalCycle.Clear();
         lastNormalTick = -1;
@@ -578,8 +587,7 @@ public class WeatherWorker_ToxicRain : WeatherWorker
         bool newVisit = !record.VisitStarted;
         if (newVisit)
         {
-            int percent = ToxicRainEvent.RollPercent();
-            record.BeginNormalVisit(percent);
+            record.BeginNormalVisit(ToxicRainEvent.RollDays());
         }
 
         GameCondition_ToxicRain weatherCondition =
@@ -592,18 +600,18 @@ public class WeatherWorker_ToxicRain : WeatherWorker
         if (weatherCondition != null)
         {
             if (newVisit)
-                weatherCondition.RefreshVisit(record.PercentThisVisit, record.PacksDroppedThisVisit);
+                weatherCondition.RefreshVisit(record.DaysThisVisit, record.PacksDroppedThisVisit);
         }
         else if (incidentCondition != null)
         {
             if (newVisit)
-                incidentCondition.RefreshVisit(record.PercentThisVisit, record.PacksDroppedThisVisit);
+                incidentCondition.RefreshVisit(record.DaysThisVisit, record.PacksDroppedThisVisit);
         }
         else
         {
             weatherCondition = (GameCondition_ToxicRain)GameConditionMaker.MakeCondition(
                 PoluxKeeperDefOf.ToxicRainWeather);
-            weatherCondition.rainPercent = record.PercentThisVisit;
+            weatherCondition.rainDays = record.DaysThisVisit;
             weatherCondition.suppressEndMessage = true;
             map.gameConditionManager.RegisterCondition(weatherCondition);
         }
@@ -626,19 +634,21 @@ public class WeatherWorker_ToxicRain : WeatherWorker
 public class GameCondition_ToxicRain : GameCondition_ForceWeather
 {
     public int packsDropped;
-    public int rainPercent;
+    private int rainPercent; // Saved by releases that rolled whole removal points.
+    public int rainDays;
 
     public bool HasActiveCycle => SingleMap?.GetComponent<ToxicRainMapComponent>()?.NormalCycleActive == true;
 
     public override string LetterText => "PoluxKeeper_ToxicRainLetter".Translate(
-        rainPercent,
-        ToxicRainEvent.DaysForPercent(rainPercent).ToString("0.0"));
+        rainDays > 0 ? ToxicRainEvent.RemovalPointsForDays(rainDays).ToString("0.##") : rainPercent.ToString(),
+        rainDays > 0 ? rainDays.ToString() : ToxicRainEvent.DaysForPercent(rainPercent).ToString("0.0"));
 
     public override void ExposeData()
     {
         base.ExposeData();
         Scribe_Values.Look(ref packsDropped, "packsDropped", 0);
         Scribe_Values.Look(ref rainPercent, "rainPercent", 0);
+        Scribe_Values.Look(ref rainDays, "rainDays", 0);
     }
 
     public override void Init()
@@ -656,28 +666,27 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
             // A weather entry, or an incident during one, already started the
             // staggered cycle for this visit. Reuse its percentage and pack count.
             packsDropped = record.PacksDroppedThisVisit;
-            rainPercent = record.PercentThisVisit;
+            rainPercent = record.LegacyPercentThisVisit;
+            rainDays = record.DaysThisVisit;
         }
         else
         {
-            int percent = rainPercent >= ToxicRainEvent.MinPercent
-                && rainPercent <= ToxicRainEvent.MaxPercent
-                ? rainPercent
-                : ToxicRainEvent.RollPercent();
-
-            record?.BeginNormalVisit(percent);
+            if (rainDays < ToxicRainEvent.MinDays || rainDays > ToxicRainEvent.MaxDays)
+                rainDays = ToxicRainEvent.RollDays();
+            rainPercent = 0;
+            record?.BeginNormalVisit(rainDays);
             packsDropped = record?.PacksDroppedThisVisit ?? 0;
-            rainPercent = percent;
         }
 
-        Duration = ToxicRainEvent.TicksForPercent(rainPercent);
+        Duration = rainDays > 0 ? ToxicRainEvent.TicksForDays(rainDays) : ToxicRainEvent.TicksForPercent(rainPercent);
     }
 
-    public void RefreshVisit(int percent, int packs)
+    public void RefreshVisit(int days, int packs)
     {
-        rainPercent = percent;
+        rainPercent = 0;
+        rainDays = days;
         packsDropped = packs;
-        Duration = TicksPassed + ToxicRainEvent.TicksForPercent(percent);
+        Duration = TicksPassed + ToxicRainEvent.TicksForDays(days);
     }
 
     private Map cachedRecordMap;
@@ -698,7 +707,7 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
         {
             bool cycleFinished = record.AdvanceNormalCycle(1);
             packsDropped = record.PacksDroppedThisVisit;
-            if (cycleFinished && TicksPassed < Duration)
+            if (rainDays == 0 && cycleFinished && TicksPassed < Duration)
                 Duration = TicksPassed;
         }
 

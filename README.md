@@ -225,43 +225,31 @@ settings (**Coordinate pollution cleaners to prevent overlap and wasted work**).
 
 ## Toxic rain
 
-Toxic rain is a weather event and incident. Each visit rolls one percentage from
-1% to 20%. That number is both the amount of pollution pulled off every polluted
-world tile bordering the colony and the length of the rain, so a heavier roll
-lasts longer. Most rolls land in the 5% to 10% band. The rolled amount is taken
-as percentage points, not as a fraction of what remains: a 5% roll removes five
-points from each bordering tile, and a tile with less than five points left is
-cleaned to zero. The same pollution lands on the map as nearly broken toxic
-wastepacks.
+Toxic rain is a weather event and incident. Each roll selects a duration of
+1 to 15 whole in-game days. Every additional day raises the nominal daily
+removal rate by 1/21 of a percentage point. The removal budget applies to each
+bordering world tile and is measured against its full pollution capacity. The
+pollution lands on the map as nearly broken toxic wastepacks.
 
-| Rolled pollution | Chance | Rain lasts | Pollution pulled per neighboring tile |
-|----:|----:|----------:|---:|
-|  1% |  2% |  1.0 days |  1% |
-|  2% |  3% |  1.9 days |  2% |
-|  3% |  3% |  2.4 days |  3% |
-|  4% |  4% |  2.7 days |  4% |
-|  5% |  9% |  3.0 days |  5% |
-|  6% | 10% |  4.2 days |  6% |
-|  7% | 11% |  5.1 days |  7% |
-|  8% | 11% |  6.0 days |  8% |
-|  9% | 10% |  7.2 days |  9% |
-| 10% |  9% |  8.2 days | 10% |
-| 11% |  6% |  9.1 days | 11% |
-| 12% |  5% | 10.0 days | 12% |
-| 13% |  4% | 10.8 days | 13% |
-| 14% |  3% | 11.5 days | 14% |
-| 15% |  3% | 12.2 days | 15% |
-| 16% |  2% | 12.8 days | 16% |
-| 17% |  2% | 13.4 days | 17% |
-| 18% |  1% | 14.0 days | 18% |
-| 19% |  1% | 14.5 days | 19% |
-| 20% |  1% | 15.0 days | 20% |
+| Duration (days) | Roll chance | Total removal (percentage points per tile) | Nominal points/day |
+|---:|---:|---:|---:|
+| 1 | 2% | 1.00 | 1.000 |
+| 2 | 6% | 2.10 | 1.048 |
+| 3 | 13% | 3.29 | 1.095 |
+| 4 | 10% | 4.57 | 1.143 |
+| 5 | 11% | 5.95 | 1.190 |
+| 6 | 11% | 7.43 | 1.238 |
+| 7 | 10% | 9.00 | 1.286 |
+| 8 | 9% | 10.67 | 1.333 |
+| 9 | 6% | 12.43 | 1.381 |
+| 10 | 5% | 14.29 | 1.429 |
+| 11 | 7% | 16.24 | 1.476 |
+| 12 | 3% | 18.29 | 1.524 |
+| 13 | 4% | 20.43 | 1.571 |
+| 14 | 2% | 22.67 | 1.619 |
+| 15 | 1% | 25.00 | 1.667 |
 
-Rain lengths are rounded to one decimal place. The chance column is the
-probability of each roll, and the pollution column applies to every bordering
-world tile that still has pollution. One point is one percentage point of a
-tile's full pollution capacity, not one percent of the pollution remaining on
-it.
+Removal values are rounded for display. The game uses the unrounded budget.
 
 ## Toxic rain attractor
 
@@ -270,8 +258,9 @@ of the mod is unchanged. The attractor is a player-built pollution controller.
 It uses the weather controller artwork and draws pollution toward the colony.
 One map holds one attractor. It requires the wastepack atomizer research.
 
-The intensity control uses the table above. The selected percentage is each
-tile's total outgoing budget within a 25-tile radius. Transfers run on the same
+For **Attract pollution**, the intensity control sets a 1–20 percentage point
+outgoing budget per tile within a 25-tile radius and a run length of 1–15 days.
+Transfers run on the same
 staggered dump-step cadence as normal toxic rain (a random `30,000–75,000` tick
 interval per step, capped at the remaining run time, plus a final slice at
 completion), with each step's allowance proportional to the elapsed fraction of
@@ -293,8 +282,10 @@ pull it off those bordering tiles onto the map as nearly broken wastepacks.
 
 The **Local toxic rain** action starts the ordinary toxic rain event instead of
 an attracted-pollution run, and draws only from the world tiles that border the
-map. Its percentage and duration come from the selected intensity rather than a
-random roll. It is disabled when none of those neighbors hold pollution.
+map. The selected intensity's run length, rounded to the nearest whole day,
+sets the maximum duration. Local rain uses the shortest duration in the table
+that can clear the most polluted neighbor, up to that maximum. It is disabled
+when none of those neighbors hold pollution.
 
 The world-map **Attractor pollution** toggle displays a transparent red trail.
 Tint strength reflects device-deposited pollution still present, not pre-existing
@@ -321,7 +312,7 @@ default recharge.
 |---|---|---|
 | **Shared transfer pipeline** | Uses `ToxicRainCycle` → `AttractorPollution.Transfer` → `AttractorFlow.Move(..., deliverToColony: true)` → `ToxicRainTransfer.MovePollution`. | Uses `ToxicRainCycle` → `AttractorPollution.Transfer` → `AttractorFlow.Move(..., deliverToColony: false)` for world-tile migration only; never calls `ToxicRainTransfer.MovePollution`. |
 | **Source tiles / radius** | **Radius `1`** — immediate bordering tiles only (`BeginNormalVisit`). | **Radius `25`** (`Building_ToxicRainAttractor.Radius`) — distant tiles (`distance >= 2`) hop inward one tile per step via `AttractorFlow.Move` and stop at the bordering (`distance == 1`) ring. |
-| **Intensity & duration** | Rolls `1–20%` (`RollPercent`), or uses the attractor's selected `%` when triggered via *Local toxic rain*; lasts `1–15` days (`DaysForPercent`). | Player-selected `1–20%` via the intensity slider; same `1–15` day duration curve. Ends early once no tile at `distance >= 2` holds pollution. |
+| **Intensity & duration** | Rolls `1–15` whole days or uses the Local toxic rain selection; budgets `1–25` percentage points per tile as shown above. | Player-selected `1–20` percentage points via the intensity slider; runs for `1–15` days. Ends early once no tile at `distance >= 2` holds pollution. |
 | **Step cadence** | **Staggered** across the storm on a random per-cycle interval of **`30,000–75,000` ticks** (`RollDumpIntervalTicks`), capped at remaining event time, plus a final slice at completion. | **Identical** — staggered on the same **`30,000–75,000` tick** random per-cycle interval, capped at remaining run time, plus a final slice at completion. |
 | **Wastepack placement** | **100% random with replacement** (`Rand.Range(0, cells.Count)`), rescanned per dump step, dropping forbidden `HitPoints = 2` wastepacks and stacking up to `stackLimit` on repeat hits. | **None** — wastepacks only drop during Toxic Rain (natural or *Local toxic rain*). |
 | **Ticking & power** | Ticks in `GameCondition_ToxicRain.GameConditionTick()` (`AdvanceNormalCycle(1)`); runs unconditionally with **no power requirement**. | Ticks in `Building_ToxicRainAttractor.TickRare()` (`250` ticks) and requires continuous grid power (`0.5 kW` per `%`, up to `10 kW`); power loss pauses progress without resetting. |
