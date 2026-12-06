@@ -23,12 +23,28 @@ namespace BetterRimworlds.PoluxKeeper;
 public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
 {
     private const int MinBandPenaltyRefreshTicks = 600;
+    private const int ExhaustedComponentCooldownTicks = 600;
+    private const int RootCacheTtlTicks = 25000;
+    internal const int CachedCandidatesPerRoot = 24;
+
+    private sealed class CachedRootTargets
+    {
+        public int[] CellIndices;
+        public int[] BandPenalties;
+        public int Count;
+        public int Cursor;
+        public int CreatedTick;
+        public int MinBandPenalty;
+    }
 
     private Dictionary<IntVec3, int> charges = new Dictionary<IntVec3, int>();
     private ModuleBase cachedNoise;
     private FertilizerSpreadScratch cachedScratch;
     private int cachedMinBandPenalty = -1;
     private int minBandPenaltyTick = -1;
+    private int[] exhaustedUntilTick;
+    private readonly Dictionary<int, CachedRootTargets> rootTargetCache = new Dictionary<int, CachedRootTargets>();
+    private readonly int[] cachedStrikeBuf = new int[FertilizerSpreadMath.CellsImprovedPerPack];
 
     public MapComponent_PoluxFertilizerCharge(Map map) : base(map)
     {
@@ -62,6 +78,138 @@ public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
     {
         if (cachedMinBandPenalty < 0 || penalty < cachedMinBandPenalty)
             cachedMinBandPenalty = penalty;
+    }
+
+    internal bool IsCellExhausted(int idx, int now)
+    {
+        return exhaustedUntilTick != null &&
+            (uint)idx < (uint)exhaustedUntilTick.Length &&
+            now < exhaustedUntilTick[idx];
+    }
+
+    internal void MarkVisitedComponentExhausted(int now)
+    {
+        if (cachedScratch?.VisitedStamp == null)
+            return;
+
+        int[] visitedStamp = cachedScratch.VisitedStamp;
+        int stamp = cachedScratch.CurrentStamp;
+        int len = visitedStamp.Length;
+        if (exhaustedUntilTick == null || exhaustedUntilTick.Length < len)
+            exhaustedUntilTick = new int[len];
+
+        int until = now + ExhaustedComponentCooldownTicks;
+        for (int i = 0; i < len; i++)
+        {
+            if (visitedStamp[i] == stamp)
+                exhaustedUntilTick[i] = until;
+        }
+    }
+
+    internal bool TryApplyCachedTargets<TSource>(
+        int rootIdx,
+        int sizeX,
+        int now,
+        int minBandPenalty,
+        int cellCount,
+        ref TSource source,
+        out int strikes)
+        where TSource : struct, IFertilizerCellSource
+    {
+        strikes = 0;
+        if (cellCount <= 0 || cellCount > cachedStrikeBuf.Length)
+            return false;
+        if (!rootTargetCache.TryGetValue(rootIdx, out CachedRootTargets cached))
+            return false;
+        if (cached == null || now < cached.CreatedTick || now - cached.CreatedTick >= RootCacheTtlTicks ||
+            cached.MinBandPenalty > minBandPenalty || cached.Cursor >= cached.Count)
+            return false;
+
+        int matched = 0;
+        int newCursor = cached.Cursor;
+        bool advancingCursor = true;
+        int[] indices = cached.CellIndices;
+        int[] penalties = cached.BandPenalties;
+        int count = cached.Count;
+
+        for (int i = cached.Cursor; i < count && matched < cellCount; i++)
+        {
+            int idx = indices[i];
+            int z = idx / sizeX;
+            int x = idx - z * sizeX;
+            if (!source.CanImprove(idx, x, z, out int bp) || bp > penalties[i])
+            {
+                if (advancingCursor)
+                    newCursor = i + 1;
+                continue;
+            }
+
+            advancingCursor = false;
+            cachedStrikeBuf[matched++] = idx;
+        }
+
+        cached.Cursor = newCursor;
+        if (matched < cellCount)
+            return false;
+
+        for (int i = 0; i < matched; i++)
+        {
+            int idx = cachedStrikeBuf[i];
+            int z = idx / sizeX;
+            int x = idx - z * sizeX;
+            source.ApplyStrike(idx, x, z);
+        }
+
+        strikes = matched;
+        return true;
+    }
+
+    internal void StoreRootTargets<TSource>(
+        int rootIdx,
+        int sizeX,
+        int now,
+        int minBandPenalty,
+        ref TSource source)
+        where TSource : struct, IFertilizerCellSource
+    {
+        if (cachedScratch == null || cachedScratch.LastSortedCount <= 0 || cachedScratch.TopKHeap == null)
+            return;
+
+        FertilizerSpreadMath.Entry[] heap = cachedScratch.TopKHeap;
+        int sortedCount = cachedScratch.LastSortedCount;
+        if (!rootTargetCache.TryGetValue(rootIdx, out CachedRootTargets cached))
+        {
+            cached = new CachedRootTargets
+            {
+                CellIndices = new int[CachedCandidatesPerRoot],
+                BandPenalties = new int[CachedCandidatesPerRoot]
+            };
+            rootTargetCache[rootIdx] = cached;
+        }
+        else if (cached.CellIndices.Length < sortedCount)
+        {
+            cached.CellIndices = new int[sortedCount];
+            cached.BandPenalties = new int[sortedCount];
+        }
+
+        int stored = 0;
+        for (int i = 0; i < sortedCount && stored < cached.CellIndices.Length; i++)
+        {
+            int sx = heap[i].X;
+            int sz = heap[i].Z;
+            int sIdx = sz * sizeX + sx;
+            if (!source.CanImprove(sIdx, sx, sz, out int bp))
+                continue;
+
+            cached.CellIndices[stored] = sIdx;
+            cached.BandPenalties[stored] = bp;
+            stored++;
+        }
+
+        cached.Count = stored;
+        cached.Cursor = 0;
+        cached.CreatedTick = now;
+        cached.MinBandPenalty = minBandPenalty;
     }
 
     public int GetCharge(IntVec3 cell)
@@ -319,6 +467,12 @@ public static class PoluxFertilizerSpread
 
         attempted = true;
 
+        int now = Find.TickManager.TicksGame;
+        int sizeX = map.Size.x;
+        int rootIdx = root.z * sizeX + root.x;
+        if (chargeComp.IsCellExhausted(rootIdx, now))
+            return 0;
+
         int minBandPenalty = chargeComp.GetMinBandPenalty();
         if (minBandPenalty == int.MaxValue)
             return 0;
@@ -329,17 +483,38 @@ public static class PoluxFertilizerSpread
             chargeComp,
             map.GetComponent<BiomeTransitionMapComponent>());
 
-        return FertilizerSpreadMath.GrowMany(
+        if (packs == 1 &&
+            chargeComp.TryApplyCachedTargets(
+                rootIdx,
+                sizeX,
+                now,
+                minBandPenalty,
+                FertilizerSpreadMath.CellsImprovedPerPack,
+                ref source,
+                out int cachedStrikes))
+        {
+            return cachedStrikes;
+        }
+
+        int strikes = FertilizerSpreadMath.GrowMany(
             root.x,
             root.z,
-            map.Size.x,
+            sizeX,
             map.Size.z,
             FertilizerSpreadMath.CellsImprovedPerPack,
             packs,
             ref source,
             chargeComp.SpreadScratch,
             boundBfsBySpreadScore: true,
-            minBandPenalty: minBandPenalty);
+            minBandPenalty: minBandPenalty,
+            minCandidateCapacity: packs == 1 ? MapComponent_PoluxFertilizerCharge.CachedCandidatesPerRoot : 0);
+
+        if (strikes == 0)
+            chargeComp.MarkVisitedComponentExhausted(now);
+        else if (packs == 1)
+            chargeComp.StoreRootTargets(rootIdx, sizeX, now, minBandPenalty, ref source);
+
+        return strikes;
     }
 
     public static TerrainDef GroundAt(Map map, IntVec3 cell)

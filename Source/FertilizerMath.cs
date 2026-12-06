@@ -138,9 +138,11 @@ public sealed class FertilizerSpreadScratch
     public readonly Queue<int> Bfs = new Queue<int>();
     internal int[] BfsQueue;
     internal FertilizerSpreadMath.Entry[] TopKHeap;
+    internal int LastSortedCount;
 
     internal void Prepare(int cellCount)
     {
+        LastSortedCount = 0;
         if (VisitedStamp == null || VisitedStamp.Length < cellCount)
         {
             VisitedStamp = new int[cellCount];
@@ -359,7 +361,8 @@ public static class FertilizerSpreadMath
         ref TSource source,
         FertilizerSpreadScratch scratch,
         bool boundBfsBySpreadScore = true,
-        int minBandPenalty = 0)
+        int minBandPenalty = 0,
+        int minCandidateCapacity = 0)
         where TSource : struct, IFertilizerCellSource
     {
         if (cellCount <= 0 || packs <= 0 || sizeX <= 0 || sizeZ <= 0)
@@ -372,7 +375,10 @@ public static class FertilizerSpreadMath
             return 0;
 
         int totalCells = sizeX * sizeZ;
-        int maxCandidates = (int)Math.Min((long)cellCount * packs, totalCells);
+        long desiredCandidates = (long)cellCount * packs;
+        if (minCandidateCapacity > desiredCandidates)
+            desiredCandidates = minCandidateCapacity;
+        int maxCandidates = (int)Math.Min(desiredCandidates, totalCells);
         Entry[] heap = scratch != null
             ? scratch.PrepareTopKHeap(maxCandidates)
             : new Entry[maxCandidates];
@@ -771,6 +777,9 @@ public static class FertilizerSpreadMath
                 }
                 heap[j + 1] = key;
             }
+
+            if (scratch != null)
+                scratch.LastSortedCount = heapCount;
 
             int strikes = 0;
             for (int i = 0; i < heapCount && strikes < cellCount; i++)
