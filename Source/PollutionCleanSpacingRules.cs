@@ -174,6 +174,9 @@ public static class PollutionCleanSpacingRules
                 componentIds[index] = ComponentUnlabeled;
         }
 
+        int ownerLen = cellOwnerJobId?.Length ?? 0;
+        int haloLen = spacingHaloGrid?.Length ?? 0;
+
         int componentCount = 0;
         for (int i = 0; i < cleanableCells.Count; i++)
         {
@@ -198,21 +201,49 @@ public static class PollutionCleanSpacingRules
 
                 if (!hasUnclaimedOutsideHalo)
                 {
-                    int owner = index < cellOwnerJobId?.Length ? cellOwnerJobId[index] : -1;
-                    bool insideHalo = index < spacingHaloGrid?.Length && spacingHaloGrid[index];
+                    int owner = index < ownerLen ? cellOwnerJobId[index] : -1;
+                    bool insideHalo = index < haloLen && spacingHaloGrid[index];
                     if (owner == -1 && !insideHalo)
                         hasUnclaimedOutsideHalo = true;
                 }
 
                 int x = index % mapWidth;
                 if (x > 0)
-                    TryEnqueue(index - 1, componentId);
+                {
+                    int neighbor = index - 1;
+                    if (componentIds[neighbor] == ComponentUnlabeled)
+                    {
+                        componentIds[neighbor] = componentId;
+                        stack.Add(neighbor);
+                    }
+                }
                 if (x < mapWidth - 1)
-                    TryEnqueue(index + 1, componentId);
+                {
+                    int neighbor = index + 1;
+                    if (componentIds[neighbor] == ComponentUnlabeled)
+                    {
+                        componentIds[neighbor] = componentId;
+                        stack.Add(neighbor);
+                    }
+                }
                 if (index >= mapWidth)
-                    TryEnqueue(index - mapWidth, componentId);
+                {
+                    int neighbor = index - mapWidth;
+                    if (componentIds[neighbor] == ComponentUnlabeled)
+                    {
+                        componentIds[neighbor] = componentId;
+                        stack.Add(neighbor);
+                    }
+                }
                 if (index + mapWidth < totalCells)
-                    TryEnqueue(index + mapWidth, componentId);
+                {
+                    int neighbor = index + mapWidth;
+                    if (componentIds[neighbor] == ComponentUnlabeled)
+                    {
+                        componentIds[neighbor] = componentId;
+                        stack.Add(neighbor);
+                    }
+                }
             }
 
             componentCellCounts.Add(cellCount);
@@ -220,17 +251,6 @@ public static class PollutionCleanSpacingRules
         }
 
         return componentCount;
-
-        void TryEnqueue(int index, int componentId)
-        {
-            if (index < 0 || index >= totalCells)
-                return;
-            if (componentIds[index] != ComponentUnlabeled)
-                return;
-
-            componentIds[index] = componentId;
-            stack.Add(index);
-        }
     }
 
     // Returns true when (cellX, cellZ) falls inside the 3x3 square centered on
