@@ -159,11 +159,13 @@ public sealed class PoluxTeamworkService
     internal void AfterVanillaTick(CompPollutionPump pump, int before)
     {
         if (before < 0 || TimerRef == null || TimerRef(pump) != before) return;
+        int next = PoluxTeamworkRules.AdvancePrimedTimer(before);
+        if (next == before) return;
         Plant tree = (Plant)pump.parent;
         // Vanilla did not advance its timer. If operational, Active was false
         // because no target exists. Prime without repeating its radial search.
         if (PoluxWasteUtility.IsOperational(map, tree, pump.Props))
-            TimerRef(pump) = PoluxTeamworkRules.AdvancePrimedTimer(before);
+            TimerRef(pump) = next;
     }
 
     internal void AfterSuccessfulClean(Plant tree, Building_PoluxRootEnricher ring)
@@ -172,6 +174,12 @@ public sealed class PoluxTeamworkService
         int interval = TeamworkInterval(tree);
         TimerRef(tree.GetComp<CompPollutionPump>()) = interval;
         states[ring.thingIDNumber] = new PumpState { ringId = ring.thingIDNumber, interval = interval, remaining = interval };
+    }
+
+    public int CurrentInterval(Building_PoluxRootEnricher ring, int fallbackInterval)
+    {
+        return ring != null && states.TryGetValue(ring.thingIDNumber, out PumpState state)
+            ? state.interval : fallbackInterval;
     }
 
     public int CurrentInterval(Plant tree)
@@ -223,20 +231,35 @@ public sealed class PoluxTeamworkService
 [HarmonyPatch(typeof(CompPollutionPump), nameof(CompPollutionPump.CompTick))]
 internal static class CompPollutionPumpTeamworkPatch
 {
+    private static Map lastMap;
+    private static PoluxTeamworkService lastService;
+
     private struct TickState
     {
         public PoluxTeamworkService Service;
         public int Before;
     }
 
+    private static PoluxTeamworkService ServiceFor(Map map)
+    {
+        if (ReferenceEquals(map, lastMap) && lastService != null)
+            return lastService;
+        PoluxTeamworkService service = map.GetComponent<PoluxTreeMapComponent>()?.Teamwork;
+        lastMap = map;
+        lastService = service;
+        return service;
+    }
+
     private static void Prefix(CompPollutionPump __instance, out TickState __state)
     {
         __state = default;
-        if (__instance.parent is not Plant tree || !PoluxTeamworkService.IsPolux(tree) ||
-            !tree.Spawned || !tree.IsHashIntervalTick(60) || PoluxTeamworkService.TimerRef == null) return;
+        ThingWithComps parent = __instance.parent;
+        if (parent == null || !parent.IsHashIntervalTick(60) ||
+            parent is not Plant tree || !PoluxTeamworkService.IsPolux(tree) ||
+            !tree.Spawned || PoluxTeamworkService.TimerRef == null) return;
         Building_PoluxRootEnricher ring = PoluxTerraformerUtility.FindTerraformerAt(tree.Map, tree.Position);
         if (ring == null) return;
-        PoluxTeamworkService service = tree.Map.GetComponent<PoluxTreeMapComponent>()?.Teamwork;
+        PoluxTeamworkService service = ServiceFor(tree.Map);
         if (service == null) return;
         __state = new TickState { Service = service, Before = service.BeforeVanillaTick(__instance, ring) };
     }

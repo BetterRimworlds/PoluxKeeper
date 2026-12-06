@@ -35,10 +35,28 @@ public static class PoluxWasteUtility
     private static bool wastepackPollutionPropsCached;
     private static bool featureAvailableChecked;
     private static bool featureAvailable;
+    private const int ArtificialBuildingCacheTicks = 120;
+    private const int ArtificialBuildingCacheMaxEntries = 8192;
+
+    private struct ArtificialBuildingCacheEntry
+    {
+        public int MapUniqueId;
+        public IntVec3 Position;
+        public float Radius;
+        public int NextRefreshTick;
+        public bool Blocked;
+    }
+
     private static readonly Dictionary<ThingDef, CompProperties_PollutionPump> pumpProps =
         new Dictionary<ThingDef, CompProperties_PollutionPump>();
     private static ThingDef lastPumpDef;
     private static CompProperties_PollutionPump lastPumpProps;
+    private static readonly Dictionary<ThingDef, bool> powerTraderDefCache =
+        new Dictionary<ThingDef, bool>();
+    private static ThingDef lastPowerDef;
+    private static bool lastHasPowerTrader;
+    private static readonly Dictionary<int, ArtificialBuildingCacheEntry> artificialBuildingCache =
+        new Dictionary<int, ArtificialBuildingCacheEntry>();
 
     public static ThingDef TreeDef =>
         treeDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(TreeDefName);
@@ -181,16 +199,72 @@ public static class PoluxWasteUtility
         if (props.radius <= 0f)
             return false;
 
-        CompPowerTrader power = tree.GetComp<CompPowerTrader>();
-        if (power != null && !power.PowerOn)
-            return false;
+        if (HasPowerTraderComp(tree.def))
+        {
+            CompPowerTrader power = tree.GetComp<CompPowerTrader>();
+            if (power != null && !power.PowerOn)
+                return false;
+        }
 
         if (props.disabledByArtificialBuildings &&
-            map.listerArtificialBuildingsForMeditation
-                .GetForCell(tree.Position, props.radius).Count > 0)
+            HasBlockingArtificialBuilding(map, tree, props.radius))
             return false;
 
         return true;
+    }
+
+    private static bool HasPowerTraderComp(ThingDef def)
+    {
+        if (def == null)
+            return false;
+        if (ReferenceEquals(def, lastPowerDef))
+            return lastHasPowerTrader;
+        if (!powerTraderDefCache.TryGetValue(def, out bool hasPower))
+        {
+            hasPower = def.HasComp(typeof(CompPowerTrader));
+            powerTraderDefCache[def] = hasPower;
+        }
+        lastPowerDef = def;
+        lastHasPowerTrader = hasPower;
+        return hasPower;
+    }
+
+    private static bool HasBlockingArtificialBuilding(Map map, Plant tree, float radius)
+    {
+        TickManager tickManager = Find.TickManager;
+        if (tickManager == null)
+        {
+            return map.listerArtificialBuildingsForMeditation
+                .GetForCell(tree.Position, radius).Count > 0;
+        }
+
+        int now = tickManager.TicksGame;
+        int id = tree.thingIDNumber;
+        if (artificialBuildingCache.TryGetValue(id, out ArtificialBuildingCacheEntry entry) &&
+            entry.MapUniqueId == map.uniqueID &&
+            entry.Position == tree.Position &&
+            entry.Radius == radius &&
+            now < entry.NextRefreshTick &&
+            now >= entry.NextRefreshTick - (ArtificialBuildingCacheTicks + 64))
+        {
+            return entry.Blocked;
+        }
+
+        bool blocked = map.listerArtificialBuildingsForMeditation
+            .GetForCell(tree.Position, radius).Count > 0;
+
+        if (artificialBuildingCache.Count >= ArtificialBuildingCacheMaxEntries)
+            artificialBuildingCache.Clear();
+
+        artificialBuildingCache[id] = new ArtificialBuildingCacheEntry
+        {
+            MapUniqueId = map.uniqueID,
+            Position = tree.Position,
+            Radius = radius,
+            NextRefreshTick = now + ArtificialBuildingCacheTicks + (id & 63),
+            Blocked = blocked
+        };
+        return blocked;
     }
 
     // A single pack dissolves into cellsToPollutePerDissolution cells. Every

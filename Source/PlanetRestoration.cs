@@ -51,6 +51,8 @@ public sealed class PlanetRestoration : WorldComponent
     // (a force-quit while leaving, another mod removing the map, …).
     private List<AbandonedMapStats> mapSnapshots = new List<AbandonedMapStats>();
 
+    public int Version { get; private set; }
+
     public PlanetRestoration(World world) : base(world) { }
 
     public override void ExposeData()
@@ -67,6 +69,7 @@ public sealed class PlanetRestoration : WorldComponent
                 abandonedMaps = new List<AbandonedMapStats>();
             if (mapSnapshots == null)
                 mapSnapshots = new List<AbandonedMapStats>();
+            Version++;
         }
     }
 
@@ -81,6 +84,7 @@ public sealed class PlanetRestoration : WorldComponent
 
         // The map is gone now, so the rolling copy is no longer needed.
         mapSnapshots.RemoveAll(snapshot => snapshot != null && snapshot.uniqueId == stats.uniqueId);
+        Version++;
     }
 
     // Refreshed while a map still exists. poluxgrove treats a snapshot as left
@@ -88,6 +92,7 @@ public sealed class PlanetRestoration : WorldComponent
     public void RecordSnapshot(AbandonedMapStats stats)
     {
         Upsert(mapSnapshots, stats);
+        Version++;
     }
 
     private static void Upsert(List<AbandonedMapStats> list, AbandonedMapStats stats)
@@ -140,6 +145,7 @@ public sealed class PlanetRestoration : WorldComponent
         record.removed += amount;
         if (leftClear)
             record.cleared = true;
+        Version++;
         Find.World?.GetComponent<AttractorPollution>()?.MarkDirty();
     }
 

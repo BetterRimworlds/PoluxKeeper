@@ -233,8 +233,8 @@ public sealed class PoluxTreeMapComponent : MapComponent
     {
         Waste = new PoluxWasteCoordinator(this);
         CleanSpacing = new PollutionCleanCoordinator(this);
-        Tendrils = new PoluxTerraformerTendrilRenderer(map);
         Teamwork = new PoluxTeamworkService(map);
+        Tendrils = new PoluxTerraformerTendrilRenderer(map, Teamwork);
     }
 
     public void Register(Plant plant)

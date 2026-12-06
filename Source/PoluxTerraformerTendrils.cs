@@ -38,8 +38,9 @@ public sealed class PoluxTerraformerTendrilRenderer
     private const int RingSegments = 20;
     private const int TargetRefreshInterval = 30;
     private const int IdleTargetRefreshInterval = 120;
-    private const int StateUpdateIntervalTicks = 4;
-    private const float MeshRefreshIntervalSeconds = 1f / 24f;
+    private const int StateUpdateIntervalTicks = 20;
+    private const float StateRefreshIntervalSeconds = 0.2f;
+    private const float MeshRefreshIntervalSeconds = 0.2f;
     private const int MaxBatchVertices = 60000;
     private const float MinVisibleProgress = 0.025f;
 
@@ -111,6 +112,7 @@ public sealed class PoluxTerraformerTendrilRenderer
     }
 
     private readonly Map map;
+    private readonly PoluxTeamworkService teamwork;
     private readonly List<TendrilEntry> entries = new List<TendrilEntry>();
     private readonly Dictionary<int, TendrilEntry> entriesById = new Dictionary<int, TendrilEntry>();
     private readonly Dictionary<IntVec3, TendrilEntry> winnersByCell = new Dictionary<IntVec3, TendrilEntry>();
@@ -119,7 +121,7 @@ public sealed class PoluxTerraformerTendrilRenderer
     // Cached render state so paused/stationary frames reuse the built mesh directly.
     private int maxPumpRadius = 9;
     private int lastStateTick = int.MinValue;
-    private int lastTotalPollution = -1;
+    private float lastStateTime = -1f;
     private CellRect lastViewRect;
     private bool stateDirty = true;
     private bool meshDirty = true;
@@ -133,9 +135,10 @@ public sealed class PoluxTerraformerTendrilRenderer
     private readonly List<int> triangles = new List<int>(4096);
     private readonly List<GlowDraw> glows = new List<GlowDraw>(64);
 
-    public PoluxTerraformerTendrilRenderer(Map map)
+    public PoluxTerraformerTendrilRenderer(Map map, PoluxTeamworkService teamwork = null)
     {
         this.map = map;
+        this.teamwork = teamwork;
     }
 
     public void Register(Building_PoluxRootEnricher terraformer)
@@ -178,11 +181,15 @@ public sealed class PoluxTerraformerTendrilRenderer
             return;
 
         // Disappear immediately upon absorption and refresh for the next polluted cell.
+        bool wasVisible = entry.ActiveThisFrame;
         entry.TargetCell = IntVec3.Invalid;
         entry.NextTargetScanTick = -1;
         entry.ActiveThisFrame = false;
-        stateDirty = true;
-        meshDirty = true;
+        if (wasVisible)
+        {
+            stateDirty = true;
+            meshDirty = true;
+        }
     }
 
     public void ResetForLoad()
@@ -194,7 +201,7 @@ public sealed class PoluxTerraformerTendrilRenderer
         glows.Clear();
         hasMeshGeometry = false;
         lastStateTick = int.MinValue;
-        lastTotalPollution = -1;
+        lastStateTime = -1f;
         stateDirty = true;
         meshDirty = true;
 
@@ -224,7 +231,6 @@ public sealed class PoluxTerraformerTendrilRenderer
         {
             hasMeshGeometry = false;
             glows.Clear();
-            lastTotalPollution = 0;
             return;
         }
 
@@ -234,17 +240,18 @@ public sealed class PoluxTerraformerTendrilRenderer
         float now = Time.realtimeSinceStartup;
 
         bool viewChanged = viewRect != lastViewRect;
-        bool pollutionChanged = totalPollution != lastTotalPollution;
         bool tickElapsed = tick < lastStateTick || (tick - lastStateTick) >= StateUpdateIntervalTicks;
+        bool stateTimeElapsed = lastStateTime < 0f || (now - lastStateTime) >= StateRefreshIntervalSeconds;
 
-        if (stateDirty || viewChanged || pollutionChanged || (!paused && tickElapsed))
+        if (stateDirty || viewChanged || (!paused && tickElapsed && stateTimeElapsed))
         {
             UpdateVisibleState(viewRect, tick);
             lastStateTick = tick;
-            lastTotalPollution = totalPollution;
+            lastStateTime = now;
             lastViewRect = viewRect;
             stateDirty = false;
-            meshDirty = true;
+            if (visibleCandidates.Count > 0 || hasMeshGeometry || glows.Count > 0)
+                meshDirty = true;
         }
 
         if (meshDirty || (!paused && hasMeshGeometry && (now - lastMeshBuildTime) >= MeshRefreshIntervalSeconds))
@@ -312,6 +319,7 @@ public sealed class PoluxTerraformerTendrilRenderer
             entry.ActiveThisFrame = false;
 
             if (!tf.TryGetTendrilPumpState(
+                    teamwork,
                     out Plant tree,
                     out CompProperties_PollutionPump props,
                     out float progress,

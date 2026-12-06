@@ -10,7 +10,10 @@
  *
  */
 
+using System;
 using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
 using RimWorld;
 using Verse;
 using Verse.Noise;
@@ -106,8 +109,21 @@ public static class PoluxFertilizerSpread
         }
     }
 
-    private static readonly Dictionary<TerrainDef, TerrainRuleInfo> terrainRuleCache =
-        new Dictionary<TerrainDef, TerrainRuleInfo>();
+    private static readonly AccessTools.FieldRef<TerrainGrid, TerrainDef[]> UnderGridRef =
+        CreateUnderGridRef();
+
+    private static AccessTools.FieldRef<TerrainGrid, TerrainDef[]> CreateUnderGridRef()
+    {
+        FieldInfo field = typeof(TerrainGrid).GetField(
+            "underGrid",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        return field != null
+            ? AccessTools.FieldRefAccess<TerrainGrid, TerrainDef[]>(field)
+            : null;
+    }
+
+    private static TerrainDef[] terrainRuleKeys = new TerrainDef[256];
+    private static TerrainRuleInfo[] terrainRuleValues = new TerrainRuleInfo[256];
 
     private static ThingDef fertilizerPackDef;
 
@@ -118,8 +134,10 @@ public static class PoluxFertilizerSpread
     {
         if (terrain == null)
             return default;
-        if (terrainRuleCache.TryGetValue(terrain, out TerrainRuleInfo info))
-            return info;
+
+        int index = terrain.index;
+        if ((uint)index < (uint)terrainRuleKeys.Length && ReferenceEquals(terrainRuleKeys[index], terrain))
+            return terrainRuleValues[index];
 
         bool canConvert = FertilizerTerrainRules.CanConvert(
             terrain.defName,
@@ -138,8 +156,17 @@ public static class PoluxFertilizerSpread
             targetDef = DefDatabase<TerrainDef>.GetNamedSilentFail(targetName);
         }
 
-        info = new TerrainRuleInfo(passable, canConvert, bandPenalty, targetDef);
-        terrainRuleCache[terrain] = info;
+        TerrainRuleInfo info = new TerrainRuleInfo(passable, canConvert, bandPenalty, targetDef);
+        if (index >= terrainRuleKeys.Length)
+        {
+            int newLen = terrainRuleKeys.Length * 2;
+            while (newLen <= index)
+                newLen *= 2;
+            Array.Resize(ref terrainRuleKeys, newLen);
+            Array.Resize(ref terrainRuleValues, newLen);
+        }
+        terrainRuleKeys[index] = terrain;
+        terrainRuleValues[index] = info;
         return info;
     }
 
@@ -149,6 +176,8 @@ public static class PoluxFertilizerSpread
             return 0;
 
         TerrainGrid terrainGrid = map.terrainGrid;
+        TerrainDef[] topGrid = terrainGrid.topGrid;
+        TerrainDef[] underGrid = UnderGridRef != null ? UnderGridRef(terrainGrid) : null;
         Building[] edifices = map.edificeGrid.InnerArray;
         int totalCells = map.Size.x * map.Size.z;
 
@@ -162,7 +191,7 @@ public static class PoluxFertilizerSpread
             if (edifice != null && edifice.def != null && edifice.def.mineable)
                 continue;
 
-            TerrainDef terrain = terrainGrid.UnderTerrainAt(i) ?? terrainGrid.TerrainAt(i);
+            TerrainDef terrain = (underGrid != null ? underGrid[i] : terrainGrid.UnderTerrainAt(i)) ?? topGrid[i];
             if (terrain == null)
                 continue;
 
@@ -193,6 +222,8 @@ public static class PoluxFertilizerSpread
     {
         private readonly Map map;
         private readonly TerrainGrid terrainGrid;
+        private readonly TerrainDef[] topGrid;
+        private readonly TerrainDef[] underGrid;
         private readonly Building[] edifices;
         private readonly ModuleBase noise;
         private readonly MapComponent_PoluxFertilizerCharge chargeComp;
@@ -208,6 +239,8 @@ public static class PoluxFertilizerSpread
         {
             this.map = map;
             this.terrainGrid = map.terrainGrid;
+            this.topGrid = this.terrainGrid.topGrid;
+            this.underGrid = UnderGridRef != null ? UnderGridRef(this.terrainGrid) : null;
             this.edifices = map.edificeGrid.InnerArray;
             this.noise = noise;
             this.chargeComp = chargeComp;
@@ -226,7 +259,7 @@ public static class PoluxFertilizerSpread
                 return false;
             }
 
-            TerrainDef terrain = terrainGrid.UnderTerrainAt(idx) ?? terrainGrid.TerrainAt(idx);
+            TerrainDef terrain = (underGrid != null ? underGrid[idx] : terrainGrid.UnderTerrainAt(idx)) ?? topGrid[idx];
             if (terrain == null)
             {
                 canImprove = false;

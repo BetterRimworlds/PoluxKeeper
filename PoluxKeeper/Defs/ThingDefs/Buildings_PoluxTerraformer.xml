@@ -17,7 +17,7 @@
     <clearBuildingArea>false</clearBuildingArea>
     <rotatable>false</rotatable>
     <selectable>true</selectable>
-    <tickerType>Normal</tickerType>
+    <tickerType>Rare</tickerType>
     <terrainAffordanceNeeded>Light</terrainAffordanceNeeded>
     <designationCategory>Biotech</designationCategory>
     <drawStyleCategory>FilledRectangle</drawStyleCategory>
