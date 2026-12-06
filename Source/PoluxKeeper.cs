@@ -43,7 +43,6 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxFarZoomMarkersHudTogglePatch));
         ApplyPatch(harmony, typeof(PoluxPipelineIdeoBuildPatch));
 
-        ApplyPatch(harmony, typeof(CompPollutionPumpTeamworkPatch));
         ApplyPatch(harmony, typeof(CompPollutionPumpSuccessPatch));
         PollutionGridSetPollutedPatch.IsApplied = ApplyPatch(harmony, typeof(PollutionGridSetPollutedPatch));
     }
