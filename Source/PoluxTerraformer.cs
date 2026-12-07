@@ -616,9 +616,9 @@ public class Building_PoluxRootEnricher : Building
     }
 
     // The harness releases mechanites that kill anything growing in its 3x3
-    // footprint except the Polux tree it is fitted to. This clears adjacent
-    // sow blockers and any stump left by fire or damage, whether or not a
-    // Polux tree is currently present.
+    // footprint except Polux trees. This clears adjacent sow blockers and any
+    // stump left by fire or damage, whether or not a Polux tree is currently
+    // present.
     private void PoisonBlockingGrowth()
     {
         Map map = Map;
@@ -645,8 +645,7 @@ public class Building_PoluxRootEnricher : Building
                 {
                     if (things[i] is not Plant plant || plant.Destroyed)
                         continue;
-                    if (x == origin.x && z == origin.z &&
-                        (treeDef != null ? ReferenceEquals(plant.def, treeDef) : plant.def.defName == PoluxWasteUtility.TreeDefName))
+                    if (treeDef != null ? ReferenceEquals(plant.def, treeDef) : plant.def.defName == PoluxWasteUtility.TreeDefName)
                         continue;
 
                     plant.TakeDamage(new DamageInfo(DamageDefOf.Rotting, MechaniteDamage));
