@@ -32,6 +32,7 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxTerrainLoadPatch));
         ApplyPatch(harmony, typeof(PoluxTerrainFinishFramePatch));
         ApplyPatch(harmony, typeof(PoluxTerrainCanConstructPatch));
+        ApplyPatch(harmony, typeof(WorkGiverPlantSeedHasJobPatch));
         ApplyPatch(harmony, typeof(WorkGiverPlantSeedPatch));
         ApplyPatch(harmony, typeof(JobDriverClearPollutionSpeedPatch));
         ApplyPatch(harmony, typeof(WorkGiverClearPollutionShouldSkipPatch));

@@ -349,12 +349,94 @@ internal static class PoluxTerraformerSpawnPatch
 }
 
 // Vanilla WorkGiver_PlantSeed does not check CanEverPlantAt or AdjacentSowBlocker,
-// while JobDriver_PlantSeed fails immediately if either is blocked. Guard
-// JobOnThing so blocked cells do not loop 10 jobs in one tick.
+// while JobDriver_PlantSeed fails immediately if either is blocked. Guard both
+// HasJobOnThing and JobOnThing with the same cell filter so blocked cells neither
+// loop 10 jobs in one tick nor desync JobGiver_Work into returning ThinkResult.NoJob.
+internal static class PoluxPlantSeedValidation
+{
+    internal static bool IsPlantCellBlocked(ThingDef plantDef, IntVec3 cell, Map map)
+    {
+        if (plantDef == null || map == null || !cell.IsValid)
+            return false;
+
+        return PlantUtility.AdjacentSowBlocker(plantDef, cell, map) != null ||
+               !plantDef.CanEverPlantAt(cell, map, canWipePlantsExceptTree: false, checkMapTemperature: false);
+    }
+
+    internal static bool TryFindNextValidPlantAction(
+        Pawn pawn,
+        Thing seed,
+        CompPlantable compPlantable,
+        bool forced,
+        int startIndex,
+        out IntVec3 plantCell,
+        out Plant plantToCut)
+    {
+        plantCell = IntVec3.Invalid;
+        plantToCut = null;
+
+        Map map = seed?.Map ?? pawn?.Map;
+        ThingDef plantDef = compPlantable?.Props?.plantDefToSpawn;
+        List<IntVec3> plantCells = compPlantable?.PlantCells;
+        if (map == null || plantDef == null || plantCells == null)
+            return false;
+
+        bool vacuumResistant = plantDef.plant != null && plantDef.plant.vacuumResistant;
+        for (int i = startIndex; i < plantCells.Count; i++)
+        {
+            IntVec3 cell = plantCells[i];
+            if (!cell.IsValid || cell.IsForbidden(pawn) || !pawn.CanReach(cell, PathEndMode.Touch, Danger.Deadly))
+                continue;
+
+            if (!vacuumResistant && cell.GetVacuum(map) >= 0.5f)
+                continue;
+
+            Plant plant = cell.GetPlant(map);
+            if (plant == null)
+            {
+                if (IsPlantCellBlocked(plantDef, cell, map))
+                    continue;
+
+                plantCell = cell;
+                return true;
+            }
+
+            if (pawn.CanReserve(plant, 1, -1, null, forced) &&
+                PlantUtility.PawnWillingToCutPlant_Job(plant, pawn))
+            {
+                plantToCut = plant;
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
+[HarmonyPatch(typeof(WorkGiver_PlantSeed), nameof(WorkGiver_PlantSeed.HasJobOnThing))]
+internal static class WorkGiverPlantSeedHasJobPatch
+{
+    private static void Postfix(Pawn pawn, Thing t, bool forced, ref bool __result)
+    {
+        if (!__result)
+            return;
+
+        CompPlantable compPlantable = t?.TryGetComp<CompPlantable>();
+        if (compPlantable == null)
+            return;
+
+        if (!PoluxPlantSeedValidation.TryFindNextValidPlantAction(
+                pawn, t, compPlantable, forced, startIndex: 0, out _, out _))
+        {
+            __result = false;
+        }
+    }
+}
+
 [HarmonyPatch(typeof(WorkGiver_PlantSeed), nameof(WorkGiver_PlantSeed.JobOnThing))]
 internal static class WorkGiverPlantSeedPatch
 {
-    private static void Postfix(Pawn pawn, Thing t, ref Job __result)
+    private static void Postfix(Pawn pawn, Thing t, bool forced, ref Job __result)
     {
         if (__result == null || __result.def != JobDefOf.PlantSeed)
             return;
@@ -362,14 +444,30 @@ internal static class WorkGiverPlantSeedPatch
         ThingDef plantDef = __result.plantDefToSow;
         IntVec3 cell = __result.targetB.Cell;
         Map map = pawn?.Map ?? t?.Map;
-        if (plantDef == null || map == null || !cell.IsValid)
+        if (!PoluxPlantSeedValidation.IsPlantCellBlocked(plantDef, cell, map))
             return;
 
-        if (PlantUtility.AdjacentSowBlocker(plantDef, cell, map) != null ||
-            !plantDef.CanEverPlantAt(cell, map, canWipePlantsExceptTree: false, checkMapTemperature: false))
+        CompPlantable compPlantable = t?.TryGetComp<CompPlantable>();
+        if (compPlantable != null)
         {
-            __result = null;
+            int blockedIndex = compPlantable.PlantCells.IndexOf(cell);
+            int nextIndex = blockedIndex >= 0 ? blockedIndex + 1 : 0;
+            if (PoluxPlantSeedValidation.TryFindNextValidPlantAction(
+                    pawn, t, compPlantable, forced, nextIndex, out IntVec3 nextCell, out Plant plantToCut))
+            {
+                if (plantToCut != null)
+                {
+                    __result = JobMaker.MakeJob(JobDefOf.CutPlant, plantToCut);
+                }
+                else
+                {
+                    __result.targetB = nextCell;
+                }
+                return;
+            }
         }
+
+        __result = null;
     }
 }
 
