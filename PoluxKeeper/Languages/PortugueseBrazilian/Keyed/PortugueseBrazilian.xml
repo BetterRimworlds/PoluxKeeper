@@ -50,7 +50,7 @@
 	<PoluxKeeper_AttractorSlider>{0}% durante {1} dias</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorStart>Atrair poluição</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>Chuva tóxica local</PoluxKeeper_AttractorLocalStart>
-	<PoluxKeeper_AttractorLocalStartDesc>Força uma chuva tóxica usando apenas os ladrilhos do mundo que fazem fronteira com este mapa. Retira {0}% de cada ladrilho vizinho poluído. A chuva dura {1} dias e a rede precisa fornecer {2} kW o tempo todo.</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalStartDesc>Inicia um evento padrão de chuva tóxica usando apenas as células do mundo que fazem fronteira com este mapa. Puxa até {0}% no total das células vizinhas poluídas ao longo de {1} dias e gasta a carga armazenada no capacitor.</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalNoPollution>Nenhum ladrilho do mundo poluído faz fronteira com este mapa.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>Desligar</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>Para de atrair poluição. A poluição do mundo já movida permanece onde está. O capacitor é gasto e depois recarrega até 2 kW-dias.</PoluxKeeper_AttractorShutdownDesc>

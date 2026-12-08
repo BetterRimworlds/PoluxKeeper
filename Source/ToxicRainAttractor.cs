@@ -357,15 +357,15 @@ public class Building_ToxicRainAttractor : Building
         yield return start;
 
         Command_Action local = new Command_Action();
-        float maxLocalPollution = MaxLocalPollution();
-        int localRainDays = LocalRainDays(maxLocalPollution);
+        float totalLocalPollution = TotalLocalPollution();
+        int localRainDays = LocalRainDays(totalLocalPollution);
         local.defaultLabel = "PoluxKeeper_AttractorLocalStart".Translate();
         local.defaultDesc = "PoluxKeeper_AttractorLocalStartDesc".Translate(
             ToxicRainEvent.RemovalPointsForDays(localRainDays).ToString("0.##"),
             localRainDays,
             InKiloUnits(RunWatts));
         local.icon = chargeIcon;
-        bool localPollution = maxLocalPollution > 0f;
+        bool localPollution = totalLocalPollution > 0f;
         bool localActive = IsLocalRainActive(Map);
         local.Disabled = !Charged || !OnSurface || localActive || !localPollution;
         local.disabledReason = !OnSurface
@@ -424,34 +424,34 @@ public class Building_ToxicRainAttractor : Building
 
     // Only the world tiles that border this map, the same sources a natural
     // toxic rain draws from.
-    private bool HasLocalPollution() => MaxLocalPollution() > 0f;
+    private bool HasLocalPollution() => TotalLocalPollution() > 0f;
 
-    private int LocalRainDays(float maxPollution)
+    private int LocalRainDays(float totalPollution)
     {
         int selectedDays = Mathf.RoundToInt(ToxicRainEvent.DaysForPercent(percent));
         int days = ToxicRainEvent.MinDays;
-        while (days < selectedDays && ToxicRainEvent.RemovalPointsForDays(days) < maxPollution * 100f)
+        while (days < selectedDays && ToxicRainEvent.RemovalPointsForDays(days) < totalPollution * 100f)
             days++;
         return days;
     }
 
-    private float MaxLocalPollution()
+    private float TotalLocalPollution()
     {
         Map map = Map;
         if (map?.Tile.Valid != true)
             return 0f;
 
-        float max = 0f;
+        float total = 0f;
         var neighbors = new List<PlanetTile>();
         Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
         for (int i = 0; i < neighbors.Count; i++)
         {
             Tile worldTile = Find.WorldGrid[neighbors[i]];
-            if (worldTile != null && worldTile.pollution > max)
-                max = worldTile.pollution;
+            if (worldTile != null && worldTile.pollution > 0f)
+                total += worldTile.pollution;
         }
 
-        return max;
+        return total;
     }
 
     private void OpenIntensity()
@@ -525,8 +525,8 @@ public class Building_ToxicRainAttractor : Building
             Messages.Message("PoluxKeeper_AttractorLocalActive".Translate(), this, MessageTypeDefOf.RejectInput);
             return;
         }
-        float maxPollution = MaxLocalPollution();
-        if (maxPollution <= 0f)
+        float totalPollution = TotalLocalPollution();
+        if (totalPollution <= 0f)
         {
             Messages.Message("PoluxKeeper_AttractorLocalNoPollution".Translate(), this, MessageTypeDefOf.RejectInput);
             return;
@@ -541,7 +541,7 @@ public class Building_ToxicRainAttractor : Building
 
         GameCondition_ToxicRain condition = (GameCondition_ToxicRain)GameConditionMaker.MakeCondition(
             PoluxKeeperDefOf.ToxicRain);
-        condition.rainDays = LocalRainDays(maxPollution);
+        condition.rainDays = LocalRainDays(totalPollution);
         map.gameConditionManager.RegisterCondition(condition);
 
         if (!condition.HasActiveCycle)

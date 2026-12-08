@@ -50,7 +50,7 @@
 	<PoluxKeeper_AttractorSlider>{0}%, {1} दिनों में</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorStart>प्रदूषण आकर्षित करें</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>स्थानीय विषैली वर्षा</PoluxKeeper_AttractorLocalStart>
-	<PoluxKeeper_AttractorLocalStartDesc>केवल इस मानचित्र की सीमा से लगी विश्व टाइलों का उपयोग करके विषैली वर्षा बाध्य करें। प्रत्येक प्रदूषित पड़ोसी टाइल से {0}% खींचें। वर्षा {1} दिन चलती है और पूरे समय ग्रिड को {2} किलोवाट देना होगा।</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalStartDesc>केवल इस मानचित्र से सटी विश्व टाइलों का उपयोग करके एक मानक विषाक्त वर्षा शुरू करें। {1} दिनों में प्रदूषित सीमावर्ती टाइलों से कुल {0}% तक प्रदूषण खींचें और संचित कैपेसिटर चार्ज खर्च करें।</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalNoPollution>इस मानचित्र की सीमा से लगी कोई प्रदूषित विश्व टाइल नहीं है।</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>बंद करें</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>प्रदूषण आकर्षित करना बंद करें। पहले से स्थानांतरित विश्व प्रदूषण वहीं बना रहता है। संधारित्र खर्च हो चुका है, फिर वह अपने आप 2 किलोवाट-दिन तक चार्ज होता है।</PoluxKeeper_AttractorShutdownDesc>

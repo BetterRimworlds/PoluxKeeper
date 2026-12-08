@@ -288,8 +288,8 @@ The **Local toxic rain** action starts the ordinary toxic rain event instead of
 an attracted-pollution run, and draws only from the world tiles that border the
 map. The selected intensity's run length, rounded to the nearest whole day,
 sets the maximum duration. Local rain uses the shortest duration in the table
-that can clear the most polluted neighbor, up to that maximum. It is disabled
-when none of those neighbors hold pollution.
+whose total removal budget can clear all bordering pollution, up to that maximum.
+It is disabled when none of those neighbors hold pollution.
 
 The world-map **Attractor pollution** toggle displays a transparent red trail.
 Tint strength reflects device-deposited pollution still present, not pre-existing

@@ -50,7 +50,7 @@
 	<PoluxKeeper_AttractorSlider>{0}% durante {1} días</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorStart>Atraer contaminación</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>Lluvia tóxica local</PoluxKeeper_AttractorLocalStart>
-	<PoluxKeeper_AttractorLocalStartDesc>Fuerza una lluvia tóxica usando solo las celdas del mundo que bordean este mapa. Extrae un {0}% de cada vecina contaminada. La lluvia dura {1} días y la red debe suministrar {2} kW todo el tiempo.</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalStartDesc>Inicia un evento estándar de lluvia tóxica usando solo las casillas del mundo que bordean este mapa. Extrae hasta un {0}% en total de las casillas vecinas contaminadas durante {1} días y consume la carga almacenada del capacitor.</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalNoPollution>Ninguna celda del mundo contaminada bordea este mapa.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>Apagar</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>Detiene la atracción de contaminación. La contaminación del mundo ya movida permanece donde está. El condensador se agota y luego se recarga hasta 2 kW-días.</PoluxKeeper_AttractorShutdownDesc>

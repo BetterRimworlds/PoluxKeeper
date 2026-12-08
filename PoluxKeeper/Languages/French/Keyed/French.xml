@@ -50,7 +50,7 @@
 	<PoluxKeeper_AttractorSlider>{0} % sur {1} jours</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorStart>Attirer la pollution</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>Pluie toxique locale</PoluxKeeper_AttractorLocalStart>
-	<PoluxKeeper_AttractorLocalStartDesc>Force une pluie toxique en utilisant uniquement les cases du monde qui bordent cette carte. Retire {0} % à chaque case voisine polluée. La pluie dure {1} jours et le réseau doit fournir {2} kW pendant toute sa durée.</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalStartDesc>Déclenche une pluie toxique standard en utilisant uniquement les tuiles du monde qui bordent cette carte. Retire jusqu'à {0}% au total des tuiles voisines polluées sur {1} jours et consomme la charge stockée du condensateur.</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalNoPollution>Aucune case du monde polluée ne borde cette carte.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>Arrêter</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>Arrête d’attirer la pollution. La pollution mondiale déjà déplacée reste en place. Le condensateur est vidé, puis il se recharge à 2 kW-jours.</PoluxKeeper_AttractorShutdownDesc>

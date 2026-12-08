@@ -63,7 +63,7 @@
 	<PoluxKeeper_AttractorSlider>{0}% over {1} days</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorStart>Attract pollution</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>Local toxic rain</PoluxKeeper_AttractorLocalStart>
-	<PoluxKeeper_AttractorLocalStartDesc>Start a standard toxic rain event using only the world tiles that border this map. Pull {0}% off each polluted neighbor over {1} days and spend the stored capacitor charge.</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalStartDesc>Start a standard toxic rain event using only the world tiles that border this map. Pull up to {0}% total off polluted bordering tiles over {1} days and spend the stored capacitor charge.</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalActive>Toxic rain is already falling on this map.</PoluxKeeper_AttractorLocalActive>
 	<PoluxKeeper_AttractorLocalNoPollution>No polluted world tiles border this map.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorSaturationStart>Saturation storm</PoluxKeeper_AttractorSaturationStart>

@@ -50,7 +50,7 @@
 	<PoluxKeeper_AttractorSlider>{0}%，持续 {1} 天</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorStart>吸引污染</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>本地毒雨</PoluxKeeper_AttractorLocalStart>
-	<PoluxKeeper_AttractorLocalStartDesc>仅使用与本地图接壤的世界地块强制降下毒雨。从每个受污染的相邻地块上抽取 {0}%。毒雨持续 {1} 天，期间电网必须全程提供 {2} 千瓦。</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalStartDesc>仅使用与本地图相邻的世界格触发一次标准毒雨事件。在 {1} 天内从受污染的相邻格总共吸取最多 {0}% 的污染，并消耗已储存的电容电量。</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalNoPollution>与本地图接壤的世界地块中没有污染。</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>关闭</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>停止吸引污染。已经移动的世界污染会留在原处。电容器已耗尽，之后会自行充能至 2 千瓦日。</PoluxKeeper_AttractorShutdownDesc>
