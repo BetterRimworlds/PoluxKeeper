@@ -43,6 +43,7 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxSeedPlantHotkeyPatch));
         ApplyPatch(harmony, typeof(PoluxFarZoomMarkersHudTogglePatch));
         ApplyPatch(harmony, typeof(PoluxPipelineIdeoBuildPatch));
+        ApplyPatch(harmony, typeof(ImperialShuttleSelectAllColonistsPatch));
 
         ApplyPatch(harmony, typeof(CompPollutionPumpSuccessPatch));
         ApplyPatch(harmony, typeof(PoluxFertilizerTerrainChangePatch));

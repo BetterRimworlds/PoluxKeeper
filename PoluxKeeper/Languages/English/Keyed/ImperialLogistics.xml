@@ -111,4 +111,6 @@
   <PoluxKeeper_Shuttle_Holding>Holding with passengers aboard: the destination facility or its landing area is unavailable.</PoluxKeeper_Shuttle_Holding>
   <PoluxKeeper_Shuttle_EmergencyLanding>Choose emergency landing</PoluxKeeper_Shuttle_EmergencyLanding>
   <PoluxKeeper_Shuttle_EmergencyLandingDesc>Disembark at a clear outdoor spot on a loaded player-owned map if the original destination is unavailable.</PoluxKeeper_Shuttle_EmergencyLandingDesc>
+  <PoluxKeeper_Shuttle_SelectAllColonists>Select all colonists</PoluxKeeper_Shuttle_SelectAllColonists>
+  <PoluxKeeper_Shuttle_SelectAllColonistsDesc>Select or deselect every colonist for this passenger shuttle.</PoluxKeeper_Shuttle_SelectAllColonistsDesc>
 </LanguageData>
