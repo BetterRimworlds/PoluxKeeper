@@ -28,6 +28,7 @@ namespace BetterRimworlds.PoluxKeeper;
 //   dynamic Mesh (one draw call per map, zero per-frame GC allocations).
 // - Resolves contested squares map-wide so only the terraformer arriving first
 //   (lowest ticksUntilPump) draws a root to that tile.
+[StaticConstructorOnStartup]
 public sealed class PoluxTerraformerTendrilRenderer
 {
     private const int MainPointCount = 21;
@@ -50,11 +51,25 @@ public sealed class PoluxTerraformerTendrilRenderer
     private static readonly Color RichPurple = new Color(0.76f, 0.14f, 1.00f, 1f);
     private static readonly Color HitMagenta = new Color(1.00f, 0.16f, 0.84f, 1f);
 
-    private static Texture2D ribbonTexture;
-    private static Material ribbonMaterial;
-    private static Texture2D softGlowTexture;
-    private static Material softGlowMaterial;
+    private static readonly Texture2D ribbonTexture;
+    private static readonly Material ribbonMaterial;
+    private static readonly Texture2D softGlowTexture;
+    private static readonly Material softGlowMaterial;
     private static MaterialPropertyBlock glowProps;
+
+    static PoluxTerraformerTendrilRenderer()
+    {
+        ribbonTexture = BuildRootTexture();
+        ribbonMaterial = MaterialPool.MatFrom(
+            ribbonTexture,
+            ShaderDatabase.MoteGlow,
+            Color.white);
+        softGlowTexture = BuildSoftGlowTexture();
+        softGlowMaterial = MaterialPool.MatFrom(
+            softGlowTexture,
+            ShaderDatabase.MoteGlow,
+            Color.white);
+    }
 
     private struct GlowDraw
     {
@@ -264,8 +279,6 @@ public sealed class PoluxTerraformerTendrilRenderer
         if (!hasMeshGeometry && glows.Count == 0)
             return;
 
-        EnsureResources();
-
         if (hasMeshGeometry && batchMesh != null)
             Graphics.DrawMesh(batchMesh, Matrix4x4.identity, ribbonMaterial, 0);
 
@@ -427,27 +440,6 @@ public sealed class PoluxTerraformerTendrilRenderer
         else
         {
             hasMeshGeometry = false;
-        }
-    }
-
-    private static void EnsureResources()
-    {
-        if (ribbonTexture == null)
-        {
-            ribbonTexture = BuildRootTexture();
-            ribbonMaterial = MaterialPool.MatFrom(
-                ribbonTexture,
-                ShaderDatabase.MoteGlow,
-                Color.white);
-        }
-
-        if (softGlowTexture == null)
-        {
-            softGlowTexture = BuildSoftGlowTexture();
-            softGlowMaterial = MaterialPool.MatFrom(
-                softGlowTexture,
-                ShaderDatabase.MoteGlow,
-                Color.white);
         }
     }
 
