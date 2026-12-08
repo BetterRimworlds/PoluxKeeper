@@ -631,9 +631,55 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
 
     public bool HasActiveCycle => SingleMap?.GetComponent<ToxicRainMapComponent>()?.NormalCycleActive == true;
 
-    public override string LetterText => "PoluxKeeper_ToxicRainLetter".Translate(
-        rainDays > 0 ? ToxicRainEvent.RemovalPointsForDays(rainDays).ToString("0.##") : rainPercent.ToString(),
-        rainDays > 0 ? rainDays.ToString() : ToxicRainEvent.DaysForPercent(rainPercent).ToString("0.0"));
+    public override string Label
+    {
+        get
+        {
+            string baseLabel = base.Label;
+            if (Permanent || TicksLeft <= 0)
+                return baseLabel;
+
+            return "PoluxKeeper_ToxicRainStatusLabel".Translate(
+                baseLabel,
+                TicksLeft.ToStringTicksToPeriod(allowSeconds: false, shortForm: true));
+        }
+    }
+
+    public override string TooltipString
+    {
+        get
+        {
+            string text = base.TooltipString;
+            if (Permanent || TicksLeft <= 0)
+                return text;
+
+            return text + "\n\n" + "PoluxKeeper_ToxicRainTimeLeft".Translate(
+                TicksLeft.ToStringTicksToPeriod());
+        }
+    }
+
+    public static TaggedString LetterLabelForMap(Map map)
+    {
+        string mapLabel = map?.Parent?.LabelCap;
+        return mapLabel.NullOrEmpty()
+            ? "PoluxKeeper_ToxicRainLetterLabel".Translate()
+            : "PoluxKeeper_ToxicRainLetterLabelWithMap".Translate(mapLabel);
+    }
+
+    public override string LetterText
+    {
+        get
+        {
+            string mapLabel = SingleMap?.Parent?.LabelCap;
+            if (mapLabel.NullOrEmpty())
+                mapLabel = "PoluxKeeper_ToxicRainThisColony".Translate();
+
+            return "PoluxKeeper_ToxicRainLetter".Translate(
+                rainDays > 0 ? ToxicRainEvent.RemovalPointsForDays(rainDays).ToString("0.##") : rainPercent.ToString(),
+                rainDays > 0 ? rainDays.ToString() : ToxicRainEvent.DaysForPercent(rainPercent).ToString("0.0"),
+                mapLabel);
+        }
+    }
 
     public override void ExposeData()
     {
@@ -778,7 +824,13 @@ public class IncidentWorker_ToxicRain : IncidentWorker_MakeGameCondition
         }
 
         parms.letterHyperlinkThingDefs = condition.def.letterHyperlinks;
-        SendStandardLetter(def.letterLabel, condition.LetterText, def.letterDef, parms, LookTargets.Invalid);
+        LookTargets lookTargets = map.Center.IsValid ? new LookTargets(map.Center, map) : LookTargets.Invalid;
+        SendStandardLetter(
+            GameCondition_ToxicRain.LetterLabelForMap(map),
+            condition.LetterText,
+            def.letterDef,
+            parms,
+            lookTargets);
         return true;
     }
 }

@@ -11,7 +11,11 @@
 	<PoluxKeeper_NotReadyToHarvest>पूरी तरह बढ़ने तक कटाई नहीं हो सकती</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>विषाक्त वर्षा पड़ोसी विश्व टाइलों से कुल {0} प्रदूषण हटाती है</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>विषैली वर्षा</PoluxKeeper_ToxicRainLetterLabel>
-	<PoluxKeeper_ToxicRainLetter>विषैली वर्षा इसके साथ लगी विश्व टाइलों से प्रदूषण बहाकर यहाँ गिरा रही है।\n\n{0} विषैले कचरा पैकेट खुले में गिर चुके हैं। वे पहले से ही टूट रहे हैं, और वर्षा उन्हें पूरी तरह खत्म कर देगी। जब वे टूटते हैं तो जिस ज़मीन पर गिरे हैं उसे प्रदूषित करते हैं।\n\nउन पड़ोसी टाइलों से उतना ही प्रदूषण हटाया गया है।\n\nजो कोई छत के नीचे नहीं है, उसे विषैला संचय होगा — वही ज़हर जो विषैले अवपात से होता है। यह कुछ दिन रहता है, उतना ही जितना लू या शीत लहर चलती है।</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_ToxicRainLetterLabelWithMap>विषाक्त वर्षा: {0}</PoluxKeeper_ToxicRainLetterLabelWithMap>
+	<PoluxKeeper_ToxicRainThisColony>इस कॉलोनी</PoluxKeeper_ToxicRainThisColony>
+	<PoluxKeeper_ToxicRainStatusLabel>{0} ({1})</PoluxKeeper_ToxicRainStatusLabel>
+	<PoluxKeeper_ToxicRainTimeLeft>शेष समय: {0}</PoluxKeeper_ToxicRainTimeLeft>
+	<PoluxKeeper_ToxicRainLetter>विषाक्त वर्षा {2} से सटी विश्व टाइलों से प्रदूषण धोकर यहाँ गिरा रही है।\n\n{1} दिनों में सीमावर्ती टाइलों से कुल {0} प्रतिशत अंक तक प्रदूषण ज़मीन में समा जाएगा, जिसे प्रदूषित पड़ोसियों के बीच बराबर बाँटा जाएगा (यदि कोई पड़ोसी खाली हो जाए तो शेष हिस्सा दूसरों में बाँट दिया जाएगा)। खुली ज़मीन पहले प्रदूषित होती है।\n\nछत के नीचे न रहने वाले हर व्यक्ति में विषाक्त संचय होता है, बिल्कुल विषाक्त गिरावट जैसा।</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>सफ़ाई का रिकॉर्ड अभी उपलब्ध नहीं है।</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} टाइल, {1} शून्य तक, {2} टाइल-इकाई</PoluxKeeper_CleanupSummary>
 	<PoluxKeeper_CleanupTiles>टाइल</PoluxKeeper_CleanupTiles>

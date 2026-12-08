@@ -561,7 +561,7 @@ public class Building_ToxicRainAttractor : Building
         rechargePending = true;
 
         Find.LetterStack.ReceiveLetter(
-            "PoluxKeeper_ToxicRainLetterLabel".Translate(),
+            GameCondition_ToxicRain.LetterLabelForMap(map),
             condition.LetterText,
             PoluxKeeperDefOf.ToxicRain.letterDef ?? LetterDefOf.NegativeEvent,
             this);

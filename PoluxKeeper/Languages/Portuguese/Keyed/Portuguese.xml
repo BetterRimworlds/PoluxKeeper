@@ -11,7 +11,11 @@
 	<PoluxKeeper_NotReadyToHarvest>Não pode ser colhido até estar totalmente crescido</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>A chuva tóxica remove {0} de poluição no total das células vizinhas do mundo</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>Chuva tóxica</PoluxKeeper_ToxicRainLetterLabel>
-	<PoluxKeeper_ToxicRainLetter>A chuva tóxica está a lavar a poluição das quadrículas do mundo que fazem fronteira com esta e a depositá-la aqui.\n\n{0} pacotes de resíduos tóxicos caíram a descoberto. Já se estão a desfazer, e a chuva acabará com eles. Quando se decompõem, poluem o solo onde caíram.\n\nA mesma quantidade de poluição foi removida dessas quadrículas vizinhas.\n\nQuem não estiver sob um telhado sofre acumulação tóxica, o mesmo envenenamento que a chuva tóxica. Dura alguns dias, o mesmo período que uma onda de calor ou uma vaga de frio.</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_ToxicRainLetterLabelWithMap>Chuva tóxica: {0}</PoluxKeeper_ToxicRainLetterLabelWithMap>
+	<PoluxKeeper_ToxicRainThisColony>esta colónia</PoluxKeeper_ToxicRainThisColony>
+	<PoluxKeeper_ToxicRainStatusLabel>{0} ({1})</PoluxKeeper_ToxicRainStatusLabel>
+	<PoluxKeeper_ToxicRainTimeLeft>Tempo restante: {0}</PoluxKeeper_ToxicRainTimeLeft>
+	<PoluxKeeper_ToxicRainLetter>A chuva tóxica está a arrastar a poluição das células do mundo que rodeiam {2} e a depositá-la aqui.\n\nAté {0} pontos percentuais de poluição no total das células vizinhas vão infiltrar-se no solo ao longo de {1} dias, divididos igualmente entre os vizinhos poluídos (redistribuindo se um vizinho se esgotar). O solo ao ar livre é poluído primeiro.\n\nQualquer pessoa que não esteja sob um telhado sofre acumulação tóxica, o mesmo envenenamento da precipitação tóxica.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>O registo de limpeza ainda não está disponível.</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} quadrículas, {1} reduzidas a zero, {2} unidades de quadrícula</PoluxKeeper_CleanupSummary>
 	<PoluxKeeper_CleanupTiles>Quadrículas</PoluxKeeper_CleanupTiles>

@@ -11,7 +11,11 @@
 	<PoluxKeeper_NotReadyToHarvest>完全生长前无法收获</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>毒雨从相邻世界格总共带走 {0} 污染</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>毒雨</PoluxKeeper_ToxicRainLetterLabel>
-	<PoluxKeeper_ToxicRainLetter>毒雨正把与本地区相邻的世界地块上的污染冲刷下来，并倾泻到这里。\n\n已有 {0} 个有毒垃圾包落在露天。它们已经开始腐烂，雨水会将其彻底分解。分解后，它们会污染落地处的地面。\n\n相邻地块上等量的污染已被清除。\n\n任何不在屋顶下的人都会累积毒素，效果与有毒落尘相同。持续时间约为数天，与热浪或寒潮持续的时间相当。</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_ToxicRainLetterLabelWithMap>毒雨：{0}</PoluxKeeper_ToxicRainLetterLabelWithMap>
+	<PoluxKeeper_ToxicRainThisColony>此殖民地</PoluxKeeper_ToxicRainThisColony>
+	<PoluxKeeper_ToxicRainStatusLabel>{0}（{1}）</PoluxKeeper_ToxicRainStatusLabel>
+	<PoluxKeeper_ToxicRainTimeLeft>剩余时间：{0}</PoluxKeeper_ToxicRainTimeLeft>
+	<PoluxKeeper_ToxicRainLetter>毒雨正在把与 {2} 相邻的世界格上的污染冲刷到这里。\n\n在 {1} 天内，来自相邻格的总计最多 {0} 个百分点的污染将渗入地面，由受污染的相邻格平均分担（若某个相邻格耗尽则重新分配）。露天地面会优先被污染。\n\n任何不在屋顶下的人都会受到毒性累积，与毒尘暴相同。</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>清理记录尚不可用。</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} 个地块，{1} 个降至零，{2} 个地块单位</PoluxKeeper_CleanupSummary>
 	<PoluxKeeper_CleanupTiles>地块</PoluxKeeper_CleanupTiles>

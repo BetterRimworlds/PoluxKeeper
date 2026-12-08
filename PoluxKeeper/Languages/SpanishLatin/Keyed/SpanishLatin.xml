@@ -11,7 +11,11 @@
 	<PoluxKeeper_NotReadyToHarvest>No se puede cosechar hasta que esté totalmente crecido</PoluxKeeper_NotReadyToHarvest>
 	<PoluxKeeper_ToxicRainPercent>La lluvia tóxica retira {0} de contaminación en total de las casillas vecinas del mundo</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>Lluvia tóxica</PoluxKeeper_ToxicRainLetterLabel>
-	<PoluxKeeper_ToxicRainLetter>La lluvia tóxica está arrastrando la contaminación de las celdas del mundo que rodean esta y la está depositando aquí.\n\nHan caído al descubierto {0} packs de residuos tóxicos. Ya se están deshaciendo, y la lluvia acabará con ellos. Cuando se descomponen, contaminan el suelo donde cayeron.\n\nSe ha eliminado la misma cantidad de contaminación de esas celdas vecinas.\n\nCualquiera que no esté bajo techo recibe acumulación tóxica, la misma intoxicación que la lluvia tóxica. Dura unos pocos días, el mismo periodo que una ola de calor o una ola de frío.</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_ToxicRainLetterLabelWithMap>Lluvia tóxica: {0}</PoluxKeeper_ToxicRainLetterLabelWithMap>
+	<PoluxKeeper_ToxicRainThisColony>esta colonia</PoluxKeeper_ToxicRainThisColony>
+	<PoluxKeeper_ToxicRainStatusLabel>{0} ({1})</PoluxKeeper_ToxicRainStatusLabel>
+	<PoluxKeeper_ToxicRainTimeLeft>Tiempo restante: {0}</PoluxKeeper_ToxicRainTimeLeft>
+	<PoluxKeeper_ToxicRainLetter>La lluvia tóxica está arrastrando la contaminación de las casillas del mundo que bordean {2} y depositándola aquí.\n\nHasta {0} puntos porcentuales de contaminación en total de las casillas vecinas se filtrarán en el suelo durante {1} días, divididos por igual entre los vecinos contaminados (redistribuyendo si un vecino se queda sin contaminación). El suelo al aire libre se contamina primero.\n\nCualquiera que no esté bajo techo sufre acumulación tóxica, la misma intoxicación que la lluvia tóxica.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>El registro de limpieza todavía no está disponible.</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} celdas, {1} reducidas a cero, {2} unidades de celda</PoluxKeeper_CleanupSummary>
 	<PoluxKeeper_CleanupTiles>Celdas</PoluxKeeper_CleanupTiles>
