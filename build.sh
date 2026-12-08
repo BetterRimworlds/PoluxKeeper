@@ -29,15 +29,6 @@ solution="Source/${mod}.sln"
 install="${RimWorldInstall:-/rimworld/1.6}"
 extra_install=""
 
-if [[ $# -gt 1 ]]; then
-    echo "Usage: ./build.sh [RimWorldInstall]" >&2
-    exit 1
-fi
-
-if [[ $# -eq 1 ]]; then
-    install="$1"
-    extra_install="$1"
-fi
 
 # RimWorld 1.7 keeps the game assemblies in the install root. Older versions
 # use the Unity managed folder.
