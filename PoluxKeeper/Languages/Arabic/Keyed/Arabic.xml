@@ -9,7 +9,7 @@
 	<PoluxKeeper_ShowMarkers>ﺪﻴﻌﺒﻟﺍ ﺮﻴﺒﻜﺘﻟﺍ ﺪﻨﻋ ﺲﻛﻮﻟﻮﺑ ﺭﺎﺠﺷﺃ ﺕﺎﻣﻼﻋ ﺭﺎﻬﻇﺇ</PoluxKeeper_ShowMarkers>
 	<PoluxKeeper_ReadyToHarvest>ﺩﺎﺼﺤﻠﻟ ﺰﻫﺎﺟ - ﻮﻤﻨﻟﺍ ﻞﻤﺘﻜﻣ</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>ﻮﻤﻨﻟﺍ ﻝﺎﻤﺘﻛﺍ ﻞﺒﻗ ﺩﺎﺼﺤﻟﺍ ﻦﻜﻤﻳ ﻻ</PoluxKeeper_NotReadyToHarvest>
-	<PoluxKeeper_ToxicRainPercent>ﺭﻭﺎﺠﻣ ﻢﻟﺎﻋ ﻊﺑﺮﻣ ﻞﻛ ﻲﻓ ﺙﻮﻠﺘﻟﺍ ﻦﻣ {0} ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﻞﻳﺰﻳ</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainPercent>يزيل المطر السام {0} من إجمالي التلوث من خلايا العالم المجاورة</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ</PoluxKeeper_ToxicRainLetterLabel>
 	<PoluxKeeper_ToxicRainLetter>.ﺎﻨﻫ ﻪﻄﻘﺴﻳﻭ ﺔﻘﻄﻨﻤﻟﺍ ﻩﺬﻬﻟ ﺓﺭﻭﺎﺠﻤﻟﺍ ﻢﻟﺎﻌﻟﺍ ﺕﺎﻌﺑﺮﻣ ﻦﻣ ﺙﻮﻠﺘﻟﺍ ﻞﺴﻐﻳ ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ\n\n.ﺎﻬﻴﻠﻋ ﺖﻄﻘﺳ ﻲﺘﻟﺍ ﺽﺭﻷﺍ ﺙﻮﻠﺗ ﺎﻬﻧﺈﻓ ﻞﻠﺤﺘﺗ ﺎﻣﺪﻨﻋﻭ .ﺮﻄﻤﻟﺍ ﺎﻬﻴﻬﻨﻴﺳﻭ ،ﻞﻌﻔﻟﺎﺑ ﻚﻜﻔﺘﺗ ﻲﻫﻭ .ﺀﺍﺮﻌﻟﺍ ﻲﻓ ﺔﻣﺎﺳ ﺕﺎﻳﺎﻔﻧ ﺓﻮﺒﻋ {0} ﺖﻄﻘﺳ\n\n.ﺓﺭﻭﺎﺠﻤﻟﺍ ﺕﺎﻌﺑﺮﻤﻟﺍ ﻚﻠﺗ ﻦﻣ ﺙﻮﻠﺘﻟﺍ ﻦﻣ ﺎﻬﺴﻔﻧ ﺔﻴﻤﻜﻟﺍ ﺖﻠﻳﺯﺃ\n\n.ﺩﺮﺑ ﺔﺟﻮﻣ ﻭﺃ ﺮﺣ ﺔﺟﻮﻤﻟ ﺎﻬﺴﻔﻧ ﺓﺪﻤﻟﺍ ﻲﻫﻭ ،ﻡﺎﻳﺃ ﺔﻌﻀﺑ ﺮﻤﺘﺴﻳﻭ .ﻡﺎﺴﻟﺍ ﺭﺎﺒﻐﻟﺍ ﻪﺒﺒﺴﻳ ﻱﺬﻟﺍ ﻢﻤﺴﺘﻟﺍ ﺲﻔﻧ ﻮﻫﻭ ،ﻡﻮﻤﺴﻟﺍ ﻢﻛﺍﺮﺘﺑ ﺏﺎﺼﻳ ﻒﻘﺳ ﺖﺤﺗ ﺲﻴﻟ ﻦﻣ ﻞﻛ</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>.ﺪﻌﺑ ﺡﺎﺘﻣ ﺮﻴﻏ ﻒﻴﻈﻨﺘﻟﺍ ﻞﺠﺳ</PoluxKeeper_CleanupMissing>

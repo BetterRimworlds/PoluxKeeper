@@ -406,22 +406,43 @@ public sealed class ToxicRainCycle : IExposable
             if (step > 0 && durationTicks > 0)
             {
                 float allowance = removal * step / durationTicks;
-                landingCells.Clear();
-                AttractorPollution attractorPollution = Find.World?.GetComponent<AttractorPollution>();
-                packsAdded = attractorPollution == null
-                    ? 0
-                    : attractorPollution.Transfer(map, sources, allowance, landingCells, radius, deliverToMap);
+                if (deliverToMap)
+                {
+                    float totalDelivered = TotalDelivered();
+                    float remainingBudget = Mathf.Max(0f, removal - totalDelivered);
+                    allowance = finished ? remainingBudget : Mathf.Min(remainingBudget, allowance);
+                }
+
+                if (allowance > ToxicRainTransferRules.AllocationEpsilon)
+                {
+                    landingCells.Clear();
+                    AttractorPollution attractorPollution = Find.World?.GetComponent<AttractorPollution>();
+                    packsAdded = attractorPollution == null
+                        ? 0
+                        : attractorPollution.Transfer(
+                            map, sources, allowance, landingCells, radius, deliverToMap, finished);
+                }
             }
 
             transferredTicks = target;
             packsThisCycle += packsAdded;
             dumped = true;
+            if (deliverToMap && removal - TotalDelivered() <= ToxicRainTransferRules.AllocationEpsilon)
+                finished = true;
             if (!AttractorPollution.HasPollutedSource(sources, map, includeBorder: deliverToMap))
                 finished = true;
             nextDumpIntervalTicks = finished
                 ? 0
                 : ToxicRainEvent.RollDumpIntervalTicks(durationTicks - transferredTicks);
         }
+    }
+
+    private float TotalDelivered()
+    {
+        float total = 0f;
+        for (int i = 0; i < sources.Count; i++)
+            total += sources[i].delivered;
+        return total;
     }
 
     public void Clear()

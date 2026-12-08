@@ -11,6 +11,7 @@
  */
 
 using System;
+using System.Collections.Generic;
 
 namespace BetterRimworlds.PoluxKeeper;
 
@@ -20,6 +21,66 @@ namespace BetterRimworlds.PoluxKeeper;
 public static class ToxicRainTransferRules
 {
     public const double RoundingTolerance = 0.0001;
+    public const float AllocationEpsilon = 0.0000001f;
+
+    // Splits a total storm-step budget evenly across all currently polluted
+    // bordering tiles. When a tile runs out of pollution before consuming its
+    // equal share, the unspent remainder is redistributed evenly among the
+    // remaining polluted tiles until totalAllowance is met or every tile is
+    // drained.
+    public static float[] DistributeBudget(IReadOnlyList<float> tilePollutions, float totalAllowance)
+    {
+        if (tilePollutions == null || tilePollutions.Count == 0)
+            return Array.Empty<float>();
+
+        float[] allocations = new float[tilePollutions.Count];
+        if (totalAllowance <= 0f)
+            return allocations;
+
+        double[] available = new double[tilePollutions.Count];
+        double[] taken = new double[tilePollutions.Count];
+        int activeCount = 0;
+        for (int i = 0; i < tilePollutions.Count; i++)
+        {
+            double p = tilePollutions[i];
+            if (p > AllocationEpsilon)
+            {
+                available[i] = p;
+                activeCount++;
+            }
+        }
+
+        double remaining = totalAllowance;
+        while (remaining > AllocationEpsilon && activeCount > 0)
+        {
+            double share = remaining / activeCount;
+            double takenThisPass = 0.0;
+            int nextActive = 0;
+
+            for (int i = 0; i < available.Length; i++)
+            {
+                if (available[i] <= AllocationEpsilon)
+                    continue;
+
+                double take = Math.Min(share, available[i]);
+                taken[i] += take;
+                available[i] -= take;
+                takenThisPass += take;
+                if (available[i] > AllocationEpsilon)
+                    nextActive++;
+            }
+
+            remaining -= takenThisPass;
+            activeCount = nextActive;
+            if (takenThisPass <= AllocationEpsilon)
+                break;
+        }
+
+        for (int i = 0; i < taken.Length; i++)
+            allocations[i] = (float)taken[i];
+
+        return allocations;
+    }
 
     // Converts a requested world-tile pollution fraction into the number of
     // pollutable map cells to pollute so 1% of a world tile equals 1% of the

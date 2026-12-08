@@ -9,7 +9,7 @@
 	<PoluxKeeper_ShowMarkers>Afficher les marqueurs des arbres Polux en zoom éloigné</PoluxKeeper_ShowMarkers>
 	<PoluxKeeper_ReadyToHarvest>Arrivé à maturité : prêt à être récolté</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>Impossible à récolter avant maturité complète</PoluxKeeper_NotReadyToHarvest>
-	<PoluxKeeper_ToxicRainPercent>La pluie toxique emporte {0} de la pollution sur chaque case du monde voisine</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainPercent>La pluie toxique retire {0} de pollution au total des tuiles voisines</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>Pluie toxique</PoluxKeeper_ToxicRainLetterLabel>
 	<PoluxKeeper_ToxicRainLetter>La pluie toxique lave la pollution des cases du monde qui bordent celle-ci et la dépose ici.\n\n{0} déchets toxiques sont tombés à découvert. Ils se désagrègent déjà et la pluie achèvera de les détruire. Lorsqu’ils se décomposent, ils polluent le sol sur lequel ils sont tombés.\n\nLa même quantité de pollution a été retirée de ces cases voisines.\n\nQuiconque n’est pas sous un toit subit une accumulation toxique, le même empoisonnement que les retombées toxiques. Elle dure quelques jours, la même durée qu’une canicule ou une vague de froid.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>Le registre de nettoyage n’est pas encore disponible.</PoluxKeeper_CleanupMissing>

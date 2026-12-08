@@ -9,7 +9,7 @@
 	<PoluxKeeper_ShowMarkers>遠距縮放時顯示波魯克斯樹標記</PoluxKeeper_ShowMarkers>
 	<PoluxKeeper_ReadyToHarvest>已完全生長——可以收穫</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>完全生長前無法收穫</PoluxKeeper_NotReadyToHarvest>
-	<PoluxKeeper_ToxicRainPercent>毒雨會帶走每個相鄰世界地塊上 {0} 的污染</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainPercent>毒雨從相鄰世界格總共帶走 {0} 污染</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>毒雨</PoluxKeeper_ToxicRainLetterLabel>
 	<PoluxKeeper_ToxicRainLetter>毒雨正把與本地區相鄰的世界地塊上的污染沖刷下來，並傾瀉到這裡。\n\n已有 {0} 個有毒垃圾包落在露天。它們已經開始腐爛，雨水會將其徹底分解。分解後，它們會污染落地處的地面。\n\n相鄰地塊上等量的污染已被清除。\n\n任何不在屋頂下的人都會累積毒素，效果與有毒落塵相同。持續時間約為數天，與熱浪或寒潮持續的時間相當。</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>清理記錄尚不可用。</PoluxKeeper_CleanupMissing>

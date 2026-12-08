@@ -9,7 +9,7 @@
 	<PoluxKeeper_ShowMarkers>Mostrar marcadores de árboles Polux con el zoom alejado</PoluxKeeper_ShowMarkers>
 	<PoluxKeeper_ReadyToHarvest>Totalmente crecido: listo para cosechar</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>No se puede cosechar hasta que esté totalmente crecido</PoluxKeeper_NotReadyToHarvest>
-	<PoluxKeeper_ToxicRainPercent>La lluvia tóxica se lleva el {0} de la contaminación de cada casilla del mundo vecina</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainPercent>La lluvia tóxica retira {0} de contaminación en total de las casillas vecinas del mundo</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>Lluvia tóxica</PoluxKeeper_ToxicRainLetterLabel>
 	<PoluxKeeper_ToxicRainLetter>La lluvia tóxica está arrastrando la contaminación de las casillas del mundo que rodean esta y la está depositando aquí.\n\nHan caído al descubierto {0} paquetes de residuos tóxicos. Ya se están deshaciendo, y la lluvia acabará con ellos. Cuando se descomponen, contaminan el suelo donde cayeron.\n\nSe ha eliminado la misma cantidad de contaminación de esas casillas vecinas.\n\nCualquiera que no esté bajo techo sufre acumulación tóxica, la misma intoxicación que la lluvia tóxica. Dura unos pocos días, el mismo periodo que una ola de calor o una ola de frío.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>El registro de limpieza todavía no está disponible.</PoluxKeeper_CleanupMissing>

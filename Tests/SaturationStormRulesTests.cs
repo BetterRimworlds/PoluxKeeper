@@ -112,6 +112,58 @@ static class SaturationStormRulesTests
                 == SaturationStopReason.BorderClean,
             "0.00% border autostops");
 
+        // ToxicRainTransferRules.DistributeBudget: equal split across 6 neighbors >= 10% for 25% total.
+        float[] equalSix = ToxicRainTransferRules.DistributeBudget(
+            new[] { 0.10f, 0.10f, 0.10f, 0.10f, 0.10f, 0.10f }, 0.25f);
+        Check(equalSix.Length == 6, "equal split length");
+        for (int i = 0; i < 6; i++)
+            CheckClose(equalSix[i], 0.25f / 6f, 1e-6f, $"equal split tile {i}");
+        CheckClose(equalSix.Sum(), 0.25f, 1e-6f, "equal split sum is 25%");
+
+        // Redistribution when one tile runs out: 2% + five 10% tiles -> 2% and five 4.6% (23/5).
+        float[] oneDry = ToxicRainTransferRules.DistributeBudget(
+            new[] { 0.02f, 0.10f, 0.10f, 0.10f, 0.10f, 0.10f }, 0.25f);
+        CheckClose(oneDry[0], 0.02f, 1e-6f, "2% tile drained completely");
+        for (int i = 1; i < 6; i++)
+            CheckClose(oneDry[i], 0.046f, 1e-6f, $"remaining tile {i} gets 4.6%");
+        CheckClose(oneDry.Sum(), 0.25f, 1e-6f, "redistributed sum is 25%");
+
+        // Multi-tier exhaustion across several small tiles.
+        float[] multiTier = ToxicRainTransferRules.DistributeBudget(
+            new[] { 0.01f, 0.02f, 0.03f, 0.10f, 0.10f, 0.10f }, 0.25f);
+        CheckClose(multiTier[0], 0.01f, 1e-6f, "tier 1 drained");
+        CheckClose(multiTier[1], 0.02f, 1e-6f, "tier 2 drained");
+        CheckClose(multiTier[2], 0.03f, 1e-6f, "tier 3 drained");
+        for (int i = 3; i < 6; i++)
+            CheckClose(multiTier[i], 0.19f / 3f, 1e-6f, $"tier 4 tile {i}");
+        CheckClose(multiTier.Sum(), 0.25f, 1e-6f, "multi-tier sum is 25%");
+
+        // Total available pollution below storm budget drains everything cleanly.
+        float[] underBudget = ToxicRainTransferRules.DistributeBudget(
+            new[] { 0.01f, 0.02f, 0.03f, 0f, 0f, 0f }, 0.25f);
+        CheckClose(underBudget[0], 0.01f, 1e-6f, "under-budget tile 0");
+        CheckClose(underBudget[1], 0.02f, 1e-6f, "under-budget tile 1");
+        CheckClose(underBudget[2], 0.03f, 1e-6f, "under-budget tile 2");
+        CheckClose(underBudget.Sum(), 0.06f, 1e-6f, "under-budget sum");
+
+        // Staggered multi-step dumps reproduce the exact single-pass totals.
+        float[] live = { 0.02f, 0.10f, 0.10f, 0.10f, 0.10f, 0.10f };
+        float[] cumulative = new float[6];
+        float[] stepAllowances = { 0.04f, 0.06f, 0.05f, 0.07f, 0.03f };
+        for (int s = 0; s < stepAllowances.Length; s++)
+        {
+            float[] alloc = ToxicRainTransferRules.DistributeBudget(live, stepAllowances[s]);
+            for (int i = 0; i < 6; i++)
+            {
+                live[i] -= alloc[i];
+                cumulative[i] += alloc[i];
+            }
+        }
+        CheckClose(cumulative[0], 0.02f, 1e-6f, "staggered 2% tile drained");
+        for (int i = 1; i < 6; i++)
+            CheckClose(cumulative[i], 0.046f, 1e-6f, $"staggered tile {i} gets 4.6%");
+        CheckClose(cumulative.Sum(), 0.25f, 1e-6f, "staggered sum is 25%");
+
         Console.WriteLine("All saturation-storm rules assertions passed.");
     }
 }

@@ -155,12 +155,15 @@ public sealed class AttractorPollution : WorldComponent
     }
 
     public int Transfer(Map map, List<AttractorSource> sources, float allowance, List<IntVec3> cells,
-        int radius = Building_ToxicRainAttractor.Radius, bool deliverToMap = true)
+        int radius = Building_ToxicRainAttractor.Radius, bool deliverToMap = true, bool finalSlice = false)
     {
         if (map?.Tile.Valid != true || sources == null || sources.Count == 0 || allowance <= 0f || radius <= 0)
             return 0;
 
         Reconcile();
+        if (deliverToMap && radius == 1)
+            return TransferToMap(map, sources, allowance, cells, finalSlice);
+
         var distances = new Dictionary<PlanetTile, int>();
         map.Tile.Layer.Filler.FloodFill(map.Tile, _ => true,
             (tile, distance) => { if (distance <= radius) distances[tile] = distance; },
@@ -204,6 +207,64 @@ public sealed class AttractorPollution : WorldComponent
             source.delivered += requested;
             return requested;
         }, deliverToColony: deliverToMap);
+        RecordNetRemovals(map, sources, snapshot);
+        return packs;
+    }
+
+    // Normal Toxic Rain (radius 1, deliverToMap = true): split the storm step's
+    // total allowance evenly across all currently polluted bordering tiles,
+    // redistributing unspent shares whenever a tile runs dry.
+    private int TransferToMap(Map map, List<AttractorSource> sources, float allowance, List<IntVec3> cells,
+        bool finalSlice)
+    {
+        var snapshot = new Dictionary<int, float>(sources.Count);
+        var pollutions = new float[sources.Count];
+        for (int i = 0; i < sources.Count; i++)
+        {
+            AttractorSource source = sources[i];
+            Tile worldTile = Find.WorldGrid[new PlanetTile(source.tileId, source.layerId)];
+            float p = worldTile?.pollution ?? 0f;
+            snapshot[source.tileId] = p;
+            pollutions[i] = p;
+        }
+
+        float[] allocations = ToxicRainTransferRules.DistributeBudget(pollutions, allowance);
+        var pulls = new List<PollutionPull>(sources.Count);
+        var pullSources = new List<AttractorSource>(sources.Count);
+        for (int i = 0; i < sources.Count; i++)
+        {
+            float req = allocations[i];
+            if (req <= ToxicRainTransferRules.AllocationEpsilon)
+                continue;
+
+            AttractorSource source = sources[i];
+            PlanetTile tile = new PlanetTile(source.tileId, source.layerId);
+            bool drainsTile = req >= pollutions[i] - ToxicRainTransferRules.AllocationEpsilon;
+            pulls.Add(new PollutionPull
+            {
+                Tile = tile,
+                Requested = req,
+                FinalSlice = finalSlice || drainsTile
+            });
+            pullSources.Add(source);
+        }
+
+        if (pulls.Count == 0)
+            return 0;
+
+        // TransferToMap records net removals once below, so MovePollution must
+        // not write duplicate entries to the restoration ledgers.
+        ToxicRainTransfer.MovePollution(map, pulls, cells, recordCleanup: false);
+
+        int packs = 0;
+        for (int i = 0; i < pulls.Count; i++)
+        {
+            PollutionPull pull = pulls[i];
+            pullSources[i].delivered += pull.Removed;
+            packs += pull.Packs;
+            Changed(pull.Tile, -pull.Removed, allowNegative: false);
+        }
+
         RecordNetRemovals(map, sources, snapshot);
         return packs;
     }

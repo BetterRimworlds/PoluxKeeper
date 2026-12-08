@@ -9,7 +9,7 @@
 	<PoluxKeeper_ShowMarkers>Mostrar marcadores de árvores Polux com o zoom afastado</PoluxKeeper_ShowMarkers>
 	<PoluxKeeper_ReadyToHarvest>Totalmente crescido — pronto para colher</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>Não pode ser colhido até estar totalmente crescido</PoluxKeeper_NotReadyToHarvest>
-	<PoluxKeeper_ToxicRainPercent>A chuva tóxica leva {0} da poluição de cada quadrícula do mundo vizinha</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainPercent>A chuva tóxica remove {0} de poluição no total das células vizinhas do mundo</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>Chuva tóxica</PoluxKeeper_ToxicRainLetterLabel>
 	<PoluxKeeper_ToxicRainLetter>A chuva tóxica está a lavar a poluição das quadrículas do mundo que fazem fronteira com esta e a depositá-la aqui.\n\n{0} pacotes de resíduos tóxicos caíram a descoberto. Já se estão a desfazer, e a chuva acabará com eles. Quando se decompõem, poluem o solo onde caíram.\n\nA mesma quantidade de poluição foi removida dessas quadrículas vizinhas.\n\nQuem não estiver sob um telhado sofre acumulação tóxica, o mesmo envenenamento que a chuva tóxica. Dura alguns dias, o mesmo período que uma onda de calor ou uma vaga de frio.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>O registo de limpeza ainda não está disponível.</PoluxKeeper_CleanupMissing>
