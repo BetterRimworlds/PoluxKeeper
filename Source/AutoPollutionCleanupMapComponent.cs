@@ -19,9 +19,10 @@ using Verse;
 namespace BetterRimworlds.PoluxKeeper;
 
 // Periodically designates one non-overlapping square of polluted ground at a
-// time in the vanilla PollutionClear area, sweeping from the north-west corner
-// eastward row by row. Retires its own finished batch before painting the next
-// so vanilla and smart-cleanup job scans stay bounded to one active batch.
+// time in the vanilla PollutionClear area, sweeping outward from the center-NW
+// quadrant in a clockwise spiral. Retires its own finished batch before
+// painting the next so vanilla and smart-cleanup job scans stay bounded to one
+// active batch.
 public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanSquareScanner
 {
     private struct TreeCandidate
@@ -232,7 +233,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         {
             appliedSquareSize = AutoPollutionCleanupRules.ClampSquareSize(
                 PoluxKeeper.Settings?.autoCleanSquareSize ?? AutoPollutionCleanupRules.DefaultSquareSize);
-            ResetCursorToNorthWest();
+            ResetCursorToCenter();
             return;
         }
 
@@ -240,7 +241,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         AutoCleanCursor cursor = new AutoCleanCursor(cursorX, cursorTopZ);
         if (!AutoPollutionCleanupRules.IsValidCursor(cursor, mapWidth, mapHeight, appliedSquareSize))
         {
-            ResetCursorToNorthWest();
+            ResetCursorToCenter();
             return;
         }
 
@@ -251,11 +252,15 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             scannedSquaresInPass = totalSquares;
     }
 
-    private void ResetCursorToNorthWest()
+    private void ResetCursorToCenter()
     {
         if (map == null)
             return;
-        AutoCleanCursor start = AutoPollutionCleanupRules.StartCursor(map.Size.x, map.Size.z);
+        int size = AutoPollutionCleanupRules.ClampSquareSize(
+            appliedSquareSize > 0
+                ? appliedSquareSize
+                : (PoluxKeeper.Settings?.autoCleanSquareSize ?? AutoPollutionCleanupRules.DefaultSquareSize));
+        AutoCleanCursor start = AutoPollutionCleanupRules.StartCursor(map.Size.x, map.Size.z, size);
         cursorX = start.X;
         cursorTopZ = start.TopZ;
         scannedSquaresInPass = 0;
@@ -350,12 +355,12 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         if (appliedSquareSize != desiredSize)
         {
             appliedSquareSize = desiredSize;
-            ResetCursorToNorthWest();
+            ResetCursorToCenter();
         }
 
         if (totalPollution <= 0)
         {
-            ResetCursorToNorthWest();
+            ResetCursorToCenter();
             return;
         }
 

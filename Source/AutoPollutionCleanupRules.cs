@@ -115,33 +115,51 @@ public static class AutoPollutionCleanupRules
         return squareSize;
     }
 
-    public static AutoCleanCursor StartCursor(int mapWidth, int mapHeight)
+    public static AutoCleanCursor StartCursor(int mapWidth, int mapHeight, int squareSize = DefaultSquareSize)
     {
         if (mapWidth <= 0 || mapHeight <= 0)
             return new AutoCleanCursor(0, 0);
-        return new AutoCleanCursor(0, mapHeight - 1);
+
+        int size = ClampSquareSize(squareSize);
+        GetGridBounds(mapWidth, mapHeight, size, out int centerX, out int centerZ, out int minGx, out int maxGx, out int minGz, out int maxGz);
+
+        int gx = 0;
+        int gz = 0;
+        if (gx >= minGx && gx <= maxGx && gz >= minGz && gz <= maxGz)
+            return CursorFromGrid(gx, gz, centerX, centerZ, size);
+
+        int maxRadius = MaxGridRadius(minGx, maxGx, minGz, maxGz);
+        while (true)
+        {
+            NextSpiralTile(ref gx, ref gz);
+            if (Math.Max(Math.Abs(gx), Math.Abs(gz)) > maxRadius)
+                return CursorFromGrid(minGx, maxGz, centerX, centerZ, size);
+            if (gx >= minGx && gx <= maxGx && gz >= minGz && gz <= maxGz)
+                return CursorFromGrid(gx, gz, centerX, centerZ, size);
+        }
     }
 
     public static bool IsValidCursor(AutoCleanCursor cursor, int mapWidth, int mapHeight, int squareSize)
     {
         if (mapWidth <= 0 || mapHeight <= 0 || squareSize < MinSquareSize || squareSize > MaxSquareSize)
             return false;
-        if (cursor.X < 0 || cursor.X >= mapWidth || cursor.TopZ < 0 || cursor.TopZ >= mapHeight)
+
+        GetGridBounds(mapWidth, mapHeight, squareSize, out int centerX, out int centerZ, out int minGx, out int maxGx, out int minGz, out int maxGz);
+        if (!TryGridFromCursor(cursor, centerX, centerZ, squareSize, out int gx, out int gz))
             return false;
-        if (cursor.X % squareSize != 0)
-            return false;
-        if (((mapHeight - 1) - cursor.TopZ) % squareSize != 0)
-            return false;
-        return true;
+
+        return gx >= minGx && gx <= maxGx && gz >= minGz && gz <= maxGz;
     }
 
     public static int TotalSquareCount(int mapWidth, int mapHeight, int squareSize)
     {
         if (mapWidth <= 0 || mapHeight <= 0)
             return 0;
+
         int size = ClampSquareSize(squareSize);
-        int cols = (mapWidth + size - 1) / size;
-        int rows = (mapHeight + size - 1) / size;
+        GetGridBounds(mapWidth, mapHeight, size, out _, out _, out int minGx, out int maxGx, out int minGz, out int maxGz);
+        int cols = maxGx - minGx + 1;
+        int rows = maxGz - minGz + 1;
         return cols * rows;
     }
 
@@ -149,9 +167,9 @@ public static class AutoPollutionCleanupRules
         AutoCleanCursor cursor, int mapWidth, int mapHeight, int squareSize)
     {
         int size = ClampSquareSize(squareSize);
-        int minX = cursor.X;
+        int minX = Math.Max(0, cursor.X);
         int maxX = Math.Min(mapWidth - 1, cursor.X + size - 1);
-        int maxZ = cursor.TopZ;
+        int maxZ = Math.Min(mapHeight - 1, cursor.TopZ);
         int minZ = Math.Max(0, cursor.TopZ - size + 1);
         return new AutoCleanSquare(minX, maxX, minZ, maxZ);
     }
@@ -160,22 +178,106 @@ public static class AutoPollutionCleanupRules
         AutoCleanCursor cursor, int mapWidth, int mapHeight, int squareSize, out bool wrapped)
     {
         int size = ClampSquareSize(squareSize);
-        int nextX = cursor.X + size;
-        if (nextX < mapWidth)
+        if (mapWidth <= 0 || mapHeight <= 0)
         {
-            wrapped = false;
-            return new AutoCleanCursor(nextX, cursor.TopZ);
+            wrapped = true;
+            return new AutoCleanCursor(0, 0);
         }
 
-        int nextTopZ = cursor.TopZ - size;
-        if (nextTopZ >= 0)
+        GetGridBounds(mapWidth, mapHeight, size, out int centerX, out int centerZ, out int minGx, out int maxGx, out int minGz, out int maxGz);
+        if (!TryGridFromCursor(cursor, centerX, centerZ, size, out int gx, out int gz)
+            || gx < minGx || gx > maxGx || gz < minGz || gz > maxGz)
         {
-            wrapped = false;
-            return new AutoCleanCursor(0, nextTopZ);
+            wrapped = true;
+            return StartCursor(mapWidth, mapHeight, size);
         }
 
-        wrapped = true;
-        return StartCursor(mapWidth, mapHeight);
+        int maxRadius = MaxGridRadius(minGx, maxGx, minGz, maxGz);
+        while (true)
+        {
+            NextSpiralTile(ref gx, ref gz);
+            if (Math.Max(Math.Abs(gx), Math.Abs(gz)) > maxRadius)
+            {
+                wrapped = true;
+                return StartCursor(mapWidth, mapHeight, size);
+            }
+
+            if (gx >= minGx && gx <= maxGx && gz >= minGz && gz <= maxGz)
+            {
+                wrapped = false;
+                return CursorFromGrid(gx, gz, centerX, centerZ, size);
+            }
+        }
+    }
+
+    private static void GetGridBounds(
+        int mapWidth,
+        int mapHeight,
+        int size,
+        out int centerX,
+        out int centerZ,
+        out int minGx,
+        out int maxGx,
+        out int minGz,
+        out int maxGz)
+    {
+        centerX = mapWidth / 2;
+        centerZ = mapHeight / 2;
+        int leftCols = (centerX + size - 1) / size;
+        int rightCols = (mapWidth - centerX + size - 1) / size;
+        int bottomRows = (centerZ + size - 1) / size;
+        int topRows = (mapHeight - centerZ + size - 1) / size;
+        minGx = 1 - leftCols;
+        maxGx = rightCols;
+        minGz = -bottomRows;
+        maxGz = topRows - 1;
+    }
+
+    private static int MaxGridRadius(int minGx, int maxGx, int minGz, int maxGz)
+    {
+        int rx = Math.Max(Math.Abs(minGx), Math.Abs(maxGx));
+        int rz = Math.Max(Math.Abs(minGz), Math.Abs(maxGz));
+        return Math.Max(rx, rz);
+    }
+
+    private static AutoCleanCursor CursorFromGrid(int gx, int gz, int centerX, int centerZ, int size)
+    {
+        int x = centerX + (gx - 1) * size;
+        int topZ = centerZ + (gz + 1) * size - 1;
+        return new AutoCleanCursor(x, topZ);
+    }
+
+    private static bool TryGridFromCursor(
+        AutoCleanCursor cursor, int centerX, int centerZ, int size, out int gx, out int gz)
+    {
+        int dx = cursor.X - centerX;
+        int dz = cursor.TopZ - (centerZ - 1);
+        if (dx % size != 0 || dz % size != 0)
+        {
+            gx = 0;
+            gz = 0;
+            return false;
+        }
+
+        gx = (dx / size) + 1;
+        gz = (dz / size) - 1;
+        return true;
+    }
+
+    // Advances one tile along a clockwise outward spiral starting at (0, 0)
+    // going East -> South -> West -> North:
+    // (0,0) -> (1,0) -> (1,-1) -> (0,-1) -> (-1,-1) -> (-1,0) -> (-1,1) -> (0,1) -> (1,1) -> (2,1) ...
+    private static void NextSpiralTile(ref int gx, ref int gz)
+    {
+        int k = Math.Max(Math.Abs(gx), Math.Abs(gz));
+        if (gz == k)
+            gx++;
+        else if (gx == k && gz > -k)
+            gz--;
+        else if (gz == -k && gx > -k)
+            gx--;
+        else
+            gz++;
     }
 
     public static bool SquareIntersectsBounds(
@@ -317,7 +419,7 @@ public static class AutoPollutionCleanupRules
         int size = ClampSquareSize(squareSize);
         if (!IsValidCursor(cursor, mapWidth, mapHeight, size))
         {
-            cursor = StartCursor(mapWidth, mapHeight);
+            cursor = StartCursor(mapWidth, mapHeight, size);
             scannedSquaresInPass = 0;
         }
 
