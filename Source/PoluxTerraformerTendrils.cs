@@ -40,8 +40,9 @@ public sealed class PoluxTerraformerTendrilRenderer
     private const int TargetRefreshInterval = 30;
     private const int IdleTargetRefreshInterval = 120;
     private const int StateUpdateIntervalTicks = 20;
-    private const float StateRefreshIntervalSeconds = 0.2f;
-    private const float MeshRefreshIntervalSeconds = 0.2f;
+    private const float StateRefreshIntervalSeconds = 0.5f;
+    private const float MeshRefreshIntervalSeconds = 1.0f;
+    private const float ProgressRebuildThreshold = 0.025f;
     private const int MaxBatchVertices = 60000;
     private const float MinVisibleProgress = 0.025f;
 
@@ -104,6 +105,8 @@ public sealed class PoluxTerraformerTendrilRenderer
         public float PumpRadius;
         public float Progress;
         public int TicksLeft;
+        public float LastMeshProgress = -1f;
+        public IntVec3 LastMeshTargetCell = IntVec3.Invalid;
 
         // Precomputed gnarled root geometry (rebuilt only when TargetCell changes).
         public Vector2 Origin2D;
@@ -140,6 +143,8 @@ public sealed class PoluxTerraformerTendrilRenderer
     private CellRect lastViewRect;
     private bool stateDirty = true;
     private bool meshDirty = true;
+    private bool meshUrgent = true;
+    private int lastVisibleCandidateCount = -1;
     private float lastMeshBuildTime = -1f;
     private bool hasMeshGeometry;
 
@@ -173,6 +178,7 @@ public sealed class PoluxTerraformerTendrilRenderer
         entriesById[terraformer.thingIDNumber] = entry;
         stateDirty = true;
         meshDirty = true;
+        meshUrgent = true;
     }
 
     public void Deregister(Building_PoluxRootEnricher terraformer)
@@ -186,6 +192,7 @@ public sealed class PoluxTerraformerTendrilRenderer
         entries.Remove(entry);
         stateDirty = true;
         meshDirty = true;
+        meshUrgent = true;
     }
 
     public void NotifyPollutionConsumed(Building_PoluxRootEnricher terraformer)
@@ -204,6 +211,7 @@ public sealed class PoluxTerraformerTendrilRenderer
         {
             stateDirty = true;
             meshDirty = true;
+            meshUrgent = true;
         }
     }
 
@@ -217,8 +225,10 @@ public sealed class PoluxTerraformerTendrilRenderer
         hasMeshGeometry = false;
         lastStateTick = int.MinValue;
         lastStateTime = -1f;
+        lastVisibleCandidateCount = -1;
         stateDirty = true;
         meshDirty = true;
+        meshUrgent = true;
 
         ThingDef def = PoluxTerraformerUtility.BuildingDef;
         if (def == null || map?.listerThings == null)
@@ -260,20 +270,32 @@ public sealed class PoluxTerraformerTendrilRenderer
 
         if (stateDirty || viewChanged || (!paused && tickElapsed && stateTimeElapsed))
         {
-            UpdateVisibleState(viewRect, tick);
+            bool urgentUpdate = stateDirty || viewChanged;
+            bool stateChanged = UpdateVisibleState(viewRect, tick);
             lastStateTick = tick;
             lastStateTime = now;
             lastViewRect = viewRect;
             stateDirty = false;
-            if (visibleCandidates.Count > 0 || hasMeshGeometry || glows.Count > 0)
+            if (urgentUpdate)
+            {
+                if (visibleCandidates.Count > 0 || hasMeshGeometry || glows.Count > 0)
+                {
+                    meshDirty = true;
+                    meshUrgent = true;
+                }
+            }
+            else if (stateChanged)
+            {
                 meshDirty = true;
+            }
         }
 
-        if (meshDirty || (!paused && hasMeshGeometry && (now - lastMeshBuildTime) >= MeshRefreshIntervalSeconds))
+        if (meshUrgent || (meshDirty && (lastMeshBuildTime < 0f || (now - lastMeshBuildTime) >= MeshRefreshIntervalSeconds)))
         {
             RebuildBatchMesh(viewRect, now);
             lastMeshBuildTime = now;
             meshDirty = false;
+            meshUrgent = false;
         }
 
         if (!hasMeshGeometry && glows.Count == 0)
@@ -294,10 +316,11 @@ public sealed class PoluxTerraformerTendrilRenderer
         }
     }
 
-    private void UpdateVisibleState(CellRect viewRect, int tick)
+    private bool UpdateVisibleState(CellRect viewRect, int tick)
     {
         winnersByCell.Clear();
         visibleCandidates.Clear();
+        bool changed = false;
 
         // Any drawn terraformer is within viewRect + maxPumpRadius; its target cell
         // is within viewRect + 2*maxPumpRadius; any competing terraformer that could
@@ -371,12 +394,23 @@ public sealed class PoluxTerraformerTendrilRenderer
             entry.ActiveThisFrame = true;
             visibleCandidates.Add(entry);
 
+            if (entry.TargetCell != entry.LastMeshTargetCell ||
+                Mathf.Abs(entry.Progress - entry.LastMeshProgress) >= ProgressRebuildThreshold)
+            {
+                changed = true;
+            }
+
             if (!winnersByCell.TryGetValue(entry.TargetCell, out TendrilEntry currentWinner) ||
                 IsEarlierArrival(entry, currentWinner))
             {
                 winnersByCell[entry.TargetCell] = entry;
             }
         }
+
+        if (visibleCandidates.Count != lastVisibleCandidateCount)
+            changed = true;
+
+        return changed;
     }
 
     private void RebuildBatchMesh(CellRect viewRect, float now)
@@ -413,6 +447,9 @@ public sealed class PoluxTerraformerTendrilRenderer
             if (grow < MinVisibleProgress)
                 grow = MinVisibleProgress;
 
+            entry.LastMeshProgress = entry.Progress;
+            entry.LastMeshTargetCell = entry.TargetCell;
+
             if (entry.PathLength < 0.15f)
             {
                 EmitSelfCellRoots(entry, grow, now, altitude);
@@ -422,6 +459,8 @@ public sealed class PoluxTerraformerTendrilRenderer
                 EmitCreepingRoots(entry, grow, now, altitude);
             }
         }
+
+        lastVisibleCandidateCount = visibleCandidates.Count;
 
         if (vertices.Count > 0)
         {
