@@ -35,8 +35,23 @@ public static class PoluxWasteUtility
     private static bool wastepackPollutionPropsCached;
     private static bool featureAvailableChecked;
     private static bool featureAvailable;
+    private const int ArtificialBuildingCacheTicks = 60;
+    private const int MaxArtificialBuildingCacheEntries = 512;
+
+    private struct ArtificialBuildingCacheEntry
+    {
+        public int mapId;
+        public IntVec3 position;
+        public float radius;
+        public int tick;
+        public bool blocked;
+    }
+
     private static readonly Dictionary<ThingDef, CompProperties_PollutionPump> pumpProps =
         new Dictionary<ThingDef, CompProperties_PollutionPump>();
+    private static readonly Dictionary<int, ArtificialBuildingCacheEntry> artificialBuildingCache =
+        new Dictionary<int, ArtificialBuildingCacheEntry>();
+    private static int lastArtificialBuildingCacheTick = -1;
 
     public static ThingDef TreeDef =>
         treeDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(TreeDefName);
@@ -169,11 +184,51 @@ public static class PoluxWasteUtility
             return false;
 
         if (props.disabledByArtificialBuildings &&
-            map.listerArtificialBuildingsForMeditation
-                .GetForCell(tree.Position, props.radius).Count > 0)
+            IsBlockedByArtificialBuildings(map, tree, props.radius))
             return false;
 
         return true;
+    }
+
+    private static bool IsBlockedByArtificialBuildings(Map map, Plant tree, float radius)
+    {
+        TickManager tickManager = Find.TickManager;
+        if (tickManager == null)
+        {
+            return map.listerArtificialBuildingsForMeditation
+                .GetForCell(tree.Position, radius).Count > 0;
+        }
+
+        int now = tickManager.TicksGame;
+        if (now < lastArtificialBuildingCacheTick ||
+            artificialBuildingCache.Count > MaxArtificialBuildingCacheEntries)
+        {
+            artificialBuildingCache.Clear();
+        }
+        lastArtificialBuildingCacheTick = now;
+
+        int id = tree.thingIDNumber;
+        if (artificialBuildingCache.TryGetValue(id, out ArtificialBuildingCacheEntry cached) &&
+            cached.mapId == map.uniqueID &&
+            cached.position == tree.Position &&
+            cached.radius == radius &&
+            now >= cached.tick &&
+            now - cached.tick < ArtificialBuildingCacheTicks)
+        {
+            return cached.blocked;
+        }
+
+        bool blocked = map.listerArtificialBuildingsForMeditation
+            .GetForCell(tree.Position, radius).Count > 0;
+        artificialBuildingCache[id] = new ArtificialBuildingCacheEntry
+        {
+            mapId = map.uniqueID,
+            position = tree.Position,
+            radius = radius,
+            tick = now,
+            blocked = blocked
+        };
+        return blocked;
     }
 
     // A single pack dissolves into cellsToPollutePerDissolution cells. Every
