@@ -60,7 +60,7 @@ internal static class ImperialShuttleSelectAllColonistsPatch
         return method == null ? null : AccessTools.MethodDelegate<Action<Dialog_LoadTransporters>>(method);
     }
 
-    private static void Postfix(Dialog_LoadTransporters __instance, Rect inRect)
+    private static void Postfix(Dialog_LoadTransporters __instance)
     {
         if (__instance == null || TabField == null || TransportersRef == null || TransferablesRef == null)
             return;
@@ -80,7 +80,10 @@ internal static class ImperialShuttleSelectAllColonistsPatch
         bool allSelected = AreAllSelected(colonists);
         bool newSelected = allSelected;
 
-        if (!TryDrawCheckbox(transporters[0], inRect, ref newSelected))
+        // Dialog_LoadTransporters overrides Margin => 0f and mutates its inRect parameter
+        // internally, so derive the unmutated dialog bounds from windowRect.AtZero().
+        Rect dialogRect = __instance.windowRect.AtZero();
+        if (!TryDrawCheckbox(transporters[0], dialogRect, ref newSelected))
             return;
 
         if (newSelected != allSelected)
