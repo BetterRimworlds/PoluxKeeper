@@ -11,6 +11,7 @@
  */
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
@@ -39,6 +40,8 @@ public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
 
     private Dictionary<IntVec3, int> charges = new Dictionary<IntVec3, int>();
     private ModuleBase cachedNoise;
+    private double[] noiseSamples;
+    private BitArray sampledNoiseCells;
     private FertilizerSpreadScratch cachedScratch;
     private int cachedMinBandPenalty = -1;
     private int minBandPenaltyTick = -1;
@@ -50,7 +53,7 @@ public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
     {
     }
 
-    internal ModuleBase SpreadNoise =>
+    private ModuleBase SpreadNoise =>
         cachedNoise ??= new ScaleBias(
             0.5,
             0.5,
@@ -58,6 +61,32 @@ public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
 
     internal FertilizerSpreadScratch SpreadScratch =>
         cachedScratch ??= new FertilizerSpreadScratch();
+
+    internal double GetNoiseVariation(int x, int z)
+    {
+        if (noiseSamples == null)
+        {
+            int cellCount = map.cellIndices.NumGridCells;
+            noiseSamples = new double[cellCount];
+            sampledNoiseCells = new BitArray(cellCount);
+        }
+
+        int index = z * map.Size.x + x;
+        if (!sampledNoiseCells[index])
+        {
+            noiseSamples[index] = SpreadNoise.GetValue(x, 0f, z);
+            sampledNoiseCells[index] = true;
+        }
+
+        return noiseSamples[index];
+    }
+
+    internal void InvalidateSpreadCaches()
+    {
+        rootTargetCache.Clear();
+        exhaustedUntilTick = null;
+        cachedMinBandPenalty = -1;
+    }
 
     internal int GetMinBandPenalty()
     {
@@ -318,6 +347,19 @@ public static class PoluxFertilizerSpread
         return info;
     }
 
+    internal static bool SpreadRulesChanged(TerrainDef before, TerrainDef after)
+    {
+        if (ReferenceEquals(before, after))
+            return false;
+
+        TerrainRuleInfo oldRule = LookupRule(before);
+        TerrainRuleInfo newRule = LookupRule(after);
+        // Removing a candidate without blocking the path is safe: cached targets are
+        // rechecked before use, and the old minimum penalty is still a lower bound.
+        return oldRule.Passable != newRule.Passable ||
+            (newRule.CanConvert && (!oldRule.CanConvert || oldRule.BandPenalty != newRule.BandPenalty));
+    }
+
     internal static int ComputeMinBandPenalty(Map map)
     {
         if (map == null)
@@ -373,7 +415,6 @@ public static class PoluxFertilizerSpread
         private readonly TerrainDef[] topGrid;
         private readonly TerrainDef[] underGrid;
         private readonly Building[] edifices;
-        private readonly ModuleBase noise;
         private readonly MapComponent_PoluxFertilizerCharge chargeComp;
         private readonly BiomeTransitionMapComponent biomeComp;
         private TerrainDef lastDef;
@@ -381,7 +422,6 @@ public static class PoluxFertilizerSpread
 
         public MapCellSource(
             Map map,
-            ModuleBase noise,
             MapComponent_PoluxFertilizerCharge chargeComp,
             BiomeTransitionMapComponent biomeComp)
         {
@@ -390,7 +430,6 @@ public static class PoluxFertilizerSpread
             this.topGrid = this.terrainGrid.topGrid;
             this.underGrid = UnderGridRef != null ? UnderGridRef(this.terrainGrid) : null;
             this.edifices = map.edificeGrid.InnerArray;
-            this.noise = noise;
             this.chargeComp = chargeComp;
             this.biomeComp = biomeComp;
             this.lastDef = null;
@@ -440,7 +479,7 @@ public static class PoluxFertilizerSpread
             return canImprove;
         }
 
-        public double NoiseVariation(int x, int z) => noise.GetValue(x, 0f, z);
+        public double NoiseVariation(int x, int z) => chargeComp.GetNoiseVariation(x, z);
 
         public void ApplyStrike(int idx, int x, int z)
         {
@@ -479,7 +518,6 @@ public static class PoluxFertilizerSpread
 
         MapCellSource source = new MapCellSource(
             map,
-            chargeComp.SpreadNoise,
             chargeComp,
             map.GetComponent<BiomeTransitionMapComponent>());
 
@@ -590,5 +628,49 @@ public static class PoluxFertilizerSpread
             map.terrainGrid.SetTerrain(cell, target);
 
         biomeComp?.NotifyTerrainImproved();
+    }
+}
+
+[HarmonyPatch]
+internal static class PoluxFertilizerTerrainChangePatch
+{
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        yield return AccessTools.Method(typeof(TerrainGrid), nameof(TerrainGrid.SetTerrain));
+        yield return AccessTools.Method(typeof(TerrainGrid), nameof(TerrainGrid.SetUnderTerrain));
+        yield return AccessTools.Method(typeof(TerrainGrid), nameof(TerrainGrid.RemoveTopLayer));
+        yield return AccessTools.Method(typeof(TerrainGrid), nameof(TerrainGrid.SetTempTerrain));
+        yield return AccessTools.Method(typeof(TerrainGrid), nameof(TerrainGrid.RemoveGravshipTerrainUnsafe));
+    }
+
+    private static TerrainDef SpreadTerrainAt(TerrainGrid grid, int index) =>
+        grid.UnderTerrainAt(index) ?? grid.topGrid[index];
+
+    private static void Prefix(TerrainGrid __instance, Map ___map, IntVec3 __0, out TerrainDef __state)
+    {
+        __state = SpreadTerrainAt(__instance, ___map.cellIndices.CellToIndex(__0));
+    }
+
+    private static void Postfix(TerrainGrid __instance, Map ___map, IntVec3 __0, TerrainDef __state)
+    {
+        TerrainDef current = SpreadTerrainAt(__instance, ___map.cellIndices.CellToIndex(__0));
+        if (PoluxFertilizerSpread.SpreadRulesChanged(__state, current))
+            ___map.GetComponent<MapComponent_PoluxFertilizerCharge>()?.InvalidateSpreadCaches();
+    }
+}
+
+[HarmonyPatch]
+internal static class PoluxFertilizerEdificeChangePatch
+{
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        yield return AccessTools.Method(typeof(EdificeGrid), nameof(EdificeGrid.Register));
+        yield return AccessTools.Method(typeof(EdificeGrid), nameof(EdificeGrid.DeRegister));
+    }
+
+    private static void Postfix(Map ___map, Building __0)
+    {
+        if (__0.def.mineable)
+            ___map.GetComponent<MapComponent_PoluxFertilizerCharge>()?.InvalidateSpreadCaches();
     }
 }
