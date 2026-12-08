@@ -540,7 +540,11 @@ public class Building_PoluxRootEnricher : Building
     private static readonly AccessTools.FieldRef<CompPollutionPump, int> TicksUntilPumpRef =
         CreateTicksUntilPumpRef();
 
-    private const float MechaniteDamage = 1f;
+    // Run mechanites once every 8 TickRare cycles (2000 ticks) with
+    // proportional damage, preserving the 1 dmg / 250 ticks (~240 HP/day)
+    // clearing rate at 1/8th the scan and TakeDamage frequency.
+    private const int MechaniteRareInterval = 8;
+    private const float MechaniteDamage = 8f;
 
     private static ThingDef mechaniteMoteDef;
 
@@ -567,6 +571,7 @@ public class Building_PoluxRootEnricher : Building
     private CompProperties_PollutionPump cachedPumpProps;
     private int nextNullTreeLookupTick = -1;
     private bool replantTaskDirty = true;
+    private int mechaniteRareTicksRemaining;
 
     public int TotalPacksApplied => totalPacksApplied;
     private bool wasteRuptureFailed;
@@ -609,6 +614,12 @@ public class Building_PoluxRootEnricher : Building
             wasteAutomationEnabled =
                 PoluxTerraformerUtility.CountOverlappingOtherPoluxTrees(map, Position) >= 2;
             wasteRuptureFailed = false;
+            mechaniteRareTicksRemaining = 0;
+        }
+        else
+        {
+            mechaniteRareTicksRemaining =
+                ((thingIDNumber % MechaniteRareInterval) + MechaniteRareInterval) % MechaniteRareInterval;
         }
 
         Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(map, Position);
@@ -706,7 +717,16 @@ public class Building_PoluxRootEnricher : Building
         if (!Spawned || Map == null)
             return;
 
-        PoisonBlockingGrowth();
+        if (mechaniteRareTicksRemaining <= 0)
+        {
+            mechaniteRareTicksRemaining = MechaniteRareInterval - 1;
+            PoisonBlockingGrowth();
+        }
+        else
+        {
+            mechaniteRareTicksRemaining--;
+        }
+
         SyncReplantTask();
 
         // Vanilla CompPollutionPump owns target selection. Its Pump postfix
