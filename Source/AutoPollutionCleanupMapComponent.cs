@@ -290,6 +290,12 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
         int totalPollution = pollutionGrid.TotalPollution;
 
+        // Do not expand the cleaning area while any spawned wastepack is
+        // outside an accepting storage group (for example, waiting on the
+        // ground to be hauled).
+        if (HasUnstoredWastepacks())
+            return;
+
         // Gate 3: at least one wastepack-accepting storage slot (or active
         // Imperial dispatch terminal) still has room for hauled packs.
         // Checked before the area pollution scan so full storage exits cheaply.
@@ -458,6 +464,29 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                 if (itemCount < maxItems)
                     return true;
             }
+        }
+
+        return false;
+    }
+
+    private bool HasUnstoredWastepacks()
+    {
+        ThingDef wastepackDef = PoluxWasteUtility.WastepackDef;
+        if (wastepackDef == null || map.listerThings == null)
+            return false;
+
+        List<Thing> packs = map.listerThings.ThingsOfDef(wastepackDef);
+        HaulDestinationManager haulManager = map.haulDestinationManager;
+        for (int i = 0; i < packs.Count; i++)
+        {
+            Thing pack = packs[i];
+            if (pack == null || !pack.Spawned || pack.Map != map)
+                continue;
+
+            SlotGroup group = haulManager?.SlotGroupAt(pack.Position);
+            StorageSettings settings = group?.Settings;
+            if (settings == null || !settings.AllowedToAccept(wastepackDef))
+                return true;
         }
 
         return false;
