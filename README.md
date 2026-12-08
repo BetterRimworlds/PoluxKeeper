@@ -279,10 +279,10 @@ Other settlements are not exempt; the attractor warns about settlements in range
 This affects world-tile pollution, not simulated NPC health or diplomacy.
 
 **Attract pollution** only migrates world-tile pollution inward and stops at the
-tiles bordering the colony. It does not drop wastepacks onto the colony map or
+tiles bordering the colony. It does not pollute the colony map or
 start toxic rain. Once pollution sits on bordering tiles (and until they are
 drained below 100%), use **Local toxic rain** or wait for natural toxic rain to
-pull it off those bordering tiles onto the map as nearly broken wastepacks.
+pull it off those bordering tiles onto the map.
 
 The **Local toxic rain** action starts the ordinary toxic rain event instead of
 an attracted-pollution run, and draws only from the world tiles that border the
