@@ -83,9 +83,8 @@ pollution units and fertilizer packs it has processed and ejected. If the Polux
 tree is removed, the terraformer waits for a replacement rather than going
 inactive.
 
-A terraformer also automates its tree. Growers harvest the tree at 100% growth,
-and the harness immediately replants one of the harvested seeds. If the harvest
-produces no seed, the harness marks a stored Polux seed for planting and the
+A terraformer does not harvest its tree; harvest mature trees manually. If the
+tree is removed, the harness marks a stored Polux seed for planting and the
 vanilla planting job sends a grower. The same replant task appears when fire,
 damage, or anything else removes the tree from a harness. The harness releases
 mechanites into its 3x3 footprint that kill any growth except the Polux tree it
@@ -117,10 +116,8 @@ any Polux terraformer to see the colony's progress toward the next biome.
 A Polux tree takes 70 growing days to mature. Until it reaches 100% growth the
 vanilla **Harvest** order is refused, and the inspect pane says so. Once it is
 fully grown, harvest it normally anywhere on the map - no growing zone is needed.
-Trees without a Polux Terraformer are manual only. Growers with Growing enabled
-automatically collect mature trees that have a terraformer, using the same
-vanilla Harvest job, and the harness replants them. Harvesting destroys the tree
-without leaving a stump.
+Polux trees are never harvested automatically, including trees with a Polux
+Terraformer. Harvesting destroys the tree without leaving a stump.
 
 Each tree drops 0 to 3 seeds:
 
@@ -499,9 +496,9 @@ updating the assembly.
 6. Try the Harvest order on an immature tree and confirm it is refused. On a fully
    grown tree, confirm Harvest is available outside any growing zone, destroys the
    tree without a stump, and drops 0 to 3 seeds.
-7. Fit a Polux Terraformer and confirm growers harvest the tree automatically, the
-   harness replants immediately when a seed is produced, and a stored seed is marked
-   for planting when the roll is zero.
+7. Fit a Polux Terraformer and confirm growers do not harvest the tree
+   automatically. Manually harvest it and confirm the harness replants with a
+   harvested seed or marks a stored seed for planting when the roll is zero.
 8. Plant a shrub or leave a stump in the harness footprint and confirm the mechanites
    kill it within roughly a day while leaving the fitted Polux tree alone.
 
