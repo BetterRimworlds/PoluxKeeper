@@ -422,27 +422,60 @@ public sealed class RestorationMapComponent : MapComponent
     }
 }
 
-// Counts every cell actually unpolluted on a map so ground cleanup effort is
-// credited even when simultaneous rain or wastepacks keep net pollution rising.
+// Tracks per-cell pollution transitions on a map:
+// - unpolluted cells credit ground cleanup effort even when simultaneous rain
+//   or wastepacks keep net pollution rising;
+// - newly polluted cells notify automatic pollution cleanup so it restarts the
+//   spiral if pollution appears inside the area already cleaned.
 [HarmonyPatch(typeof(PollutionGrid), nameof(PollutionGrid.SetPolluted))]
 internal static class PollutionGridSetPollutedPatch
 {
+    private const byte TransitionNone = 0;
+    private const byte TransitionCleaned = 1;
+    private const byte TransitionPolluted = 2;
+
     private static readonly AccessTools.FieldRef<PollutionGrid, Map> MapRef =
         AccessTools.FieldRefAccess<PollutionGrid, Map>("map");
 
     public static bool IsApplied;
 
-    public static void Prefix(PollutionGrid __instance, IntVec3 cell, bool isPolluted, out bool __state)
+    public static void Prefix(PollutionGrid __instance, IntVec3 cell, bool isPolluted, out byte __state)
     {
-        __state = !isPolluted && __instance != null && __instance.IsPolluted(cell);
+        if (__instance == null)
+        {
+            __state = TransitionNone;
+            return;
+        }
+
+        bool wasPolluted = __instance.IsPolluted(cell);
+        if (!isPolluted && wasPolluted)
+            __state = TransitionCleaned;
+        else if (isPolluted && !wasPolluted)
+            __state = TransitionPolluted;
+        else
+            __state = TransitionNone;
     }
 
-    public static void Postfix(PollutionGrid __instance, IntVec3 cell, bool __state)
+    public static void Postfix(PollutionGrid __instance, IntVec3 cell, byte __state)
     {
-        if (!__state || __instance == null || __instance.IsPolluted(cell))
+        if (__state == TransitionNone || __instance == null)
             return;
 
-        Map map = MapRef(__instance);
-        map?.GetComponent<RestorationMapComponent>()?.NoteCellCleaned();
+        if (__state == TransitionCleaned)
+        {
+            if (__instance.IsPolluted(cell))
+                return;
+
+            Map map = MapRef(__instance);
+            map?.GetComponent<RestorationMapComponent>()?.NoteCellCleaned();
+        }
+        else if (__state == TransitionPolluted)
+        {
+            if (!__instance.IsPolluted(cell))
+                return;
+
+            Map map = MapRef(__instance);
+            map?.GetComponent<AutoPollutionCleanupMapComponent>()?.NoteCellPolluted(cell);
+        }
     }
 }

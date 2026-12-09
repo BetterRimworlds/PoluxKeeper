@@ -18,12 +18,11 @@ using Verse;
 
 namespace BetterRimworlds.PoluxKeeper;
 
-// Periodically designates one grid square of polluted ground at a time in the
-// vanilla PollutionClear area. Squares tile the map and spiral clockwise from
-// the square centered on the map center. One polluted tile outside an
-// operational Polux radius is enough to designate its square. Retires its own
-// finished batch before painting the next so vanilla and smart-cleanup job
-// scans stay bounded to one active batch.
+// Periodically designates one non-overlapping square of polluted ground at a
+// time in the vanilla PollutionClear area, sweeping outward from the center-NW
+// quadrant in a clockwise spiral. Retires its own finished batch before
+// painting the next so vanilla and smart-cleanup job scans stay bounded to one
+// active batch.
 public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanSquareScanner
 {
     private struct TreeCandidate
@@ -33,6 +32,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         public int CenterX;
         public int CenterZ;
         public int RadiusCeil;
+        public int RadialCount;
         // -1 = unchecked this update, 0 = not operational, 1 = operational
         public sbyte OperationalState;
     }
@@ -49,7 +49,6 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     private int cursorTopZ = -1;
     private int appliedSquareSize;
     private int scannedSquaresInPass;
-    private bool anchoredGridCursor;
     private List<int> ownedCellIndices = new List<int>();
     private List<int> activeBatchHiddenCellIndices = new List<int>();
     private List<int> revealedHiddenCellIndices = new List<int>();
@@ -62,9 +61,14 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     private readonly List<int> newlyRevealedScratch = new List<int>();
     private readonly List<int> pocketRepresentativeScratch = new List<int>();
     private readonly List<IntVec3> visibleHiddenCellsScratch = new List<IntVec3>();
+    private readonly bool[] exclusionScratch =
+        new bool[AutoPollutionCleanupRules.MaxSquareSize * AutoPollutionCleanupRules.MaxSquareSize];
     private readonly List<TreeCandidate> treeCandidates = new List<TreeCandidate>();
 
     private bool checkTreeExclusions;
+    private bool squareExclusionsPrepared;
+    private bool squareHasExclusions;
+    private AutoCleanSquare currentSquare;
     private Area_PollutionClear activeArea;
     private PollutionGrid activePollutionGrid;
     private FogGrid activeFogGrid;
@@ -109,7 +113,6 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         Scribe_Values.Look(ref cursorTopZ, "poluxAutoCleanCursorTopZ", -1);
         Scribe_Values.Look(ref appliedSquareSize, "poluxAutoCleanSquareSize", 0);
         Scribe_Values.Look(ref scannedSquaresInPass, "poluxAutoCleanScannedSquares", 0);
-        Scribe_Values.Look(ref anchoredGridCursor, "poluxAutoCleanAnchoredGrid", false);
         Scribe_Collections.Look(ref ownedCellIndices, "poluxAutoCleanOwnedCells", LookMode.Value);
         Scribe_Collections.Look(ref activeBatchHiddenCellIndices, "poluxAutoCleanBatchHiddenCells", LookMode.Value);
         Scribe_Collections.Look(ref revealedHiddenCellIndices, "poluxAutoCleanRevealedHiddenCells", LookMode.Value);
@@ -122,6 +125,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     {
         base.FinalizeInit();
         ValidateStateAfterLoad();
+        RestartIfPollutedBeforeCursor();
         ScheduleInitialUpdate();
     }
 
@@ -282,15 +286,6 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         }
 
         appliedSquareSize = AutoPollutionCleanupRules.ClampSquareSize(appliedSquareSize);
-
-        // Cursors saved before the centered grid, including the per-tile search,
-        // are not corners of this grid.
-        if (!anchoredGridCursor)
-        {
-            ResetCursorToCenter();
-            return;
-        }
-
         AutoCleanCursor cursor = new AutoCleanCursor(cursorX, cursorTopZ);
         if (!AutoPollutionCleanupRules.IsValidCursor(cursor, mapWidth, mapHeight, appliedSquareSize))
         {
@@ -307,15 +302,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
     private void ResetCursorToCenter()
     {
-        anchoredGridCursor = true;
-        scannedSquaresInPass = 0;
         if (map == null)
-        {
-            cursorX = 0;
-            cursorTopZ = -1;
             return;
-        }
-
         int size = AutoPollutionCleanupRules.ClampSquareSize(
             appliedSquareSize > 0
                 ? appliedSquareSize
@@ -323,6 +311,66 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         AutoCleanCursor start = AutoPollutionCleanupRules.StartCursor(map.Size.x, map.Size.z, size);
         cursorX = start.X;
         cursorTopZ = start.TopZ;
+        scannedSquaresInPass = 0;
+    }
+
+    public void NoteCellPolluted(IntVec3 cell)
+    {
+        if (map == null || appliedSquareSize <= 0)
+            return;
+
+        Area_PollutionClear area = map.areaManager?.PollutionClear;
+        if (area != null && area[cell])
+            return;
+
+        AutoCleanCursor cursor = new AutoCleanCursor(cursorX, cursorTopZ);
+        if (AutoPollutionCleanupRules.IsCellBeforeCursor(
+            cell.x, cell.z, cursor, map.Size.x, map.Size.z, appliedSquareSize))
+        {
+            ResetCursorToCenter();
+        }
+    }
+
+    private void RestartIfPollutedBeforeCursor()
+    {
+        if (map == null || appliedSquareSize <= 0)
+            return;
+
+        PollutionGrid pollutionGrid = map.pollutionGrid;
+        if (pollutionGrid == null || pollutionGrid.TotalPollution <= 0)
+            return;
+
+        int mapWidth = map.Size.x;
+        int mapHeight = map.Size.z;
+        AutoCleanCursor current = new AutoCleanCursor(cursorX, cursorTopZ);
+        AutoCleanCursor start = AutoPollutionCleanupRules.StartCursor(mapWidth, mapHeight, appliedSquareSize);
+        if (current == start)
+            return;
+
+        Area_PollutionClear area = map.areaManager?.PollutionClear;
+        AutoCleanCursor scan = start;
+        while (scan != current)
+        {
+            AutoCleanSquare square = AutoPollutionCleanupRules.GetClippedSquare(
+                scan, mapWidth, mapHeight, appliedSquareSize);
+            for (int z = square.MinZ; z <= square.MaxZ; z++)
+            {
+                for (int x = square.MinX; x <= square.MaxX; x++)
+                {
+                    IntVec3 cell = new IntVec3(x, 0, z);
+                    if (pollutionGrid.IsPolluted(cell) && (area == null || !area[cell]))
+                    {
+                        ResetCursorToCenter();
+                        return;
+                    }
+                }
+            }
+
+            scan = AutoPollutionCleanupRules.AdvanceCursor(
+                scan, mapWidth, mapHeight, appliedSquareSize, out bool wrapped);
+            if (wrapped)
+                break;
+        }
     }
 
     private void RunScheduledUpdate(int now)
@@ -759,6 +807,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             activeFogGrid = null;
             activeCellIndices = default;
             treeCandidates.Clear();
+            squareExclusionsPrepared = false;
+            squareHasExclusions = false;
         }
 
         cursorX = cursor.X;
@@ -824,6 +874,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                 CenterX = plant.Position.x,
                 CenterZ = plant.Position.z,
                 RadiusCeil = Mathf.CeilToInt(props.radius),
+                RadialCount = radialCount,
                 OperationalState = -1
             });
         }
@@ -832,49 +883,30 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     int IAutoCleanSquareScanner.PrepareSquare(AutoCleanSquare square)
     {
         pendingSquareHiddenIndices.Clear();
+        currentSquare = square;
+        squareExclusionsPrepared = false;
+        squareHasExclusions = false;
         return 0;
     }
 
-    AutoCleanCellKind IAutoCleanSquareScanner.ClassifyCell(int x, int z)
+    private void EnsureSquareExclusionsPrepared()
     {
-        IntVec3 cell = new IntVec3(x, 0, z);
-        if (activePollutionGrid == null || !activePollutionGrid.IsPolluted(cell))
-            return AutoCleanCellKind.Ignore;
-        if (activeArea != null && activeArea[cell])
-            return AutoCleanCellKind.Ignore;
-        if (IsInsideOperationalPoluxRadius(x, z))
-            return AutoCleanCellKind.Ignore;
-        if (activeFogGrid != null && activeFogGrid.IsFogged(cell))
-            return AutoCleanCellKind.Hidden;
-        return AutoCleanCellKind.Eligible;
-    }
+        if (squareExclusionsPrepared)
+            return;
 
-    void IAutoCleanSquareScanner.CollectCell(int x, int z)
-    {
-        pendingBatchCells.Add(new IntVec3(x, 0, z));
-    }
-
-    void IAutoCleanSquareScanner.RecordHiddenCell(int x, int z)
-    {
-        pendingSquareHiddenIndices.Add(activeCellIndices.CellToIndex(new IntVec3(x, 0, z)));
-    }
-
-    bool IAutoCleanSquareScanner.HasHiddenCellsInCurrentSquare()
-    {
-        return pendingSquareHiddenIndices.Count > 0;
-    }
-
-    private bool IsInsideOperationalPoluxRadius(int x, int z)
-    {
+        squareExclusionsPrepared = true;
+        squareHasExclusions = false;
         if (!checkTreeExclusions || treeCandidates.Count == 0)
-            return false;
+            return;
+
+        AutoCleanSquare square = currentSquare;
+        int width = square.Width;
 
         for (int i = 0; i < treeCandidates.Count; i++)
         {
             TreeCandidate candidate = treeCandidates[i];
-            int dx = x - candidate.CenterX;
-            int dz = z - candidate.CenterZ;
-            if (Math.Abs(dx) > candidate.RadiusCeil || Math.Abs(dz) > candidate.RadiusCeil)
+            if (!AutoPollutionCleanupRules.SquareIntersectsBounds(
+                square, candidate.CenterX, candidate.CenterZ, candidate.RadiusCeil))
                 continue;
 
             if (candidate.OperationalState < 0)
@@ -887,11 +919,60 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             if (candidate.OperationalState == 0)
                 continue;
 
-            float radius = candidate.Props.radius;
-            if ((dx * dx) + (dz * dz) <= radius * radius)
-                return true;
+            if (!squareHasExclusions)
+            {
+                Array.Clear(exclusionScratch, 0, square.CellCount);
+                squareHasExclusions = true;
+            }
+
+            int count = candidate.RadialCount;
+            int centerX = candidate.CenterX;
+            int centerZ = candidate.CenterZ;
+            for (int n = 0; n < count; n++)
+            {
+                IntVec3 offset = GenRadial.RadialPattern[n];
+                int x = centerX + offset.x;
+                int z = centerZ + offset.z;
+                if (x < square.MinX || x > square.MaxX || z < square.MinZ || z > square.MaxZ)
+                    continue;
+
+                int localIndex = (z - square.MinZ) * width + (x - square.MinX);
+                exclusionScratch[localIndex] = true;
+            }
+        }
+    }
+
+    bool IAutoCleanSquareScanner.IsCellEligible(int x, int z, int localIndex)
+    {
+        IntVec3 cell = new IntVec3(x, 0, z);
+        if (!activePollutionGrid.IsPolluted(cell))
+            return false;
+        if (activeArea[cell])
+            return false;
+
+        if (checkTreeExclusions && treeCandidates.Count > 0)
+        {
+            EnsureSquareExclusionsPrepared();
+            if (squareHasExclusions && exclusionScratch[localIndex])
+                return false;
         }
 
-        return false;
+        if (activeFogGrid != null && activeFogGrid.IsFogged(cell))
+        {
+            pendingSquareHiddenIndices.Add(activeCellIndices.CellToIndex(cell));
+            return false;
+        }
+
+        return true;
+    }
+
+    void IAutoCleanSquareScanner.CollectCell(int x, int z)
+    {
+        pendingBatchCells.Add(new IntVec3(x, 0, z));
+    }
+
+    bool IAutoCleanSquareScanner.HasHiddenCellsInCurrentSquare()
+    {
+        return pendingSquareHiddenIndices.Count > 0;
     }
 }
