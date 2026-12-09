@@ -71,27 +71,36 @@ public enum AutoCleanSweepOutcome
     FullPassEmpty
 }
 
+public enum AutoCleanCellKind
+{
+    Ignore,
+    Eligible,
+    Hidden
+}
+
 public interface IAutoCleanSquareScanner
 {
-    // Prepares per-square state (such as grove exclusions) and returns any
-    // extra work cost to deduct from the update's search budget.
+    // Prepares per-square state. Called once the search has chosen a center cell.
     int PrepareSquare(AutoCleanSquare square);
 
-    // Returns true when cell (x, z) at localIndex within the square is
-    // currently polluted and eligible for automatic designation.
-    bool IsCellEligible(int x, int z, int localIndex);
+    // Classifies one map cell. Must not record hidden cells; the search calls
+    // RecordHiddenCell for hidden cells inside the chosen square.
+    AutoCleanCellKind ClassifyCell(int x, int z);
 
     // Collects an eligible cell for the current candidate square.
     void CollectCell(int x, int z);
+
+    // Records a polluted cell hidden under fog of war inside the chosen square.
+    void RecordHiddenCell(int x, int z);
 
     // Returns true when the current candidate square contained at least one
     // polluted cell hidden under fog of war (not excluded by a Polux tree).
     bool HasHiddenCellsInCurrentSquare();
 }
 
-// Pure sweep geometry, bounds clipping, bounded search, and exclusion helpers
-// for automatic pollution-removal area expansion. Kept free of Verse/RimWorld
-// types so the standalone test suite can exercise every edge case directly.
+// Pure grid sweep, bounds clipping, and exclusion helpers for automatic
+// pollution-removal area expansion. Kept free of Verse/RimWorld types so the
+// standalone test suite can exercise every edge case directly.
 public static class AutoPollutionCleanupRules
 {
     public const int DefaultSquareSize = 16;
@@ -115,28 +124,16 @@ public static class AutoPollutionCleanupRules
         return squareSize;
     }
 
+    // The cursor is the unclipped north-west corner of a grid square.
+    // Square (0, 0) is centered on the map center. Later squares tile outward
+    // from it without gaps or overlap.
     public static AutoCleanCursor StartCursor(int mapWidth, int mapHeight, int squareSize = DefaultSquareSize)
     {
         if (mapWidth <= 0 || mapHeight <= 0)
             return new AutoCleanCursor(0, 0);
 
         int size = ClampSquareSize(squareSize);
-        GetGridBounds(mapWidth, mapHeight, size, out int centerX, out int centerZ, out int minGx, out int maxGx, out int minGz, out int maxGz);
-
-        int gx = 0;
-        int gz = 0;
-        if (gx >= minGx && gx <= maxGx && gz >= minGz && gz <= maxGz)
-            return CursorFromGrid(gx, gz, centerX, centerZ, size);
-
-        int maxRadius = MaxGridRadius(minGx, maxGx, minGz, maxGz);
-        while (true)
-        {
-            NextSpiralTile(ref gx, ref gz);
-            if (Math.Max(Math.Abs(gx), Math.Abs(gz)) > maxRadius)
-                return CursorFromGrid(minGx, maxGz, centerX, centerZ, size);
-            if (gx >= minGx && gx <= maxGx && gz >= minGz && gz <= maxGz)
-                return CursorFromGrid(gx, gz, centerX, centerZ, size);
-        }
+        return CursorFromGrid(0, 0, mapWidth, mapHeight, size);
     }
 
     public static bool IsValidCursor(AutoCleanCursor cursor, int mapWidth, int mapHeight, int squareSize)
@@ -144,10 +141,11 @@ public static class AutoPollutionCleanupRules
         if (mapWidth <= 0 || mapHeight <= 0 || squareSize < MinSquareSize || squareSize > MaxSquareSize)
             return false;
 
-        GetGridBounds(mapWidth, mapHeight, squareSize, out int centerX, out int centerZ, out int minGx, out int maxGx, out int minGz, out int maxGz);
-        if (!TryGridFromCursor(cursor, centerX, centerZ, squareSize, out int gx, out int gz))
+        int size = squareSize;
+        if (!TryGridFromCursor(cursor, mapWidth, mapHeight, size, out int gx, out int gz))
             return false;
 
+        GetGridBounds(mapWidth, mapHeight, size, out int minGx, out int maxGx, out int minGz, out int maxGz);
         return gx >= minGx && gx <= maxGx && gz >= minGz && gz <= maxGz;
     }
 
@@ -157,10 +155,8 @@ public static class AutoPollutionCleanupRules
             return 0;
 
         int size = ClampSquareSize(squareSize);
-        GetGridBounds(mapWidth, mapHeight, size, out _, out _, out int minGx, out int maxGx, out int minGz, out int maxGz);
-        int cols = maxGx - minGx + 1;
-        int rows = maxGz - minGz + 1;
-        return cols * rows;
+        GetGridBounds(mapWidth, mapHeight, size, out int minGx, out int maxGx, out int minGz, out int maxGz);
+        return (maxGx - minGx + 1) * (maxGz - minGz + 1);
     }
 
     public static AutoCleanSquare GetClippedSquare(
@@ -184,8 +180,8 @@ public static class AutoPollutionCleanupRules
             return new AutoCleanCursor(0, 0);
         }
 
-        GetGridBounds(mapWidth, mapHeight, size, out int centerX, out int centerZ, out int minGx, out int maxGx, out int minGz, out int maxGz);
-        if (!TryGridFromCursor(cursor, centerX, centerZ, size, out int gx, out int gz)
+        GetGridBounds(mapWidth, mapHeight, size, out int minGx, out int maxGx, out int minGz, out int maxGz);
+        if (!TryGridFromCursor(cursor, mapWidth, mapHeight, size, out int gx, out int gz)
             || gx < minGx || gx > maxGx || gz < minGz || gz > maxGz)
         {
             wrapped = true;
@@ -205,32 +201,34 @@ public static class AutoPollutionCleanupRules
             if (gx >= minGx && gx <= maxGx && gz >= minGz && gz <= maxGz)
             {
                 wrapped = false;
-                return CursorFromGrid(gx, gz, centerX, centerZ, size);
+                return CursorFromGrid(gx, gz, mapWidth, mapHeight, size);
             }
         }
+    }
+
+    private static void GetGridOrigin(int mapWidth, int mapHeight, int size, out int originX, out int originZ)
+    {
+        originX = mapWidth / 2 - size / 2;
+        originZ = mapHeight / 2 - size / 2;
     }
 
     private static void GetGridBounds(
         int mapWidth,
         int mapHeight,
         int size,
-        out int centerX,
-        out int centerZ,
         out int minGx,
         out int maxGx,
         out int minGz,
         out int maxGz)
     {
-        centerX = mapWidth / 2;
-        centerZ = mapHeight / 2;
-        int leftCols = (centerX + size - 1) / size;
-        int rightCols = (mapWidth - centerX + size - 1) / size;
-        int bottomRows = (centerZ + size - 1) / size;
-        int topRows = (mapHeight - centerZ + size - 1) / size;
-        minGx = 1 - leftCols;
-        maxGx = rightCols;
-        minGz = -bottomRows;
-        maxGz = topRows - 1;
+        GetGridOrigin(mapWidth, mapHeight, size, out int originX, out int originZ);
+        minGx = originX > 0 ? -((originX + size - 1) / size) : 0;
+        int rightStart = originX + size;
+        maxGx = rightStart < mapWidth ? (mapWidth - rightStart + size - 1) / size : 0;
+
+        minGz = originZ > 0 ? -((originZ + size - 1) / size) : 0;
+        int topStart = originZ + size;
+        maxGz = topStart < mapHeight ? (mapHeight - topStart + size - 1) / size : 0;
     }
 
     private static int MaxGridRadius(int minGx, int maxGx, int minGz, int maxGz)
@@ -240,18 +238,20 @@ public static class AutoPollutionCleanupRules
         return Math.Max(rx, rz);
     }
 
-    private static AutoCleanCursor CursorFromGrid(int gx, int gz, int centerX, int centerZ, int size)
+    private static AutoCleanCursor CursorFromGrid(int gx, int gz, int mapWidth, int mapHeight, int size)
     {
-        int x = centerX + (gx - 1) * size;
-        int topZ = centerZ + (gz + 1) * size - 1;
+        GetGridOrigin(mapWidth, mapHeight, size, out int originX, out int originZ);
+        int x = originX + gx * size;
+        int topZ = originZ + (gz + 1) * size - 1;
         return new AutoCleanCursor(x, topZ);
     }
 
     private static bool TryGridFromCursor(
-        AutoCleanCursor cursor, int centerX, int centerZ, int size, out int gx, out int gz)
+        AutoCleanCursor cursor, int mapWidth, int mapHeight, int size, out int gx, out int gz)
     {
-        int dx = cursor.X - centerX;
-        int dz = cursor.TopZ - (centerZ - 1);
+        GetGridOrigin(mapWidth, mapHeight, size, out int originX, out int originZ);
+        int dx = cursor.X - originX;
+        int dz = cursor.TopZ - (originZ + size - 1);
         if (dx % size != 0 || dz % size != 0)
         {
             gx = 0;
@@ -259,8 +259,8 @@ public static class AutoPollutionCleanupRules
             return false;
         }
 
-        gx = (dx / size) + 1;
-        gz = (dz / size) - 1;
+        gx = dx / size;
+        gz = dz / size;
         return true;
     }
 
@@ -398,10 +398,10 @@ public static class AutoPollutionCleanupRules
         }
     }
 
-    // Walks non-overlapping clipped squares starting from cursor until it finds
-    // the first nonempty square (unfogged or hidden-only), exhausts the
-    // per-update search budget (deferring the next square whole), or finishes a
-    // full pass with no eligible target.
+    // Walks non-overlapping grid squares in a clockwise spiral. The first square
+    // is centered on the map center. One eligible polluted cell is enough to
+    // designate that square. Empty squares are skipped. A square that does not
+    // fit in the remaining search budget is deferred whole.
     public static AutoCleanSweepOutcome StepSweep<TScanner>(
         ref AutoCleanCursor cursor,
         ref int scannedSquaresInPass,
@@ -446,14 +446,14 @@ public static class AutoPollutionCleanupRules
                 remainingBudget -= exclusionCost;
 
             int collected = 0;
-            int width = square.Width;
             for (int z = square.MaxZ; z >= square.MinZ && collected < maxAdditions; z--)
             {
-                int rowOffset = (z - square.MinZ) * width;
                 for (int x = square.MinX; x <= square.MaxX && collected < maxAdditions; x++)
                 {
-                    int localIndex = rowOffset + (x - square.MinX);
-                    if (scanner.IsCellEligible(x, z, localIndex))
+                    AutoCleanCellKind kind = scanner.ClassifyCell(x, z);
+                    if (kind == AutoCleanCellKind.Hidden)
+                        scanner.RecordHiddenCell(x, z);
+                    else if (kind == AutoCleanCellKind.Eligible)
                     {
                         scanner.CollectCell(x, z);
                         collected++;

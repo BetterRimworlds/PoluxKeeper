@@ -1115,35 +1115,32 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
     Equal(AutoPollutionCleanupRules.MaxSquareSize, AutoPollutionCleanupRules.ClampSquareSize(64),
         "Square size above maximum clamps to 32");
 
-    // Center-NW start and clockwise outward spiral on a 10x7 rectangular map
-    // with clipped west, east, and south edges.
+    // Grid squares tile the map. The first square is centered on the map center,
+    // and each later square shares an edge with the grid instead of shifting.
     {
         const int mapW = 10;
         const int mapH = 7;
         const int size = 4;
-        // centerX = 5, centerZ = 3
-        // X tiles: gx=-1 [-3..0 -> 0..0], gx=0 [1..4], gx=1 [5..8], gx=2 [9..12 -> 9..9]
-        // Z tiles: gz=-1 [-1..2 -> 0..2], gz=0 [3..6]
-        // Spiral order of in-bounds tiles:
-        // (0,0) -> (1,0) -> (1,-1) -> (0,-1) -> (-1,-1) -> (-1,0) -> (2,0) -> (2,-1)
-
-        AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
-        Equal(1, cursor.X, "Sweep starts at center-NW tile (x = centerX - size = 1)");
-        Equal(6, cursor.TopZ, "Sweep starts at center-NW tile (topZ = centerZ + size - 1 = 6)");
-        Equal(8, AutoPollutionCleanupRules.TotalSquareCount(mapW, mapH, size),
-            "10x7 map with center-aligned 4x4 squares has 4x2 = 8 clipped squares");
-
+        // center = (5, 3), origin = (3, 1)
+        // gx in [-1, 1], gz in [-1, 1]
         var expectedSquares = new[]
         {
-            new AutoCleanSquare(1, 4, 3, 6), // (0, 0) center-NW 4x4
-            new AutoCleanSquare(5, 8, 3, 6), // (1, 0) center-NE 4x4
-            new AutoCleanSquare(5, 8, 0, 2), // (1, -1) center-SE clipped south 4x3
-            new AutoCleanSquare(1, 4, 0, 2), // (0, -1) center-SW clipped south 4x3
-            new AutoCleanSquare(0, 0, 0, 2), // (-1, -1) clipped west & south 1x3
-            new AutoCleanSquare(0, 0, 3, 6), // (-1, 0) clipped west 1x4
-            new AutoCleanSquare(9, 9, 3, 6), // (2, 0) clipped east 1x4
-            new AutoCleanSquare(9, 9, 0, 2)  // (2, -1) clipped east & south 1x3
+            new AutoCleanSquare(3, 6, 1, 4), // (0, 0) center
+            new AutoCleanSquare(7, 9, 1, 4), // (1, 0) east
+            new AutoCleanSquare(7, 9, 0, 0), // (1, -1) south-east
+            new AutoCleanSquare(3, 6, 0, 0), // (0, -1) south
+            new AutoCleanSquare(0, 2, 0, 0), // (-1, -1) south-west
+            new AutoCleanSquare(0, 2, 1, 4), // (-1, 0) west
+            new AutoCleanSquare(0, 2, 5, 6), // (-1, 1) north-west
+            new AutoCleanSquare(3, 6, 5, 6), // (0, 1) north
+            new AutoCleanSquare(7, 9, 5, 6)  // (1, 1) north-east
         };
+
+        AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
+        Equal(3, cursor.X, "Sweep starts at the center square's west edge");
+        Equal(4, cursor.TopZ, "Sweep starts at the center square's north edge");
+        Equal(9, AutoPollutionCleanupRules.TotalSquareCount(mapW, mapH, size),
+            "10x7 map with a centered 4x4 grid has 9 squares");
 
         var visitCounts = new int[mapW * mapH];
         for (int i = 0; i < expectedSquares.Length; i++)
@@ -1152,6 +1149,14 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
                 $"Cursor {cursor} is valid on step {i}");
             AutoCleanSquare sq = AutoPollutionCleanupRules.GetClippedSquare(cursor, mapW, mapH, size);
             Assert(sq == expectedSquares[i], $"Step {i} square expected {expectedSquares[i]}, got {sq}");
+            if (i > 0)
+            {
+                AutoCleanSquare prev = expectedSquares[i - 1];
+                bool sharesEdge =
+                    (sq.MinX == prev.MaxX + 1 || prev.MinX == sq.MaxX + 1 || sq.MinX == prev.MinX)
+                    && (sq.MinZ == prev.MaxZ + 1 || prev.MinZ == sq.MaxZ + 1 || sq.MinZ == prev.MinZ);
+                Assert(sharesEdge, $"Step {i} stays on the grid next to {prev}, got {sq}");
+            }
 
             for (int z = sq.MinZ; z <= sq.MaxZ; z++)
                 for (int x = sq.MinX; x <= sq.MaxX; x++)
@@ -1162,218 +1167,195 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
         }
 
         Assert(cursor == AutoPollutionCleanupRules.StartCursor(mapW, mapH, size),
-            "After final square, cursor wraps back to center-NW");
+            "After the final square, the cursor returns to the center square");
         for (int i = 0; i < visitCounts.Length; i++)
-            Equal(1, visitCounts[i], $"Cell {i} is covered exactly once across a full sweep");
+            Equal(1, visitCounts[i], $"Cell {i} is covered exactly once");
+        Assert(expectedSquares[0].Contains(5, 3), "Center square contains the map center cell");
+        Equal(expectedSquares[0].MaxX + 1, expectedSquares[1].MinX,
+            "Center square and the east square share an edge");
 
-        Assert(!AutoPollutionCleanupRules.IsValidCursor(new AutoCleanCursor(2, 6), mapW, mapH, size),
-            "Misaligned X cursor is rejected");
-        Assert(!AutoPollutionCleanupRules.IsValidCursor(new AutoCleanCursor(1, 5), mapW, mapH, size),
-            "Misaligned TopZ cursor is rejected");
-        Assert(!AutoPollutionCleanupRules.IsValidCursor(new AutoCleanCursor(-7, 6), mapW, mapH, size),
-            "Out-of-bounds negative X cursor is rejected");
-        Assert(!AutoPollutionCleanupRules.IsValidCursor(new AutoCleanCursor(1, 10), mapW, mapH, size),
-            "Out-of-bounds TopZ cursor is rejected");
+        Assert(!AutoPollutionCleanupRules.IsValidCursor(new AutoCleanCursor(4, 4), mapW, mapH, size),
+            "A cursor shifted off the grid is rejected");
+        Assert(!AutoPollutionCleanupRules.IsValidCursor(new AutoCleanCursor(0, 0), mapW, mapH, size),
+            "A per-cell search offset is not a grid cursor");
     }
 
-    // Full 4x4 clockwise spiral on a 16x16 map with size 4.
+    // 16x16 size 4: 5 by 5 squares, center square contains (8, 8).
     {
         const int mapW = 16;
         const int mapH = 16;
         const int size = 4;
-        // centerX = 8, centerZ = 8; gx in [-1..2], gz in [-2..1]
-        var expectedOrder = new[]
-        {
-            new AutoCleanSquare(4, 7, 8, 11),   // 1: (0, 0) center-NW
-            new AutoCleanSquare(8, 11, 8, 11),  // 2: (1, 0) center-NE
-            new AutoCleanSquare(8, 11, 4, 7),   // 3: (1, -1) center-SE
-            new AutoCleanSquare(4, 7, 4, 7),    // 4: (0, -1) center-SW
-            new AutoCleanSquare(0, 3, 4, 7),    // 5: (-1, -1) W
-            new AutoCleanSquare(0, 3, 8, 11),   // 6: (-1, 0) N
-            new AutoCleanSquare(0, 3, 12, 15),  // 7: (-1, 1) N (NW corner)
-            new AutoCleanSquare(4, 7, 12, 15),  // 8: (0, 1) E
-            new AutoCleanSquare(8, 11, 12, 15), // 9: (1, 1) E
-            new AutoCleanSquare(12, 15, 12, 15),// 10: (2, 1) E (NE corner)
-            new AutoCleanSquare(12, 15, 8, 11), // 11: (2, 0) S
-            new AutoCleanSquare(12, 15, 4, 7),  // 12: (2, -1) S
-            new AutoCleanSquare(12, 15, 0, 3),  // 13: (2, -2) S (SE corner)
-            new AutoCleanSquare(8, 11, 0, 3),   // 14: (1, -2) W
-            new AutoCleanSquare(4, 7, 0, 3),    // 15: (0, -2) W
-            new AutoCleanSquare(0, 3, 0, 3)     // 16: (-1, -2) W (SW corner)
-        };
-
-        Equal(16, AutoPollutionCleanupRules.TotalSquareCount(mapW, mapH, size),
-            "16x16 map with 4x4 squares has 16 squares");
+        Equal(25, AutoPollutionCleanupRules.TotalSquareCount(mapW, mapH, size),
+            "16x16 map with a centered 4x4 grid has 25 squares");
         AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
-        for (int i = 0; i < expectedOrder.Length; i++)
-        {
-            AutoCleanSquare sq = AutoPollutionCleanupRules.GetClippedSquare(cursor, mapW, mapH, size);
-            Assert(sq == expectedOrder[i], $"16x16 spiral step {i} expected {expectedOrder[i]}, got {sq}");
-            cursor = AutoPollutionCleanupRules.AdvanceCursor(cursor, mapW, mapH, size, out bool wrapped);
-            Assert((i == expectedOrder.Length - 1) == wrapped, $"16x16 spiral wrapped on step {i}");
-        }
-        Assert(cursor == AutoPollutionCleanupRules.StartCursor(mapW, mapH, size),
-            "16x16 spiral wraps back to center-NW");
+        AutoCleanSquare center = AutoPollutionCleanupRules.GetClippedSquare(cursor, mapW, mapH, size);
+        Assert(center == new AutoCleanSquare(6, 9, 6, 9), "Center square is [6..9, 6..9]");
+        Assert(center.Contains(8, 8), "Center square contains (8, 8)");
+        cursor = AutoPollutionCleanupRules.AdvanceCursor(cursor, mapW, mapH, size, out bool wrapped);
+        Assert(!wrapped, "The second square does not wrap");
+        AutoCleanSquare east = AutoPollutionCleanupRules.GetClippedSquare(cursor, mapW, mapH, size);
+        Assert(east == new AutoCleanSquare(10, 13, 6, 9), "East square is [10..13, 6..9]");
+        Equal(center.MaxX + 1, east.MinX, "East square starts on the next column");
     }
 
-    // Empty squares skipped; partial squares collect only currently polluted eligible tiles.
+    // One polluted cell in the center square designates that grid square, then the cursor steps east.
     {
         const int mapW = 10;
         const int mapH = 7;
         const int size = 4;
         var polluted = new bool[mapW * mapH];
-        // Put two polluted cells in center-SE [5..8, 0..2] (step 2) and one in clipped east [9..9, 3..6] (step 6).
-        polluted[2 * mapW + 6] = true;
-        polluted[0 * mapW + 8] = true;
-        polluted[5 * mapW + 9] = true;
+        polluted[3 * mapW + 5] = true;
 
         var scanner = new TestAutoCleanScanner(mapW, polluted);
         AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
         int scanned = 0;
-
-        AutoCleanSweepOutcome outcome1 = AutoPollutionCleanupRules.StepSweep(
+        AutoCleanSweepOutcome outcome = AutoPollutionCleanupRules.StepSweep(
             ref cursor, ref scanned, mapW, mapH, size,
             AutoPollutionCleanupRules.MaxSearchCellsPerUpdate,
             AutoPollutionCleanupRules.MaxBatchAdditions,
             scanner);
 
-        Assert(outcome1 == AutoCleanSweepOutcome.FoundSquare, "Skips two empty squares and finds center-SE square");
-        Equal(2, scanner.Collected.Count, "Collects only the two polluted tiles in the center-SE square");
-        Assert(scanner.Collected.Contains((6, 2)) && scanner.Collected.Contains((8, 0)),
-            "Collected cells match the polluted cells in the center-SE square");
-        Assert(cursor == new AutoCleanCursor(1, 2), "Cursor advances to center-SW square after center-SE square");
-        Equal(0, scanned, "Scanned counter resets after finding a nonempty square");
-
-        // Next sweep skips center-SW, clipped-SW, clipped-NW and picks up clipped-NE [9..9, 3..6].
-        scanner.Collected.Clear();
-        AutoCleanSweepOutcome outcome2 = AutoPollutionCleanupRules.StepSweep(
-            ref cursor, ref scanned, mapW, mapH, size,
-            AutoPollutionCleanupRules.MaxSearchCellsPerUpdate,
-            AutoPollutionCleanupRules.MaxBatchAdditions,
-            scanner);
-
-        Assert(outcome2 == AutoCleanSweepOutcome.FoundSquare, "Finds clipped-NE square next");
-        Equal(1, scanner.Collected.Count, "Collects only the single polluted tile in clipped-NE square");
-        Assert(scanner.Collected.Contains((9, 5)), "Collected cell is (9, 5)");
-        Assert(cursor == new AutoCleanCursor(9, 2), "Cursor advances to clipped-SE square");
+        Assert(outcome == AutoCleanSweepOutcome.FoundSquare,
+            "One polluted center cell creates the center square");
+        Equal(1, scanner.Collected.Count, "Collects the single center cell");
+        Assert(scanner.Collected.Contains((5, 3)), "Collected cell is the map center");
+        Assert(cursor == new AutoCleanCursor(7, 4), "Cursor steps to the east grid square");
     }
 
-    // Bounded search defers the next square whole when it does not fit in remaining budget,
-    // resumes cleanly on the next update, and reports FullPassEmpty after scanning every square.
+    // Later pollution stays in its grid square. Neighbors in that square are included.
+    // A cell in another square waits.
     {
         const int mapW = 10;
         const int mapH = 7;
         const int size = 4;
-        var polluted = new bool[mapW * mapH]; // all clean
-        var scanner = new TestAutoCleanScanner(mapW, polluted);
+        var polluted = new bool[mapW * mapH];
+        polluted[3 * mapW + 8] = true; // east square [7..9, 1..4]
+        polluted[3 * mapW + 9] = true;
+        polluted[0 * mapW + 0] = true; // south-west square
 
+        var scanner = new TestAutoCleanScanner(mapW, polluted);
+        AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
+        int scanned = 0;
+        AutoCleanSweepOutcome outcome = AutoPollutionCleanupRules.StepSweep(
+            ref cursor, ref scanned, mapW, mapH, size, searchBudget: 100, maxAdditions: 1024, scanner);
+
+        Assert(outcome == AutoCleanSweepOutcome.FoundSquare, "Creates the east grid square");
+        Equal(2, scanner.Collected.Count, "Collects both polluted cells in the east square");
+        Assert(scanner.Collected.Contains((8, 3)) && scanner.Collected.Contains((9, 3)),
+            "Collected cells are (8, 3) and (9, 3)");
+        Assert(!scanner.Collected.Contains((0, 0)), "The south-west cell waits for its own grid square");
+        Assert(cursor == new AutoCleanCursor(7, 0), "Cursor steps to the south-east grid square");
+    }
+
+    // Cells inside a Polux radius do not create a square. One cell outside it does.
+    {
+        const int mapW = 10;
+        const int mapH = 7;
+        const int size = 4;
+        var polluted = new bool[mapW * mapH];
+        polluted[3 * mapW + 5] = true; // center square, inside the tree
+        polluted[3 * mapW + 6] = true;
+        polluted[3 * mapW + 8] = true; // east square
+
+        bool Excluded(int x, int z) => x >= 3 && x <= 6 && z >= 1 && z <= 4;
+
+        var scanner = new TestAutoCleanScanner(mapW, polluted, isExcluded: Excluded);
+        AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
+        int scanned = 0;
+        AutoCleanSweepOutcome outcome = AutoPollutionCleanupRules.StepSweep(
+            ref cursor, ref scanned, mapW, mapH, size, searchBudget: 100, maxAdditions: 1024, scanner);
+
+        Assert(outcome == AutoCleanSweepOutcome.FoundSquare,
+            "One eligible cell outside the Polux radius creates its grid square");
+        Equal(1, scanner.Collected.Count, "Collects only the cell outside the tree");
+        Assert(scanner.Collected.Contains((8, 3)), "Collected cell is (8, 3)");
+        Assert(cursor == new AutoCleanCursor(7, 0), "Cursor leaves the east grid square");
+    }
+
+    // A short budget defers the next whole square and a later pass finishes empty at the center.
+    {
+        const int mapW = 10;
+        const int mapH = 7;
+        const int size = 4;
+        var scanner = new TestAutoCleanScanner(mapW, new bool[mapW * mapH]);
         AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
         int scanned = 0;
 
-        // Budget 32 fits squares 0 (16 cells) and 1 (16 cells), defers square 2 (12 cells) whole.
         AutoCleanSweepOutcome step1 = AutoPollutionCleanupRules.StepSweep(
-            ref cursor, ref scanned, mapW, mapH, size,
-            searchBudget: 32, maxAdditions: 1024, scanner);
-        Assert(step1 == AutoCleanSweepOutcome.DeferredByBudget, "Defers square 2 when 0 budget remains");
-        Assert(cursor == new AutoCleanCursor(5, 2), "Cursor stays at deferred square 2 (center-SE)");
-        Equal(2, scanned, "Two squares counted toward the pass");
+            ref cursor, ref scanned, mapW, mapH, size, searchBudget: 16, maxAdditions: 1024, scanner);
+        Assert(step1 == AutoCleanSweepOutcome.DeferredByBudget, "Defers the east square after the center square");
+        Assert(cursor == new AutoCleanCursor(7, 4), "Cursor stays on the deferred east square");
+        Equal(1, scanned, "The center square counts toward the pass");
 
-        // Next update: budget 32 fits squares 2 (12), 3 (12), 4 (3), 5 (4) = 31 cells, defers square 6 (4).
         AutoCleanSweepOutcome step2 = AutoPollutionCleanupRules.StepSweep(
-            ref cursor, ref scanned, mapW, mapH, size,
-            searchBudget: 32, maxAdditions: 1024, scanner);
-        Assert(step2 == AutoCleanSweepOutcome.DeferredByBudget, "Defers square 6 when only 1 cell budget remains");
-        Assert(cursor == new AutoCleanCursor(9, 6), "Cursor stays at deferred square 6 (clipped-NE)");
-        Equal(6, scanned, "Six squares counted toward the pass");
-
-        // Third update finishes squares 6 (4) and 7 (3) and completes the full pass.
-        AutoCleanSweepOutcome step3 = AutoPollutionCleanupRules.StepSweep(
-            ref cursor, ref scanned, mapW, mapH, size,
-            searchBudget: 32, maxAdditions: 1024, scanner);
-        Assert(step3 == AutoCleanSweepOutcome.FullPassEmpty, "Reports FullPassEmpty after all 8 squares");
-        Assert(cursor == AutoPollutionCleanupRules.StartCursor(mapW, mapH, size), "Cursor wrapped back to center-NW");
-        Equal(0, scanned, "Scanned counter resets after full empty pass");
+            ref cursor, ref scanned, mapW, mapH, size, searchBudget: mapW * mapH, maxAdditions: 1024, scanner);
+        Assert(step2 == AutoCleanSweepOutcome.FullPassEmpty, "Reports FullPassEmpty after the remaining squares");
+        Assert(cursor == AutoPollutionCleanupRules.StartCursor(mapW, mapH, size),
+            "Cursor returns to the center square");
+        Equal(0, scanned, "The pass counter resets");
     }
 
-    // Wraparound picks up new pollution behind the cursor before declaring a full pass empty.
+    // An invalid cursor restarts on the center square and still finds later pollution.
     {
         const int mapW = 8;
         const int mapH = 8;
         const int size = 4;
         var polluted = new bool[mapW * mapH];
-        // Cursor is at center-SW square (0, 3) (last square of 2x2), pollution appears behind it in center-NW (0, 7).
-        polluted[7 * mapW + 1] = true;
+        polluted[7 * mapW + 7] = true;
 
         var scanner = new TestAutoCleanScanner(mapW, polluted);
-        AutoCleanCursor cursor = new AutoCleanCursor(0, 3);
+        AutoCleanCursor cursor = new AutoCleanCursor(100, -100);
         int scanned = 0;
-
         AutoCleanSweepOutcome outcome = AutoPollutionCleanupRules.StepSweep(
-            ref cursor, ref scanned, mapW, mapH, size,
-            searchBudget: 64, maxAdditions: 1024, scanner);
+            ref cursor, ref scanned, mapW, mapH, size, searchBudget: 256, maxAdditions: 1024, scanner);
 
-        Assert(outcome == AutoCleanSweepOutcome.FoundSquare, "Wraps around to find pollution behind cursor");
-        Equal(1, scanner.Collected.Count, "Finds the polluted tile in center-NW square after wrapping");
-        Assert(scanner.Collected.Contains((1, 7)), "Collected cell is (1, 7)");
-        Assert(cursor == new AutoCleanCursor(4, 7), "Cursor advances past center-NW square to center-NE square");
+        Assert(outcome == AutoCleanSweepOutcome.FoundSquare, "Invalid cursor restarts and finds the polluted cell");
+        Assert(scanner.Collected.Contains((7, 7)), "Collected cell is (7, 7)");
+        AutoCleanSquare northEast = new AutoCleanSquare(6, 7, 6, 7);
+        Assert(northEast.Contains(7, 7), "(7, 7) belongs to the north-east grid square");
     }
 
-    // Radial grove exclusions filter candidate cells and charge exclusion work to the budget.
+    // Radial grove exclusions still mark cells, and a single outside cell uses its grid square.
     {
         const int mapW = 12;
         const int mapH = 4;
         const int size = 4;
-        // centerX = 6, centerZ = 2 -> tiles:
-        // (0,0) [2..5, 2..3], (1,0) [6..9, 2..3], (1,-1) [6..9, 0..1], (0,-1) [2..5, 0..1], ...
+        // center = (6, 2), origin = (4, 0). Center square is [4..7, 0..3].
         var polluted = new bool[mapW * mapH];
-        polluted[2 * mapW + 3] = true; // inside tree radius in start square (0,0) [2..5, 2..3]
-        polluted[1 * mapW + 8] = true; // outside tree radius in square (1,-1) [6..9, 0..1]
+        polluted[2 * mapW + 5] = true; // inside the center square and the tree
+        polluted[1 * mapW + 8] = true; // east square [8..11, 0..3]
 
         var offsets = new List<(int dx, int dz)>
         {
             (0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)
         };
         var scratch = new bool[size * size];
+        AutoCleanSquare centerSquare = AutoPollutionCleanupRules.GetClippedSquare(
+            AutoPollutionCleanupRules.StartCursor(mapW, mapH, size), mapW, mapH, size);
+        Array.Clear(scratch, 0, scratch.Length);
+        AutoPollutionCleanupRules.MarkRadialExclusionsInSquare(scratch, centerSquare, 5, 2, offsets);
 
-        // Verify AABB intersection helper
-        AutoCleanSquare sq0 = new AutoCleanSquare(2, 5, 2, 3);
-        AutoCleanSquare sq2 = new AutoCleanSquare(6, 9, 0, 1);
-        Assert(AutoPollutionCleanupRules.SquareIntersectsBounds(sq0, 3, 2, 1),
-            "Tree at (3,2) radius 1 intersects square 0");
-        Assert(!AutoPollutionCleanupRules.SquareIntersectsBounds(sq2, 3, 2, 1),
-            "Tree at (3,2) radius 1 does not intersect square 2");
+        Assert(AutoPollutionCleanupRules.SquareIntersectsBounds(centerSquare, 5, 2, 1),
+            "Tree at (5,2) radius 1 intersects the center square");
 
-        var scanner = new TestAutoCleanScanner(
-            mapW,
-            polluted,
-            prepare: sq =>
-            {
-                Array.Clear(scratch, 0, sq.CellCount);
-                if (!AutoPollutionCleanupRules.SquareIntersectsBounds(sq, 3, 2, 1))
-                    return 0;
-                return AutoPollutionCleanupRules.MarkRadialExclusionsInSquare(scratch, sq, 3, 2, offsets);
-            },
-            isExcluded: localIndex => scratch[localIndex]);
+        bool Excluded(int x, int z)
+        {
+            if (!centerSquare.Contains(x, z))
+                return false;
+            int local = (z - centerSquare.MinZ) * centerSquare.Width + (x - centerSquare.MinX);
+            return scratch[local];
+        }
 
+        var scanner = new TestAutoCleanScanner(mapW, polluted, isExcluded: Excluded);
         AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
         int scanned = 0;
+        AutoCleanSweepOutcome outcome = AutoPollutionCleanupRules.StepSweep(
+            ref cursor, ref scanned, mapW, mapH, size, searchBudget: 64, maxAdditions: 1024, scanner);
 
-        // Budget 18: square 0 uses 8 + 5 (exclusion) = 13, leaving 5 < 8 -> defers square 1!
-        AutoCleanSweepOutcome step1 = AutoPollutionCleanupRules.StepSweep(
-            ref cursor, ref scanned, mapW, mapH, size,
-            searchBudget: 18, maxAdditions: 1024, scanner);
-        Assert(step1 == AutoCleanSweepOutcome.DeferredByBudget,
-            "Exclusion work cost reduces remaining budget and defers square 1");
-        Assert(cursor == new AutoCleanCursor(6, 5), "Square 0 was excluded and cursor advanced to square 1");
-        Equal(0, scanner.Collected.Count, "Excluded polluted cell in square 0 was not collected");
-
-        // Next update scans square 1 (empty) and finds square 2's unexcluded cell.
-        AutoCleanSweepOutcome step2 = AutoPollutionCleanupRules.StepSweep(
-            ref cursor, ref scanned, mapW, mapH, size,
-            searchBudget: 36, maxAdditions: 1024, scanner);
-        Assert(step2 == AutoCleanSweepOutcome.FoundSquare, "Finds unexcluded polluted cell in square 2");
-        Equal(1, scanner.Collected.Count, "Collects cell (8, 1)");
-        Assert(scanner.Collected.Contains((8, 1)), "Collected cell matches (8, 1)");
+        Assert(outcome == AutoCleanSweepOutcome.FoundSquare, "Finds the unexcluded polluted cell");
+        Equal(1, scanner.Collected.Count, "Collects only the cell outside the tree");
+        Assert(scanner.Collected.Contains((8, 1)), "Collected cell is (8, 1)");
+        Assert(cursor == new AutoCleanCursor(0, 3), "Cursor advances to the west grid square");
     }
 
     // ValidateOwnedIndices removes out-of-bounds and duplicate indices.
@@ -1417,33 +1399,48 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
         Equal(8 * mapW + 8, reps[2], "Pocket C representative is (8, 8)");
     }
 
-    // StepSweep stops with FoundHiddenOnlySquare when a square contains only fogged polluted cells,
-    // rather than skipping past it to later unfogged squares.
+    // Fog in the center square is handled there. A visible cell in the same square is
+    // designated with it. A visible cell in a later square waits.
     {
         const int mapW = 8;
-        const int mapH = 4;
+        const int mapH = 8;
         const int size = 4;
         bool[] polluted = new bool[mapW * mapH];
         bool[] fogged = new bool[mapW * mapH];
-        // Square 0 (x=0..3, z=0..3): only fogged polluted cell at (1, 2).
-        polluted[2 * mapW + 1] = true;
-        fogged[2 * mapW + 1] = true;
-        // Square 1 (x=4..7, z=0..3): unfogged polluted cell at (5, 2).
-        polluted[2 * mapW + 5] = true;
+        // Center square is [2..5, 2..5]. (4, 4) and (5, 4) are inside it. (7, 4) is east.
+        polluted[4 * mapW + 4] = true;
+        fogged[4 * mapW + 4] = true;
+        polluted[4 * mapW + 5] = true;
+        polluted[4 * mapW + 7] = true;
 
         var scanner = new TestAutoCleanScanner(mapW, polluted, fogged: fogged);
         AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
         int scanned = 0;
-
         AutoCleanSweepOutcome outcome = AutoPollutionCleanupRules.StepSweep(
-            ref cursor, ref scanned, mapW, mapH, size,
-            searchBudget: 64, maxAdditions: 1024, scanner);
+            ref cursor, ref scanned, mapW, mapH, size, searchBudget: 64, maxAdditions: 1024, scanner);
+
+        Assert(outcome == AutoCleanSweepOutcome.FoundSquare,
+            "Visible pollution inside the center square is designated");
+        Assert(scanner.Collected.Contains((5, 4)), "Collects the visible neighbor in the center square");
+        Assert(!scanner.Collected.Contains((7, 4)), "Does not take the east square's cell");
+        Assert(scanner.HiddenInCurrentSquare.Contains((4, 4)), "Records the hidden center cell");
+        Assert(cursor == new AutoCleanCursor(6, 5), "Cursor steps to the east grid square");
+
+        polluted = new bool[mapW * mapH];
+        fogged = new bool[mapW * mapH];
+        polluted[4 * mapW + 4] = true;
+        fogged[4 * mapW + 4] = true;
+        polluted[0 * mapW + 0] = true;
+        scanner = new TestAutoCleanScanner(mapW, polluted, fogged: fogged);
+        cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
+        scanned = 0;
+        outcome = AutoPollutionCleanupRules.StepSweep(
+            ref cursor, ref scanned, mapW, mapH, size, searchBudget: 64, maxAdditions: 1024, scanner);
         Assert(outcome == AutoCleanSweepOutcome.FoundHiddenOnlySquare,
-            "Stops on hidden-only square instead of skipping past it");
-        Equal(0, scanner.Collected.Count, "Does not collect fogged cell into unfogged batch");
-        Equal(1, scanner.HiddenInCurrentSquare.Count, "Records the hidden cell in square 0");
-        Assert(scanner.HiddenInCurrentSquare.Contains((1, 2)), "Hidden cell is (1, 2)");
-        Assert(cursor == new AutoCleanCursor(4, 5), "Advances cursor to square 1 for after hidden pocket clears");
+            "Stops on a hidden center square instead of skipping ahead");
+        Equal(0, scanner.Collected.Count, "Does not collect the fogged center cell");
+        Assert(scanner.HiddenInCurrentSquare.Contains((4, 4)), "Records the hidden center cell");
+        Assert(!scanner.Collected.Contains((0, 0)), "Does not designate the later square yet");
     }
 }
 
@@ -1458,48 +1455,46 @@ sealed class TestAutoCleanScanner : IAutoCleanSquareScanner
     private readonly int mapWidth;
     private readonly bool[] polluted;
     private readonly bool[] fogged;
-    private readonly Func<AutoCleanSquare, int> prepare;
-    private readonly Func<int, bool> isExcluded;
+    private readonly Func<int, int, bool> isExcluded;
 
     public readonly List<(int x, int z)> Collected = new List<(int x, int z)>();
     public readonly List<(int x, int z)> HiddenInCurrentSquare = new List<(int x, int z)>();
+    public int Classified;
 
     public TestAutoCleanScanner(
         int mapWidth,
         bool[] polluted,
-        Func<AutoCleanSquare, int> prepare = null,
-        Func<int, bool> isExcluded = null,
+        Func<int, int, bool> isExcluded = null,
         bool[] fogged = null)
     {
         this.mapWidth = mapWidth;
         this.polluted = polluted;
         this.fogged = fogged;
-        this.prepare = prepare;
         this.isExcluded = isExcluded;
     }
 
     public int PrepareSquare(AutoCleanSquare square)
     {
         HiddenInCurrentSquare.Clear();
-        return prepare != null ? prepare(square) : 0;
+        return 0;
     }
 
-    public bool IsCellEligible(int x, int z, int localIndex)
+    public AutoCleanCellKind ClassifyCell(int x, int z)
     {
-        if (isExcluded != null && isExcluded(localIndex))
-            return false;
+        Classified++;
+        if (isExcluded != null && isExcluded(x, z))
+            return AutoCleanCellKind.Ignore;
         int idx = z * mapWidth + x;
         if (!polluted[idx])
-            return false;
+            return AutoCleanCellKind.Ignore;
         if (fogged != null && fogged[idx])
-        {
-            HiddenInCurrentSquare.Add((x, z));
-            return false;
-        }
-        return true;
+            return AutoCleanCellKind.Hidden;
+        return AutoCleanCellKind.Eligible;
     }
 
     public void CollectCell(int x, int z) => Collected.Add((x, z));
+
+    public void RecordHiddenCell(int x, int z) => HiddenInCurrentSquare.Add((x, z));
 
     public bool HasHiddenCellsInCurrentSquare() => HiddenInCurrentSquare.Count > 0;
 }
