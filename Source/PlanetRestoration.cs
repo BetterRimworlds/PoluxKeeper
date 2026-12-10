@@ -420,6 +420,22 @@ public sealed class RestorationMapComponent : MapComponent
         Find.World?.GetComponent<PlanetRestoration>()
             ?.NoteRemoved(map.Tile, (float)cleaned / pollutable, now == 0);
     }
+
+    // One obliterated wastepack is worth the cells that pack would dissolve
+    // into. Ground cleaning already scored packs bagged on this map, so those
+    // packs are counted again here.
+    public void NoteAtomizedCells(int cells)
+    {
+        if (cells <= 0 || map?.pollutionGrid == null || map.Tile.Valid != true)
+            return;
+
+        int pollutable = map.pollutionGrid.AllPollutableCells.Count;
+        if (pollutable <= 0)
+            return;
+
+        Find.World?.GetComponent<PlanetRestoration>()
+            ?.NoteRemoved(map.Tile, (float)cells / pollutable, map.pollutionGrid.TotalPollution == 0);
+    }
 }
 
 // Tracks per-cell pollution transitions on a map:
@@ -477,5 +493,30 @@ internal static class PollutionGridSetPollutedPatch
             Map map = MapRef(__instance);
             map?.GetComponent<AutoPollutionCleanupMapComponent>()?.NoteCellPolluted(cell);
         }
+    }
+}
+
+// CompAtomizer.DoAtomize deletes one pack and leaves the pollution grid
+// unchanged, so the ground-cleanup sample never sees it.
+[HarmonyPatch(typeof(CompAtomizer), "DoAtomize")]
+internal static class CompAtomizerDoAtomizePatch
+{
+    public static void Postfix(CompAtomizer __instance)
+    {
+        if (__instance?.parent == null)
+            return;
+
+        ThingDef accepted = __instance.Props?.thingDef;
+        ThingDef wastepack = PoluxWasteUtility.WastepackDef;
+        if (accepted == null || wastepack == null || accepted != wastepack)
+            return;
+
+        int cells = PoluxWasteUtility.CellsPerDissolution;
+        if (cells <= 0)
+            return;
+
+        __instance.parent.MapHeld
+            ?.GetComponent<RestorationMapComponent>()
+            ?.NoteAtomizedCells(cells);
     }
 }
