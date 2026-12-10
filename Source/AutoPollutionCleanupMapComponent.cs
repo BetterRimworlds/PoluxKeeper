@@ -400,6 +400,11 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         if (IsToxicRainActive())
             return;
 
+        FogGrid fogGrid = map.fogGrid;
+        DestroyFoggedWastepacks(fogGrid);
+        ClearSparsePollutionInList(revealedHiddenCellIndices, pollutionGrid);
+        ClearSparsePollutionInList(activeBatchHiddenCellIndices, pollutionGrid);
+
         int totalPollution = pollutionGrid.TotalPollution;
 
         // Do not expand the cleaning area while any spawned wastepack is
@@ -414,8 +419,6 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         if (totalPollution > 0 && !HasWastepackStorageSpace())
             return;
 
-        FogGrid fogGrid = map.fogGrid;
-
         // Gate 4: no currently polluted cell anywhere in PollutionClear.
         // If all unfogged cells are clean and only hidden (fogged) polluted
         // cells remain, alert the player, highlight them in magenta, and keep
@@ -424,7 +427,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         {
             areaFoggedPollutedScratch.Clear();
             bool hasUnfoggedPolluted = InspectAreaPollution(
-                area, pollutionGrid, fogGrid, map.cellIndices, areaFoggedPollutedScratch);
+                area, pollutionGrid, fogGrid, map.cellIndices, map.Size.x, map.Size.z, areaFoggedPollutedScratch);
             if (hasUnfoggedPolluted)
             {
                 areaFoggedPollutedScratch.Clear();
@@ -581,6 +584,85 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         return false;
     }
 
+    private void DestroyFoggedWastepacks(FogGrid fogGrid)
+    {
+        if (fogGrid == null || map.listerThings == null)
+            return;
+
+        ThingDef wastepackDef = PoluxWasteUtility.WastepackDef;
+        if (wastepackDef == null)
+            return;
+
+        List<Thing> packs = map.listerThings.ThingsOfDef(wastepackDef);
+        if (packs == null || packs.Count == 0)
+            return;
+
+        for (int i = packs.Count - 1; i >= 0; i--)
+        {
+            Thing pack = packs[i];
+            if (pack == null || !pack.Spawned || pack.Map != map)
+                continue;
+
+            if (fogGrid.IsFogged(pack.Position))
+                pack.Destroy(DestroyMode.Vanish);
+        }
+    }
+
+    private void ClearSparsePollutionInList(
+        List<int> cellIndices, PollutionGrid pollutionGrid)
+    {
+        if (cellIndices == null || cellIndices.Count == 0)
+            return;
+
+        CellIndices indices = map.cellIndices;
+        int numGridCells = indices.NumGridCells;
+        int mapWidth = map.Size.x;
+        int mapHeight = map.Size.z;
+        int write = 0;
+
+        for (int read = 0; read < cellIndices.Count; read++)
+        {
+            int index = cellIndices[read];
+            if (index < 0 || index >= numGridCells)
+                continue;
+
+            IntVec3 cell = indices.IndexToCell(index);
+            if (!pollutionGrid.IsPolluted(cell))
+                continue;
+
+            if (CountPollutedIn3x3(pollutionGrid, cell.x, cell.z, mapWidth, mapHeight) < 4)
+            {
+                pollutionGrid.SetPolluted(cell, false);
+                continue;
+            }
+
+            cellIndices[write++] = index;
+        }
+
+        if (write < cellIndices.Count)
+            cellIndices.RemoveRange(write, cellIndices.Count - write);
+    }
+
+    private static int CountPollutedIn3x3(
+        PollutionGrid pollutionGrid, int x, int z, int mapWidth, int mapHeight)
+    {
+        int minX = x > 0 ? x - 1 : 0;
+        int maxX = x + 1 < mapWidth ? x + 1 : mapWidth - 1;
+        int minZ = z > 0 ? z - 1 : 0;
+        int maxZ = z + 1 < mapHeight ? z + 1 : mapHeight - 1;
+
+        int count = 0;
+        for (int nz = minZ; nz <= maxZ; nz++)
+        {
+            for (int nx = minX; nx <= maxX; nx++)
+            {
+                if (pollutionGrid.IsPolluted(new IntVec3(nx, 0, nz)))
+                    count++;
+            }
+        }
+        return count;
+    }
+
     private bool HasUnstoredWastepacks()
     {
         ThingDef wastepackDef = PoluxWasteUtility.WastepackDef;
@@ -609,12 +691,20 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         PollutionGrid pollutionGrid,
         FogGrid fogGrid,
         CellIndices indices,
+        int mapWidth,
+        int mapHeight,
         List<int> foggedPollutedOut)
     {
         foreach (IntVec3 cell in area.ActiveCells)
         {
             if (!pollutionGrid.IsPolluted(cell))
                 continue;
+
+            if (CountPollutedIn3x3(pollutionGrid, cell.x, cell.z, mapWidth, mapHeight) < 4)
+            {
+                pollutionGrid.SetPolluted(cell, false);
+                continue;
+            }
 
             if (fogGrid != null && fogGrid.IsFogged(cell))
                 foggedPollutedOut.Add(indices.CellToIndex(cell));
@@ -955,6 +1045,12 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             EnsureSquareExclusionsPrepared();
             if (squareHasExclusions && exclusionScratch[localIndex])
                 return false;
+        }
+
+        if (CountPollutedIn3x3(activePollutionGrid, x, z, map.Size.x, map.Size.z) < 4)
+        {
+            activePollutionGrid.SetPolluted(cell, false);
+            return false;
         }
 
         if (activeFogGrid != null && activeFogGrid.IsFogged(cell))
