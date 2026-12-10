@@ -257,6 +257,30 @@ internal static class ImperialPassengerAssistedUtility
         return found;
     }
 
+    internal static bool GroupHasAssistedLeft(Map map, int groupID)
+    {
+        if (map == null || groupID < 0)
+            return false;
+
+        var transporters = new List<CompTransporter>();
+        TransporterUtility.GetTransportersInGroup(groupID, map, transporters);
+        bool found = false;
+        for (int i = 0; i < transporters.Count; i++)
+        {
+            CompTransporter transporter = transporters[i];
+            if (transporter?.parent?
+                    .TryGetComp<CompImperialPassengerShuttle>() == null)
+                continue;
+            if (HasAssistedLeftToLoad(transporter))
+            {
+                found = true;
+                break;
+            }
+        }
+        transporters.Clear();
+        return found;
+    }
+
     internal static void TrySubdueHostilePassengers(
         CompImperialPassengerShuttle shuttle)
     {
@@ -398,6 +422,17 @@ internal static class ImperialPassengerAssistedUtility
                 if (pawn.CurJobDef == JobDefOf.EnterTransporter ||
                     pawn.CurJobDef == CarryJobDef)
                     continue;
+
+                // A recovered pawn who can carry should help with any remaining
+                // dependents rather than boarding first.
+                if (CanBeCarrier(pawn, map) &&
+                    HasAssistedLeftToLoad(transporter))
+                {
+                    if (TryFindCarryJob(pawn, transporter, out Job carryJob))
+                        pawn.jobs.TryTakeOrderedJob(carryJob, JobTag.Misc);
+                    continue;
+                }
+
                 if (!pawn.CanReach(
                         shuttle.parent, PathEndMode.Touch, Danger.Deadly))
                     continue;
@@ -729,6 +764,16 @@ internal static class ImperialShuttleEnterJobGiverPatch
 
         if (ImperialPassengerAssistedUtility.IsAssistedPassengerOnGroup(
                 pawn, groupID))
+        {
+            __result = null;
+            return false;
+        }
+
+        // Capable loaders stay outside until every assisted passenger is aboard.
+        if (pawn.Map != null &&
+            ImperialPassengerAssistedUtility.CanBeCarrier(pawn, pawn.Map) &&
+            ImperialPassengerAssistedUtility.GroupHasAssistedLeft(
+                pawn.Map, groupID))
         {
             __result = null;
             return false;
