@@ -525,7 +525,9 @@ public sealed class JobDriver_CarryPassengerToShuttle : JobDriver
 
     protected override IEnumerable<Toil> MakeNewToils()
     {
-        this.FailOnDespawnedOrNull(TargetIndex.A);
+        // Do not add a global FailOnDespawnedOrNull(TargetIndex.A): picking up
+        // the passenger despawns them into pawn.carryTracker, which would fail
+        // the carry toil immediately and loop the job in a single tick.
         this.FailOnDespawnedOrNull(TargetIndex.B);
         this.FailOn(() => !IsCarryStillValid());
 
@@ -545,8 +547,7 @@ public sealed class JobDriver_CarryPassengerToShuttle : JobDriver
         Toil gotoPassenger = Toils_Goto.GotoThing(
                 TargetIndex.A, PathEndMode.ClosestTouch,
                 canGotoSpawnedParent: true)
-            .FailOnDespawnedOrNull(TargetIndex.A)
-            .FailOn(() => !IsCarryStillValid());
+            .FailOnDespawnedOrNull(TargetIndex.A);
         yield return gotoPassenger;
 
         Toil pickUp = Toils_Haul.StartCarryThing(
@@ -556,16 +557,15 @@ public sealed class JobDriver_CarryPassengerToShuttle : JobDriver
             failIfStackCountLessThanJobCount: false,
             reserve: true,
             canTakeFromInventory: true);
-        pickUp.FailOn(() =>
-            pawn.carryTracker?.CarriedThing != Passenger &&
-            !IsCarryStillValid());
         yield return pickUp;
 
         yield return Toils_Haul.CarryHauledThingToContainer()
-            .FailOnDespawnedOrNull(TargetIndex.B);
+            .FailOnDespawnedOrNull(TargetIndex.B)
+            .FailOn(() => pawn.carryTracker?.CarriedThing != Passenger);
 
         yield return Toils_Haul.DepositHauledThingInContainer(
-            TargetIndex.B, TargetIndex.None);
+                TargetIndex.B, TargetIndex.None)
+            .FailOn(() => pawn.carryTracker?.CarriedThing != Passenger);
     }
 
     private bool IsCarryStillValid()
