@@ -8,9 +8,12 @@ pickup-and-load approach as prisoners. This includes babies, downed or otherwise
 immobile pawns, pawns having mental breaks, and pawns with Dementia—even when
 they are mobile and not currently having a mental break.
 
-Selecting a passenger authorizes assisted boarding. No separate toggle or manual
-arrest should be required. Carrying must not change faction, prisoner status,
-health conditions, or mental state.
+Selecting a passenger authorizes assisted boarding. For a passenger who is
+actively hostile or berserk, that authorization also permits the loaders to
+engage them physically and subdue them before carrying—boarding never begins by
+walking a carrier into an upright attacker. No separate toggle or manual arrest
+should be required. Carrying must not change faction, prisoner status, health
+conditions, or mental state.
 
 ## Current implementation
 
@@ -33,7 +36,8 @@ health conditions, or mental state.
 | --- | --- |
 | Healthy, mobile, able to follow instructions | Existing voluntary boarding |
 | Downed, unconscious, anesthetized, or incapable of walking | Carried aboard |
-| Active mental state, including violent breaks | Carried aboard without requiring recovery or arrest |
+| Nonviolent mental state (daze, wandering, confusion, etc.) | Carried aboard directly, without requiring recovery or arrest |
+| Hostile or berserk mental state | Physically engaged and subdued first, then carried aboard; no arrest |
 | Dementia, including between confusion episodes | Carried aboard |
 | Baby | Carried aboard |
 | Other cognitive condition preventing reliable boarding | Carried aboard using explicit, documented game predicates |
@@ -45,8 +49,10 @@ audit, and document which additional cognitive conditions qualify. Dementia and
 babies are explicit categories regardless of those capacity thresholds.
 
 “Like prisoners” describes the carrying workflow, not a change to passenger
-eligibility or social status. Retain existing ownership and quest-lodger rules.
-Only passengers selected on this shuttle's manifest may be collected.
+eligibility or social status. Subduing a hostile passenger likewise changes no
+status; it is ordinary combat that ends when the pawn is downed. Retain existing
+ownership and quest-lodger rules. Only passengers selected on this shuttle's
+manifest may be collected.
 
 ## Implementation plan
 
@@ -58,6 +64,10 @@ Only passengers selected on this shuttle's manifest may be collected.
 - Identify every guard that excludes mental-state pawns, mobile Dementia
   patients, or babies. Verify that both job selection and execution can handle
   them; removing only a selection filter is insufficient.
+- Inspect mental-state definitions and hostility handling to classify breaks
+  that can be picked up directly versus breaks that must be subdued first, and
+  audit the melee, downing, and rescue paths needed to subdue a hostile
+  passenger safely.
 - Check baby developmental-stage APIs and Dementia definitions by version/DLC.
   Use version guards and optional definition lookups where necessary.
 - Prefer reusing vanilla loading infrastructure with narrowly scoped patches.
@@ -68,6 +78,9 @@ Only passengers selected on this shuttle's manifest may be collected.
 
 - Add a shared predicate for an otherwise eligible passenger who needs carrying.
   Cover physical incapacity, active mental states, Dementia, and babies.
+- Within that predicate, distinguish passengers who can be picked up directly
+  (downed, nonviolent break, Dementia, baby) from those who must be subdued
+  first (actively hostile or berserk).
 - Keep passenger eligibility separate from the decision to carry.
 - Recheck live state when choosing a job, reserving, picking up, and loading.
 - Scope all behavior to this mod's passenger shuttle, including existing legacy
@@ -87,11 +100,15 @@ Only passengers selected on this shuttle's manifest may be collected.
   walk to the passenger, pick them up, carry them to the shuttle, and insert
   them using the normal transporter loading/notification path.
 - Support collection from beds and other valid resting locations.
-- Allow collection during mental breaks, including aggressive ones, without
-  ending the break or requiring the target to cooperate. Audit job cancellation,
-  hostility, reservation, and carry checks specifically for this case.
-- Preserve health, mental state, faction, guest status, and relationships.
-  Do not simulate arrest, sedation, or damage.
+- Allow collection during nonviolent mental breaks without ending the break or
+  requiring the target to cooperate. Audit job cancellation, reservation, and
+  carry checks specifically for this case.
+- Never begin a carry against an upright hostile or berserk pawn. Subdue them
+  physically first, as described below.
+- Preserve health, mental state, faction, guest status, and relationships. Do
+  not simulate arrest, sedation, or boarding-specific damage. Injuries caused
+  by physically subduing a hostile passenger are ordinary combat results and
+  must not be suppressed or healed by the boarding logic.
 - Prevent duplicate assignments and competition between walking and carrying
   jobs for the same passenger.
 - Keep enough capable loaders outside until all assisted passengers are loaded,
@@ -100,12 +117,38 @@ Only passengers selected on this shuttle's manifest may be collected.
   Report a meaningful blocked reason when there is no capable carrier or no
   reachable route; do not teleport passengers.
 
+#### Subduing hostile passengers
+
+- When a selected passenger is actively hostile or berserk, a capable colonist
+  must engage them physically and down them before any pickup attempt. Do not
+  send an unarmed carrier to grapple an upright attacker; use a drafted
+  response or the nearest capable fighter, then hand the downed pawn to the
+  carry job.
+- Prefer non-lethal engagement: melee, blunt, or unarmed force where practical.
+  Stop attacking as soon as the pawn is downed, and never execute or
+  deliberately finish a subdued passenger.
+- Hold the carry job, its reservations, and the walking job until the target is
+  downed or the break ends. A carrier must not path toward an active attacker or
+  compete with the responder for the same pawn.
+- Treat subduing as boarding logistics, not an arrest. Use no wardening, no
+  prisoner status, and no forced recovery; the mental state continues and may
+  resume when the pawn wakes.
+- If the passenger gets back up or the break restarts before pickup or loading,
+  re-engage and subdue them again before resuming the carry.
+- If the passenger dies during the engagement, cancel that passenger's boarding
+  cleanly, release reservations, reconcile the manifest, and do not block the
+  launch on a dead pawn beyond normal manifest reconciliation.
+- Handle the resulting injuries and downed state through normal game systems; a
+  passenger downed by the engagement is then carried like any other downed
+  passenger.
+
 ### 5. Handle interruptions and persistence
 
 - Handle deselection, cancellation, shuttle destruction or dismissal, service
   loss, passenger death, and changes in eligibility without losing a pawn.
 - If the passenger recovers before pickup, allow voluntary boarding where
-  appropriate. Recovery after pickup may finish the existing carry operation.
+  appropriate. If they come up hostile or the break restarts, subdue them before
+  resuming. Recovery after pickup may finish the existing carry operation.
 - Release reservations and safely place carried passengers when a job must end.
 - Use normal container ownership and loading notifications exactly once.
 - Verify save/load while approaching, carrying, and already loaded, including
@@ -127,14 +170,19 @@ Build all supported game versions, then run focused in-game scenarios:
 
 1. Select all with healthy adults, a downed adult, a baby, and a mobile colonist
    with Dementia. Everyone appears on the manifest and reaches the container.
-2. Repeat with nonviolent and violent mental breaks. Confirm physical carrying
-   succeeds and boarding does not cure the break or change prisoner status.
+2. Repeat with nonviolent and violent mental breaks. For a nonviolent break,
+   confirm direct carrying. For a berserk or hostile break, confirm a capable
+   colonist engages and downs the passenger first, that carrying starts only
+   after the passenger is downed, and that boarding neither cures the break nor
+   changes prisoner status. Confirm no execution and that the pawn is carried
+   normally after being subdued.
 3. Test an unconscious/anesthetized passenger, an immobile but conscious
    passenger, and eligible animals needing assistance.
 4. Select every capable loader as a passenger. Confirm they load dependents
    before boarding themselves, including with only one available loader.
-5. Test a passenger in bed, an unreachable passenger, no available carrier,
-   competing reservations, and multiple shuttles.
+5. Test a passenger in bed, an unreachable passenger, no available carrier, no
+   capable responder for a hostile passenger, competing reservations, and
+   multiple shuttles.
 6. Deselect or cancel during collection and carrying; destroy the shuttle or
    interrupt service. Confirm safe placement and clean reservations.
 7. Save and reload during carrying and after insertion. Confirm no duplicates,
@@ -150,6 +198,9 @@ Build all supported game versions, then run focused in-game scenarios:
 - Assisted boarding is enabled by default for selected qualifying passengers.
 - Babies, Dementia patients, and mental-state pawns are selectable and carried,
   alongside physically incapacitated passengers.
+- Actively hostile or berserk passengers are physically subdued by a capable
+  colonist before carrying; the carry job never starts against an upright
+  attacker.
 - No arrest, forced recovery, or manual workaround is required.
 - Selecting all colonists does not strand dependents after loaders board.
 - Cancellation, save/load, and travel preserve passengers and manifest integrity.
