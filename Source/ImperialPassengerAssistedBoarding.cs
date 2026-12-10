@@ -69,7 +69,9 @@ internal static class ImperialPassengerAssistedUtility
                 if (!(entry.things[j] is Pawn pawn))
                     continue;
                 if (!pawn.Dead && !pawn.Destroyed &&
-                    CompImperialPassengerShuttle.IsPassenger(pawn))
+                    CompImperialPassengerShuttle.IsPassenger(pawn) &&
+                    (pawn.Spawned || pawn.ParentHolder is Pawn_CarryTracker ||
+                     pawn.ParentHolder == transporter))
                     continue;
 
                 entry.things.RemoveAt(j);
