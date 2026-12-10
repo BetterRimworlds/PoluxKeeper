@@ -412,11 +412,23 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         }
     }
 
-    // Mobile animals can walk aboard even when every colonist is on the manifest.
-    // Downed animals and assisted passengers use the carry job instead.
+    // The vessel ticks rarely. Legacy facility comps may tick normally, so run
+    // the same boarding maintenance on both paths.
+    public override void CompTick()
+    {
+        base.CompTick();
+        if (parent.Spawned && parent.IsHashIntervalTick(120))
+            RunBoardingMaintenance();
+    }
+
     public override void CompTickRare()
     {
         base.CompTickRare();
+        RunBoardingMaintenance();
+    }
+
+    private void RunBoardingMaintenance()
+    {
         if (!parent.Spawned || !BoardingOperational || Transporter == null)
             return;
 
@@ -432,6 +444,8 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         if (!Transporter.AnythingLeftToLoad)
             return;
 
+        // Mobile animals can walk aboard even when every colonist is on the
+        // manifest. Downed animals and assisted passengers use the carry job.
         List<Pawn> animals = Transporter.leftToLoad
             .SelectMany(entry => entry.things.Take(
                 Math.Min(Math.Max(0, entry.CountToTransfer), entry.things.Count)))
