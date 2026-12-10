@@ -402,8 +402,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
         FogGrid fogGrid = map.fogGrid;
         DestroyFoggedWastepacks(fogGrid);
-        ClearSparsePollutionInList(revealedHiddenCellIndices, pollutionGrid);
-        ClearSparsePollutionInList(activeBatchHiddenCellIndices, pollutionGrid);
+        ClearSparsePollutionInList(revealedHiddenCellIndices, pollutionGrid, fogGrid);
+        ClearSparsePollutionInList(activeBatchHiddenCellIndices, pollutionGrid, fogGrid);
 
         int totalPollution = pollutionGrid.TotalPollution;
 
@@ -609,9 +609,9 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     }
 
     private void ClearSparsePollutionInList(
-        List<int> cellIndices, PollutionGrid pollutionGrid)
+        List<int> cellIndices, PollutionGrid pollutionGrid, FogGrid fogGrid)
     {
-        if (cellIndices == null || cellIndices.Count == 0)
+        if (fogGrid == null || cellIndices == null || cellIndices.Count == 0)
             return;
 
         CellIndices indices = map.cellIndices;
@@ -630,7 +630,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             if (!pollutionGrid.IsPolluted(cell))
                 continue;
 
-            if (CountPollutedIn3x3(pollutionGrid, cell.x, cell.z, mapWidth, mapHeight) < 4)
+            if (fogGrid.IsFogged(cell)
+                && CountPollutedIn3x3(pollutionGrid, cell.x, cell.z, mapWidth, mapHeight) < 4)
             {
                 pollutionGrid.SetPolluted(cell, false);
                 continue;
@@ -700,16 +701,20 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             if (!pollutionGrid.IsPolluted(cell))
                 continue;
 
-            if (CountPollutedIn3x3(pollutionGrid, cell.x, cell.z, mapWidth, mapHeight) < 4)
-            {
-                pollutionGrid.SetPolluted(cell, false);
-                continue;
-            }
-
             if (fogGrid != null && fogGrid.IsFogged(cell))
+            {
+                if (CountPollutedIn3x3(pollutionGrid, cell.x, cell.z, mapWidth, mapHeight) < 4)
+                {
+                    pollutionGrid.SetPolluted(cell, false);
+                    continue;
+                }
+
                 foggedPollutedOut.Add(indices.CellToIndex(cell));
+            }
             else
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -1047,14 +1052,14 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                 return false;
         }
 
-        if (CountPollutedIn3x3(activePollutionGrid, x, z, map.Size.x, map.Size.z) < 4)
-        {
-            activePollutionGrid.SetPolluted(cell, false);
-            return false;
-        }
-
         if (activeFogGrid != null && activeFogGrid.IsFogged(cell))
         {
+            if (CountPollutedIn3x3(activePollutionGrid, x, z, map.Size.x, map.Size.z) < 4)
+            {
+                activePollutionGrid.SetPolluted(cell, false);
+                return false;
+            }
+
             pendingSquareHiddenIndices.Add(activeCellIndices.CellToIndex(cell));
             return false;
         }
