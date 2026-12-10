@@ -44,6 +44,11 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxFarZoomMarkersHudTogglePatch));
         ApplyPatch(harmony, typeof(PoluxPipelineIdeoBuildPatch));
         ApplyPatch(harmony, typeof(ImperialShuttleSelectAllColonistsPatch));
+        ApplyPatch(harmony, typeof(ImperialShuttleIncludeAssistedPatch));
+        ApplyPatch(harmony, typeof(ImperialShuttleCarryJobGiverPatch));
+        ApplyPatch(harmony, typeof(ImperialShuttleEnterJobGiverPatch));
+        ApplyPatch(harmony, typeof(ImperialShuttleVanillaHaulFilterPatch));
+        ApplyPatch(harmony, typeof(ImperialShuttleAutoloadPatch));
 
         ApplyPatch(harmony, typeof(CompPollutionPumpSuccessPatch));
         ApplyPatch(harmony, typeof(PoluxFertilizerTerrainChangePatch));
