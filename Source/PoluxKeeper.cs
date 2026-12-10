@@ -54,6 +54,7 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxFertilizerTerrainChangePatch));
         ApplyPatch(harmony, typeof(PoluxFertilizerEdificeChangePatch));
         PollutionGridSetPollutedPatch.IsApplied = ApplyPatch(harmony, typeof(PollutionGridSetPollutedPatch));
+        ApplyPatch(harmony, typeof(CompAtomizerDoAtomizePatch));
     }
 
     private static bool ApplyPatch(Harmony harmony, Type patch)
