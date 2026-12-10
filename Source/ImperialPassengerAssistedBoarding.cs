@@ -248,6 +248,25 @@ internal static class ImperialPassengerAssistedUtility
         return false;
     }
 
+    internal static bool HasPendingCarryJob(Pawn pawn, Job candidate)
+    {
+        if (pawn?.jobs == null || candidate == null)
+            return false;
+        if (IsSameCarryJob(pawn.CurJob, candidate))
+            return true;
+        foreach (QueuedJob queued in pawn.jobs.jobQueue)
+        {
+            if (IsSameCarryJob(queued?.job, candidate))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsSameCarryJob(Job a, Job b) =>
+        a != null && b != null && a.def == b.def &&
+        a.targetA.Thing == b.targetA.Thing &&
+        a.targetB.Thing == b.targetB.Thing;
+
     internal static bool IsAssistedPassengerOnGroup(Pawn pawn, int groupID)
     {
         if (pawn?.Map == null || groupID < 0)
@@ -679,9 +698,10 @@ internal static class ImperialPassengerAssistedUtility
     }
 }
 
-// Carries one assisted passenger to the shuttle using vanilla's haul-to-container
-// toils, so the normal transporter notification path stays authoritative.
-public sealed class JobDriver_CarryPassengerToShuttle : JobDriver_HaulToContainer
+// Carries one assisted passenger to the shuttle with a dedicated toil chain.
+// Do not reuse JobDriver_HaulToContainer: its minifiable/uninstall and physical
+// interaction toils are built for items and fail immediately on pawns.
+public sealed class JobDriver_CarryPassengerToShuttle : JobDriver
 {
     private Pawn Passenger => job.targetA.Thing as Pawn;
     private Thing Shuttle => job.targetB.Thing;
@@ -701,6 +721,7 @@ public sealed class JobDriver_CarryPassengerToShuttle : JobDriver_HaulToContaine
         if (ImperialPassengerAssistedUtility.RequiresSubduing(passenger))
             return false;
 
+        job.count = 1;
         if (!pawn.Reserve(job.targetA, job, 1, -1, null, errorOnFailed))
             return false;
         if (!pawn.Reserve(
@@ -730,8 +751,30 @@ public sealed class JobDriver_CarryPassengerToShuttle : JobDriver_HaulToContaine
             }
         });
 
-        foreach (Toil toil in base.MakeNewToils())
-            yield return toil;
+        Toil gotoPassenger = Toils_Goto.GotoThing(
+                TargetIndex.A, PathEndMode.ClosestTouch,
+                canGotoSpawnedParent: true)
+            .FailOnDespawnedOrNull(TargetIndex.A)
+            .FailOn(() => !IsCarryStillValid());
+        yield return gotoPassenger;
+
+        Toil pickUp = Toils_Haul.StartCarryThing(
+            TargetIndex.A,
+            putRemainderInQueue: false,
+            subtractNumTakenFromJobCount: false,
+            failIfStackCountLessThanJobCount: false,
+            reserve: true,
+            canTakeFromInventory: true);
+        pickUp.FailOn(() =>
+            pawn.carryTracker?.CarriedThing != Passenger &&
+            !IsCarryStillValid());
+        yield return pickUp;
+
+        yield return Toils_Haul.CarryHauledThingToContainer()
+            .FailOnDespawnedOrNull(TargetIndex.B);
+
+        yield return Toils_Haul.DepositHauledThingInContainer(
+            TargetIndex.B, TargetIndex.None);
     }
 
     private bool IsCarryStillValid()
@@ -957,6 +1000,12 @@ internal static class ImperialShuttleCarryJobGiverPatch
         if (ImperialPassengerAssistedUtility.TryFindCarryJob(
                 pawn, transporters, out Job job, assigned))
         {
+            if (ImperialPassengerAssistedUtility.HasPendingCarryJob(pawn, job))
+            {
+                __result = null;
+                transporters.Clear();
+                return false;
+            }
             __result = job;
             transporters.Clear();
             return false;
