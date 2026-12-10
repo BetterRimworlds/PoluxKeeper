@@ -37,7 +37,8 @@ conditions, or mental state.
 | Healthy, mobile, able to follow instructions | Existing voluntary boarding |
 | Downed, unconscious, anesthetized, or incapable of walking | Carried aboard |
 | Nonviolent mental state (daze, wandering, confusion, etc.) | Carried aboard directly, without requiring recovery or arrest |
-| Hostile or berserk mental state | Physically engaged and subdued first, then carried aboard; no arrest |
+| Berserk mental state | Up to five highest-Melee colonists attack and down them first, then carried aboard; no arrest |
+| Other hostile mental state | Engaged and subdued as needed, then carried aboard; no arrest |
 | Dementia, including between confusion episodes | Carried aboard |
 | Baby | Carried aboard |
 | Other cognitive condition preventing reliable boarding | Carried aboard using explicit, documented game predicates |
@@ -59,8 +60,9 @@ manifest may be collected.
 ### 1. Audit supported vanilla loading paths
 
 - Inspect the actual referenced RimWorld assemblies for supported versions
-  1.2–1.6: manifest construction, transferability, prisoner/downed-pawn loading,
-  carrier work selection, pickup, and transporter insertion.
+  1.2–1.6, plus the full 1.7 source tree at `/code/Rimworld/rimworld17full/`:
+  manifest construction, transferability, prisoner/downed-pawn loading, carrier
+  work selection, pickup, melee response, and transporter insertion.
 - Identify every guard that excludes mental-state pawns, mobile Dementia
   patients, or babies. Verify that both job selection and execution can handle
   them; removing only a selection filter is insufficient.
@@ -68,6 +70,10 @@ manifest may be collected.
   that can be picked up directly versus breaks that must be subdued first, and
   audit the melee, downing, and rescue paths needed to subdue a hostile
   passenger safely.
+- Use `MentalState_Berserk`, `MentalStateDefOf.Berserk`, and `JobGiver_Berserk`
+  to confirm the berserk behavior: the pawn is force-hostile to everyone and
+  attacks with `JobDefOf.AttackMelee`. Recovery is random, and
+  `BerserkPermanent` never recovers, so subduing cannot be replaced by waiting.
 - Check baby developmental-stage APIs and Dementia definitions by version/DLC.
   Use version guards and optional definition lookups where necessary.
 - Prefer reusing vanilla loading infrastructure with narrowly scoped patches.
@@ -119,14 +125,25 @@ manifest may be collected.
 
 #### Subduing hostile passengers
 
-- When a selected passenger is actively hostile or berserk, a capable colonist
-  must engage them physically and down them before any pickup attempt. Do not
-  send an unarmed carrier to grapple an upright attacker; use a drafted
-  response or the nearest capable fighter, then hand the downed pawn to the
-  carry job.
-- Prefer non-lethal engagement: melee, blunt, or unarmed force where practical.
-  Stop attacking as soon as the pawn is downed, and never execute or
-  deliberately finish a subdued passenger.
+- For a berserk passenger, mount a focused melee response: choose up to five
+  capable colonists with the highest Melee skill (`SkillDefOf.Melee`) from the
+  whole colony, temporarily draft them if needed, and order them to attack the
+  berserker with `JobDefOf.AttackMelee`. Sort by Melee level descending (pawns
+  without a skills tracker count as 0), breaking ties by distance and current
+  health.
+- Use fewer than five when fewer are available, reachable, equipped, or not
+  already committed; never delay boarding waiting for a full five. Exclude the
+  berserker, downed or incapacitated pawns, babies, and pawns already in another
+  mental state from the responder pool. Do not send an unarmed carrier to
+  grapple an upright attacker.
+- Drop the attack orders as soon as the berserker is downed or the break ends,
+  restore any responder that the response drafted, and hand the downed pawn to
+  the carry job. Responders who are also selected passengers board after the
+  subduing is finished.
+- Prefer the least lethal available melee option (blunt or unarmed where
+  practical), but choose responders by Melee skill, not by weapon. Stop
+  attacking as soon as the pawn is downed, and never execute or deliberately
+  finish a subdued passenger.
 - Hold the carry job, its reservations, and the walking job until the target is
   downed or the break ends. A carrier must not path toward an active attacker or
   compete with the responder for the same pawn.
@@ -171,11 +188,12 @@ Build all supported game versions, then run focused in-game scenarios:
 1. Select all with healthy adults, a downed adult, a baby, and a mobile colonist
    with Dementia. Everyone appears on the manifest and reaches the container.
 2. Repeat with nonviolent and violent mental breaks. For a nonviolent break,
-   confirm direct carrying. For a berserk or hostile break, confirm a capable
-   colonist engages and downs the passenger first, that carrying starts only
-   after the passenger is downed, and that boarding neither cures the break nor
-   changes prisoner status. Confirm no execution and that the pawn is carried
-   normally after being subdued.
+   confirm direct carrying. For a berserk break, confirm that up to five of the
+   highest-Melee capable colonists attack and down the passenger, that fewer are
+   used when fewer qualify, that carrying starts only after the passenger is
+   downed, and that boarding neither cures the break nor changes prisoner
+   status. Confirm no execution, that attack orders stop on downing, and that
+   the pawn is carried normally after being subdued.
 3. Test an unconscious/anesthetized passenger, an immobile but conscious
    passenger, and eligible animals needing assistance.
 4. Select every capable loader as a passenger. Confirm they load dependents
@@ -198,9 +216,9 @@ Build all supported game versions, then run focused in-game scenarios:
 - Assisted boarding is enabled by default for selected qualifying passengers.
 - Babies, Dementia patients, and mental-state pawns are selectable and carried,
   alongside physically incapacitated passengers.
-- Actively hostile or berserk passengers are physically subdued by a capable
-  colonist before carrying; the carry job never starts against an upright
-  attacker.
+- Berserk passengers are met by up to five of the highest-Melee capable
+  colonists, with fewer when fewer qualify, and are downed before carrying; the
+  carry job never starts against an upright attacker.
 - No arrest, forced recovery, or manual workaround is required.
 - Selecting all colonists does not strand dependents after loaders board.
 - Cancellation, save/load, and travel preserve passengers and manifest integrity.
