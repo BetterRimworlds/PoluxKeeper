@@ -24,6 +24,7 @@ public class Settings : ModSettings
     public bool smartPollutionCleanup = true;
     public bool autoExpandPollutionClearArea = false;
     public int autoCleanSquareSize = AutoPollutionCleanupRules.DefaultSquareSize;
+    public int autoCleanCellsPerCleaner = AutoPollutionCleanupRules.DefaultMinCellsPerCleaner;
 
     public override void ExposeData()
     {
@@ -35,7 +36,9 @@ public class Settings : ModSettings
         Scribe_Values.Look(ref smartPollutionCleanup, "brw.BetterRimworlds.PoluxKeeper.smartPollutionCleanup", true);
         Scribe_Values.Look(ref autoExpandPollutionClearArea, "brw.BetterRimworlds.PoluxKeeper.autoExpandPollutionClearArea", false);
         Scribe_Values.Look(ref autoCleanSquareSize, "brw.BetterRimworlds.PoluxKeeper.autoCleanSquareSize", AutoPollutionCleanupRules.DefaultSquareSize);
+        Scribe_Values.Look(ref autoCleanCellsPerCleaner, "brw.BetterRimworlds.PoluxKeeper.autoCleanCellsPerCleaner", AutoPollutionCleanupRules.DefaultMinCellsPerCleaner);
         autoCleanSquareSize = AutoPollutionCleanupRules.ClampSquareSize(autoCleanSquareSize);
+        autoCleanCellsPerCleaner = AutoPollutionCleanupRules.ClampMinCellsPerCleaner(autoCleanCellsPerCleaner);
     }
 
     public void DoSettingsWindowContents(Rect inRect)
@@ -61,6 +64,14 @@ public class Settings : ModSettings
                 autoCleanSquareSize,
                 AutoPollutionCleanupRules.MinSquareSize,
                 AutoPollutionCleanupRules.MaxSquareSize)));
+        listing_Standard.Label(
+            "PoluxKeeper_AutoCleanCellsPerCleaner".Translate(autoCleanCellsPerCleaner),
+            tooltip: "PoluxKeeper_AutoCleanCellsPerCleanerDesc".Translate());
+        autoCleanCellsPerCleaner = AutoPollutionCleanupRules.ClampMinCellsPerCleaner(
+            Mathf.RoundToInt(listing_Standard.Slider(
+                autoCleanCellsPerCleaner,
+                AutoPollutionCleanupRules.MinCellsPerCleaner,
+                AutoPollutionCleanupRules.MaxCellsPerCleaner)));
 
         listing_Standard.End();
 

@@ -68,7 +68,8 @@ public enum AutoCleanSweepOutcome
     FoundSquare,
     FoundHiddenOnlySquare,
     DeferredByBudget,
-    FullPassEmpty
+    FullPassEmpty,
+    HitSolidBoundary
 }
 
 public interface IAutoCleanSquareScanner
@@ -81,8 +82,16 @@ public interface IAutoCleanSquareScanner
     // currently polluted and eligible for automatic designation.
     bool IsCellEligible(int x, int z, int localIndex);
 
-    // Collects an eligible cell for the current candidate square.
+    // Stages an eligible cell for the current candidate square.
     void CollectCell(int x, int z);
+
+    // Commits staged cells (and any hidden-cell records) from the current
+    // candidate square into the sweep's pending batch.
+    void CommitSquare();
+
+    // Discards staged cells (and any hidden-cell records) from the current
+    // candidate square.
+    void DiscardSquare();
 
     // Returns true when the current candidate square contained at least one
     // polluted cell hidden under fog of war (not excluded by a Polux tree).
@@ -97,6 +106,11 @@ public static class AutoPollutionCleanupRules
     public const int DefaultSquareSize = 16;
     public const int MinSquareSize = 4;
     public const int MaxSquareSize = 32;
+
+    public const int SolidRowThreshold = 6;
+    public const int DefaultMinCellsPerCleaner = 6;
+    public const int MinCellsPerCleaner = 0;
+    public const int MaxCellsPerCleaner = 36;
 
     public const int UpdateIntervalTicks = 2000;
     public const int DeferredSearchIntervalTicks = 30;
@@ -113,6 +127,29 @@ public static class AutoPollutionCleanupRules
         if (squareSize > MaxSquareSize)
             return MaxSquareSize;
         return squareSize;
+    }
+
+    public static int ClampMinCellsPerCleaner(int cellsPerCleaner)
+    {
+        if (cellsPerCleaner < MinCellsPerCleaner)
+            return MinCellsPerCleaner;
+        if (cellsPerCleaner > MaxCellsPerCleaner)
+            return MaxCellsPerCleaner;
+        return cellsPerCleaner;
+    }
+
+    public static int ComputeTargetPollutedCells(
+        int cleanerCount, int cellsPerCleaner, int maxBatchAdditions = MaxBatchAdditions)
+    {
+        if (maxBatchAdditions <= 0)
+            return 0;
+        if (cleanerCount <= 0 || cellsPerCleaner <= 0)
+            return 1;
+
+        long target = (long)cleanerCount * cellsPerCleaner;
+        if (target > maxBatchAdditions)
+            return maxBatchAdditions;
+        return (int)target;
     }
 
     public static AutoCleanCursor StartCursor(int mapWidth, int mapHeight, int squareSize = DefaultSquareSize)
@@ -451,10 +488,13 @@ public static class AutoPollutionCleanupRules
         }
     }
 
-    // Walks non-overlapping clipped squares starting from cursor until it finds
-    // the first nonempty square (unfogged or hidden-only), exhausts the
-    // per-update search budget (deferring the next square whole), or finishes a
-    // full pass with no eligible target.
+    // Walks non-overlapping clipped squares starting from cursor until it
+    // accumulates at least minTargetCells of scattered pollution (stopping
+    // before any solid row/column of solidRunThreshold consecutive polluted
+    // cells once scattered cells have been collected or when allowSolidSquare
+    // is false), collects a single solid square when starting fresh, exhausts
+    // the per-update search budget, or finishes a full pass with no eligible
+    // target.
     public static AutoCleanSweepOutcome StepSweep<TScanner>(
         ref AutoCleanCursor cursor,
         ref int scannedSquaresInPass,
@@ -463,7 +503,10 @@ public static class AutoPollutionCleanupRules
         int squareSize,
         int searchBudget,
         int maxAdditions,
-        TScanner scanner)
+        TScanner scanner,
+        int minTargetCells = 1,
+        int solidRunThreshold = SolidRowThreshold,
+        bool allowSolidSquare = true)
         where TScanner : IAutoCleanSquareScanner
     {
         if (mapWidth <= 0 || mapHeight <= 0 || maxAdditions <= 0)
@@ -485,53 +528,123 @@ public static class AutoPollutionCleanupRules
         else if (scannedSquaresInPass > totalSquares)
             scannedSquaresInPass = totalSquares;
 
+        int effectiveMinTarget = minTargetCells < 1
+            ? 1
+            : (minTargetCells > maxAdditions ? maxAdditions : minTargetCells);
+        int effectiveSolidRun = solidRunThreshold > 0
+            ? Math.Min(solidRunThreshold, size)
+            : int.MaxValue;
+
         int remainingBudget = searchBudget;
+        int totalCollected = 0;
+        int[] colRuns = new int[MaxSquareSize];
 
         while (scannedSquaresInPass < totalSquares)
         {
             AutoCleanSquare square = GetClippedSquare(cursor, mapWidth, mapHeight, size);
             if (square.CellCount > remainingBudget)
+            {
+                if (totalCollected > 0)
+                {
+                    scannedSquaresInPass = 0;
+                    return AutoCleanSweepOutcome.FoundSquare;
+                }
+
                 return AutoCleanSweepOutcome.DeferredByBudget;
+            }
 
             remainingBudget -= square.CellCount;
             int exclusionCost = scanner.PrepareSquare(square);
             if (exclusionCost > 0)
                 remainingBudget -= exclusionCost;
 
-            int collected = 0;
             int width = square.Width;
-            for (int z = square.MaxZ; z >= square.MinZ && collected < maxAdditions; z--)
+            Array.Clear(colRuns, 0, width);
+            int remainingCapacity = maxAdditions - totalCollected;
+            int squareCollected = 0;
+            bool hasSolidRun = false;
+            bool abortSolidSquare = false;
+            bool reachedCapacity = false;
+
+            for (int z = square.MaxZ; z >= square.MinZ && !abortSolidSquare && !reachedCapacity; z--)
             {
                 int rowOffset = (z - square.MinZ) * width;
-                for (int x = square.MinX; x <= square.MaxX && collected < maxAdditions; x++)
+                int rowRun = 0;
+                for (int x = square.MinX; x <= square.MaxX; x++)
                 {
-                    int localIndex = rowOffset + (x - square.MinX);
+                    int dx = x - square.MinX;
+                    int localIndex = rowOffset + dx;
                     if (scanner.IsCellEligible(x, z, localIndex))
                     {
-                        scanner.CollectCell(x, z);
-                        collected++;
+                        rowRun++;
+                        colRuns[dx]++;
+                        if (rowRun >= effectiveSolidRun || colRuns[dx] >= effectiveSolidRun)
+                        {
+                            hasSolidRun = true;
+                            if (totalCollected > 0 || !allowSolidSquare)
+                            {
+                                abortSolidSquare = true;
+                                break;
+                            }
+                        }
+
+                        if (squareCollected < remainingCapacity)
+                        {
+                            scanner.CollectCell(x, z);
+                            squareCollected++;
+                            if (squareCollected >= remainingCapacity && totalCollected == 0 && allowSolidSquare)
+                            {
+                                hasSolidRun = true;
+                                reachedCapacity = true;
+                                break;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        rowRun = 0;
+                        colRuns[dx] = 0;
                     }
                 }
             }
 
-            cursor = AdvanceCursor(cursor, mapWidth, mapHeight, size, out _);
-
-            if (collected > 0)
+            if (abortSolidSquare)
             {
+                scanner.DiscardSquare();
                 scannedSquaresInPass = 0;
-                return AutoCleanSweepOutcome.FoundSquare;
+                return totalCollected > 0
+                    ? AutoCleanSweepOutcome.FoundSquare
+                    : AutoCleanSweepOutcome.HitSolidBoundary;
             }
 
-            if (scanner.HasHiddenCellsInCurrentSquare())
+            cursor = AdvanceCursor(cursor, mapWidth, mapHeight, size, out _);
+            scannedSquaresInPass++;
+
+            if (squareCollected > 0)
             {
+                scanner.CommitSquare();
+                totalCollected += squareCollected;
+                if (hasSolidRun || totalCollected >= effectiveMinTarget || totalCollected >= maxAdditions)
+                {
+                    scannedSquaresInPass = 0;
+                    return AutoCleanSweepOutcome.FoundSquare;
+                }
+            }
+            else if (totalCollected == 0 && scanner.HasHiddenCellsInCurrentSquare())
+            {
+                scanner.CommitSquare();
                 scannedSquaresInPass = 0;
                 return AutoCleanSweepOutcome.FoundHiddenOnlySquare;
             }
-
-            scannedSquaresInPass++;
+            else
+            {
+                scanner.DiscardSquare();
+            }
         }
 
         scannedSquaresInPass = 0;
-        return AutoCleanSweepOutcome.FullPassEmpty;
+        return totalCollected > 0
+            ? AutoCleanSweepOutcome.FoundSquare
+            : AutoCleanSweepOutcome.FullPassEmpty;
     }
 }
