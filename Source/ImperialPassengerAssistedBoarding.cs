@@ -104,32 +104,41 @@ internal static class ImperialPassengerAssistedUtility
         return false;
     }
 
-    internal static bool HasAssistedLeftToLoad(CompTransporter transporter)
+    internal static int AssistedPassengerCount(CompTransporter transporter)
     {
         if (transporter?.leftToLoad == null)
-            return false;
+            return 0;
 
         CompImperialPassengerShuttle shuttle =
             transporter.parent?.TryGetComp<CompImperialPassengerShuttle>();
         if (shuttle == null)
-            return false;
+            return 0;
 
+        int assisted = 0;
         for (int i = 0; i < transporter.leftToLoad.Count; i++)
         {
             TransferableOneWay entry = transporter.leftToLoad[i];
-            if (entry?.things == null)
+            List<Thing> things = entry?.things;
+            if (things == null)
                 continue;
             int count = Math.Min(Math.Max(0, entry.CountToTransfer),
-                entry.things.Count);
+                things.Count);
             for (int j = 0; j < count; j++)
             {
-                if (entry.things[j] is Pawn pawn &&
-                    NeedsAssistance(pawn, shuttle))
-                    return true;
+                if (things[j] is Pawn pawn && NeedsAssistance(pawn, shuttle))
+                    assisted++;
             }
         }
-        return false;
+        return assisted;
     }
+
+    internal static bool HasAssistedLeftToLoad(CompTransporter transporter) =>
+        AssistedPassengerCount(transporter) > 0;
+
+    // One shuttle reservation slot per assisted passenger, so carriers can
+    // collect in parallel. StackCount_All skips the building's stack of 1.
+    internal static int ShuttleReserveSlots(CompTransporter transporter) =>
+        Math.Max(1, AssistedPassengerCount(transporter));
 
     internal static bool CanBeCarrier(Pawn pawn, Map map, bool forCombat = false)
     {
@@ -151,7 +160,8 @@ internal static class ImperialPassengerAssistedUtility
     }
 
     internal static bool TryFindCarryJob(
-        Pawn carrier, CompTransporter transporter, out Job job)
+        Pawn carrier, CompTransporter transporter, out Job job,
+        Pawn onlyPassenger = null)
     {
         job = null;
         if (transporter?.Map == null || transporter.parent == null)
@@ -170,7 +180,9 @@ internal static class ImperialPassengerAssistedUtility
             return false;
         if (carrier.carryTracker?.CarriedThing != null)
             return false;
-        if (!carrier.CanReserve(transporter.parent))
+        if (!carrier.CanReserve(
+                transporter.parent, ShuttleReserveSlots(transporter),
+                ReservationManager.StackCount_All))
             return false;
 
         Pawn best = null;
@@ -186,6 +198,8 @@ internal static class ImperialPassengerAssistedUtility
             for (int j = 0; j < count; j++)
             {
                 if (!(things[j] is Pawn passenger) || passenger == carrier)
+                    continue;
+                if (onlyPassenger != null && passenger != onlyPassenger)
                     continue;
                 if (!NeedsAssistance(passenger, shuttle))
                     continue;
@@ -218,14 +232,15 @@ internal static class ImperialPassengerAssistedUtility
     }
 
     internal static bool TryFindCarryJob(
-        Pawn carrier, List<CompTransporter> transporters, out Job job)
+        Pawn carrier, List<CompTransporter> transporters, out Job job,
+        Pawn onlyPassenger = null)
     {
         job = null;
         if (transporters == null)
             return false;
         for (int i = 0; i < transporters.Count; i++)
         {
-            if (TryFindCarryJob(carrier, transporters[i], out job))
+            if (TryFindCarryJob(carrier, transporters[i], out job, onlyPassenger))
                 return true;
         }
         return false;
@@ -255,6 +270,219 @@ internal static class ImperialPassengerAssistedUtility
         }
         transporters.Clear();
         return found;
+    }
+
+    // Keeps one capable colonist outside per assisted passenger and names the
+    // passenger that colonist should carry. Everyone else may board.
+    internal static bool TryGetReservedPassenger(
+        Pawn pawn, Map map, int groupID, out Pawn passenger)
+    {
+        passenger = null;
+        if (pawn == null || map == null || groupID < 0 || !CanBeCarrier(pawn, map))
+            return false;
+
+        var transporters = new List<CompTransporter>();
+        TransporterUtility.GetTransportersInGroup(groupID, map, transporters);
+
+        var assisted = new List<Pawn>();
+        CompImperialPassengerShuttle shuttle = null;
+        for (int i = 0; i < transporters.Count; i++)
+        {
+            CompTransporter transporter = transporters[i];
+            CompImperialPassengerShuttle found =
+                transporter?.parent?.TryGetComp<CompImperialPassengerShuttle>();
+            if (found == null)
+                continue;
+            shuttle ??= found;
+            AppendAssisted(transporter, found, assisted);
+        }
+
+        if (shuttle == null || assisted.Count == 0 || NeedsAssistance(pawn, shuttle))
+        {
+            transporters.Clear();
+            return false;
+        }
+
+        Pawn committed = CommittedPassenger(pawn, assisted);
+        if (committed != null)
+        {
+            passenger = committed;
+            transporters.Clear();
+            return true;
+        }
+
+        var claimedPassengers = new HashSet<Pawn>();
+        var claimedCarriers = new HashSet<Pawn>();
+        IReadOnlyList<Pawn> spawned = map.mapPawns.AllPawnsSpawned;
+        for (int i = 0; i < spawned.Count; i++)
+        {
+            Pawn other = spawned[i];
+            Pawn taken = CommittedPassenger(other, assisted);
+            if (taken == null)
+                continue;
+            claimedPassengers.Add(taken);
+            claimedCarriers.Add(other);
+        }
+
+        var open = new List<Pawn>();
+        for (int i = 0; i < assisted.Count; i++)
+        {
+            Pawn candidate = assisted[i];
+            if (!candidate.Spawned || candidate.Map != map)
+                continue;
+            if (claimedPassengers.Contains(candidate))
+                continue;
+            open.Add(candidate);
+        }
+        if (open.Count == 0)
+        {
+            transporters.Clear();
+            return false;
+        }
+
+        var candidates = new List<Pawn>();
+        for (int i = 0; i < spawned.Count; i++)
+        {
+            Pawn candidate = spawned[i];
+            if (claimedCarriers.Contains(candidate))
+                continue;
+            // A colonist already holding something else cannot start a carry, so
+            // reserving them would leave the passenger waiting.
+            if (candidate.carryTracker?.CarriedThing != null)
+                continue;
+            if (!IsReserveCandidate(candidate, map, groupID, transporters, shuttle))
+                continue;
+            candidates.Add(candidate);
+        }
+        if (!candidates.Contains(pawn))
+        {
+            transporters.Clear();
+            return false;
+        }
+
+        var usedCarriers = new HashSet<Pawn>();
+        var usedPassengers = new HashSet<Pawn>();
+        Pawn assigned = null;
+        while (usedPassengers.Count < open.Count &&
+               usedCarriers.Count < candidates.Count)
+        {
+            Pawn bestPassenger = null;
+            Pawn bestCarrier = null;
+            int bestDistance = int.MaxValue;
+            int bestPassengerId = int.MaxValue;
+            int bestCarrierId = int.MaxValue;
+            for (int i = 0; i < open.Count; i++)
+            {
+                Pawn target = open[i];
+                if (usedPassengers.Contains(target))
+                    continue;
+                for (int j = 0; j < candidates.Count; j++)
+                {
+                    Pawn candidate = candidates[j];
+                    if (usedCarriers.Contains(candidate))
+                        continue;
+                    int distance = target.Position.DistanceToSquared(candidate.Position);
+                    int passengerId = target.thingIDNumber;
+                    int carrierId = candidate.thingIDNumber;
+                    if (distance < bestDistance ||
+                        (distance == bestDistance && passengerId < bestPassengerId) ||
+                        (distance == bestDistance && passengerId == bestPassengerId &&
+                         carrierId < bestCarrierId))
+                    {
+                        bestPassenger = target;
+                        bestCarrier = candidate;
+                        bestDistance = distance;
+                        bestPassengerId = passengerId;
+                        bestCarrierId = carrierId;
+                    }
+                }
+            }
+            if (bestCarrier == null)
+                break;
+
+            usedCarriers.Add(bestCarrier);
+            usedPassengers.Add(bestPassenger);
+            if (bestCarrier == pawn)
+                assigned = bestPassenger;
+        }
+
+        transporters.Clear();
+        if (assigned == null)
+            return false;
+        passenger = assigned;
+        return true;
+    }
+
+    private static void AppendAssisted(
+        CompTransporter transporter, CompImperialPassengerShuttle shuttle,
+        List<Pawn> assisted)
+    {
+        if (transporter?.leftToLoad == null)
+            return;
+
+        for (int i = 0; i < transporter.leftToLoad.Count; i++)
+        {
+            TransferableOneWay entry = transporter.leftToLoad[i];
+            List<Thing> things = entry?.things;
+            if (things == null)
+                continue;
+            int count = Math.Min(Math.Max(0, entry.CountToTransfer),
+                things.Count);
+            for (int j = 0; j < count; j++)
+            {
+                if (things[j] is Pawn pawn &&
+                    NeedsAssistance(pawn, shuttle) &&
+                    !assisted.Contains(pawn))
+                    assisted.Add(pawn);
+            }
+        }
+    }
+
+    private static bool IsReserveCandidate(
+        Pawn pawn, Map map, int groupID, List<CompTransporter> transporters,
+        CompImperialPassengerShuttle shuttle)
+    {
+        if (!CanBeCarrier(pawn, map) || NeedsAssistance(pawn, shuttle))
+            return false;
+        if (pawn.mindState?.duty?.transportersGroup == groupID)
+            return true;
+
+        for (int i = 0; i < transporters.Count; i++)
+        {
+            if (IsSelectedInLeftToLoad(transporters[i], pawn))
+                return true;
+        }
+        return false;
+    }
+
+    private static Pawn CommittedPassenger(Pawn carrier, List<Pawn> assisted)
+    {
+        if (carrier?.carryTracker?.CarriedThing is Pawn carried &&
+            assisted.Contains(carried))
+            return carried;
+
+        Pawn current = TargetedPassenger(carrier?.CurJob, assisted);
+        if (current != null)
+            return current;
+
+        if (carrier?.jobs?.jobQueue == null)
+            return null;
+        foreach (QueuedJob queued in carrier.jobs.jobQueue)
+        {
+            Pawn waiting = TargetedPassenger(queued?.job, assisted);
+            if (waiting != null)
+                return waiting;
+        }
+        return null;
+    }
+
+    private static Pawn TargetedPassenger(Job job, List<Pawn> assisted)
+    {
+        if (job == null || CarryJobDef == null || job.def != CarryJobDef)
+            return null;
+        return job.targetA.Thing is Pawn pawn && assisted.Contains(pawn)
+            ? pawn
+            : null;
     }
 
     internal static void TrySubdueHostilePassengers(
@@ -398,6 +626,19 @@ internal static class ImperialPassengerAssistedUtility
                 if (pawn.CurJobDef == JobDefOf.EnterTransporter ||
                     pawn.CurJobDef == CarryJobDef)
                     continue;
+
+                // One recovered carrier stays per remaining dependent. Surplus
+                // recovered pawns board instead of waiting with nothing to carry.
+                if (CanBeCarrier(pawn, map) &&
+                    transporter.groupID >= 0 &&
+                    TryGetReservedPassenger(
+                        pawn, map, transporter.groupID, out Pawn assigned))
+                {
+                    if (TryFindCarryJob(pawn, transporter, out Job carryJob, assigned))
+                        pawn.jobs.TryTakeOrderedJob(carryJob, JobTag.Misc);
+                    continue;
+                }
+
                 if (!pawn.CanReach(
                         shuttle.parent, PathEndMode.Touch, Danger.Deadly))
                     continue;
@@ -460,7 +701,10 @@ public sealed class JobDriver_CarryPassengerToShuttle : JobDriver_HaulToContaine
 
         if (!pawn.Reserve(job.targetA, job, 1, -1, null, errorOnFailed))
             return false;
-        if (!pawn.Reserve(job.targetB, job, 1, 1, null, errorOnFailed))
+        if (!pawn.Reserve(
+                job.targetB, job,
+                ImperialPassengerAssistedUtility.ShuttleReserveSlots(Transporter),
+                ReservationManager.StackCount_All, null, errorOnFailed))
             return false;
         return true;
     }
@@ -650,8 +894,8 @@ internal static class ImperialShuttleIncludeAssistedPatch
 }
 
 // The lord's load giver is the earliest point where a selected colonist looks
-// for boarding work. Give it assisted-carry jobs before vanilla can send it to
-// the ramp, and make it wait while assisted passengers are still pending.
+// for boarding work. Reserved carriers receive assisted-carry jobs before
+// vanilla can send them to the ramp. One carrier stays per assisted passenger.
 [HarmonyPatch(typeof(JobGiver_LoadTransporters), "TryGiveJob")]
 internal static class ImperialShuttleCarryJobGiverPatch
 {
@@ -701,8 +945,15 @@ internal static class ImperialShuttleCarryJobGiverPatch
             return true;
         }
 
+        if (!ImperialPassengerAssistedUtility.TryGetReservedPassenger(
+                pawn, pawn.Map, groupID, out Pawn assigned))
+        {
+            transporters.Clear();
+            return true;
+        }
+
         if (ImperialPassengerAssistedUtility.TryFindCarryJob(
-                pawn, transporters, out Job job))
+                pawn, transporters, out Job job, assigned))
         {
             __result = job;
             transporters.Clear();
@@ -733,12 +984,21 @@ internal static class ImperialShuttleEnterJobGiverPatch
             __result = null;
             return false;
         }
+
+        // One capable colonist stays outside per assisted passenger.
+        if (pawn.Map != null &&
+            ImperialPassengerAssistedUtility.TryGetReservedPassenger(
+                pawn, pawn.Map, groupID, out _))
+        {
+            __result = null;
+            return false;
+        }
         return true;
     }
 }
 
-// Keep vanilla's hauling path away from assisted passengers so there is exactly
-// one collection workflow and one reservation owner at a time.
+// Keep vanilla's hauling path away from assisted passengers so each one keeps
+// a single carrier.
 [HarmonyPatch(typeof(LoadTransportersJobUtility), nameof(LoadTransportersJobUtility.FindThingToLoad))]
 internal static class ImperialShuttleVanillaHaulFilterPatch
 {
