@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <WorkGiverDef MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_LoadImperialPassengers</defName>
+    <label>carry assisted passengers to the Imperial shuttle</label>
+    <giverClass>BetterRimworlds.PoluxKeeper.WorkGiver_LoadImperialPassengers</giverClass>
+    <workType>Hauling</workType>
+    <priorityInType>60</priorityInType>
+    <verb>carry</verb>
+    <gerund>carrying</gerund>
+    <requiredCapacities>
+      <li>Manipulation</li>
+    </requiredCapacities>
+    <directOrderable>true</directOrderable>
+  </WorkGiverDef>
+
+</Defs>

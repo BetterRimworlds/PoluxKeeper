@@ -30,6 +30,17 @@ conditions, or mental state.
   Assisted boarding must use the normal loading notifications to keep these
   synchronized.
 
+## Implementation notes (1.6/1.7)
+
+- `Source/ImperialPassengerAssistedBoarding.cs` contains the assisted-needs
+  predicate, the carry job, the Hauling work giver, and the scoped Harmony
+  patches for manifest inclusion, the loading-lord job givers, the vanilla haul
+  filter, and autoload suppression.
+- `CompImperialPassengerShuttle.CompTickRare` runs the hostile-passenger
+  response and the recovered-passenger fallback.
+- New defs: `PoluxKeeper_CarryPassengerToShuttle` and
+  `PoluxKeeper_LoadImperialPassengers`.
+
 ## Intended behavior
 
 | Passenger state | Boarding behavior |
@@ -37,7 +48,7 @@ conditions, or mental state.
 | Healthy, mobile, able to follow instructions | Existing voluntary boarding |
 | Downed, unconscious, anesthetized, or incapable of walking | Carried aboard |
 | Nonviolent mental state (daze, wandering, confusion, etc.) | Carried aboard directly, without requiring recovery or arrest |
-| Berserk mental state | Up to five highest-Melee colonists attack and down them first, then carried aboard; no arrest |
+| Berserk mental state | Up to five highest-Melee colonists attack and down them first, then carried aboard; no arrest. Downing normally ends the break through vanilla `recoverFromDowned` |
 | Other hostile mental state | Engaged and subdued as needed, then carried aboard; no arrest |
 | Dementia, including between confusion episodes | Carried aboard |
 | Baby | Carried aboard |
@@ -60,7 +71,7 @@ manifest may be collected.
 ### 1. Audit supported vanilla loading paths
 
 - Inspect the actual referenced RimWorld assemblies for supported versions
-  1.2–1.6, plus the full 1.7 source tree at `/code/Rimworld/rimworld17full/`:
+  1.6–1.7, plus the full 1.7 source tree at `/code/Rimworld/rimworld17full/`:
   manifest construction, transferability, prisoner/downed-pawn loading, carrier
   work selection, pickup, melee response, and transporter insertion.
 - Identify every guard that excludes mental-state pawns, mobile Dementia
@@ -127,19 +138,18 @@ manifest may be collected.
 
 - For a berserk passenger, mount a focused melee response: choose up to five
   capable colonists with the highest Melee skill (`SkillDefOf.Melee`) from the
-  whole colony, temporarily draft them if needed, and order them to attack the
-  berserker with `JobDefOf.AttackMelee`. Sort by Melee level descending (pawns
-  without a skills tracker count as 0), breaking ties by distance and current
-  health.
+  whole colony and order them to attack the berserker with
+  `JobDefOf.AttackMelee`. Drafting is not required; the ordered job is enough.
+  Sort by Melee level descending (pawns without a skills tracker count as 0),
+  breaking ties by distance and current health.
 - Use fewer than five when fewer are available, reachable, equipped, or not
   already committed; never delay boarding waiting for a full five. Exclude the
   berserker, downed or incapacitated pawns, babies, and pawns already in another
   mental state from the responder pool. Do not send an unarmed carrier to
   grapple an upright attacker.
 - Drop the attack orders as soon as the berserker is downed or the break ends,
-  restore any responder that the response drafted, and hand the downed pawn to
-  the carry job. Responders who are also selected passengers board after the
-  subduing is finished.
+  and hand the downed pawn to the carry job. Responders who are also selected
+  passengers board after the subduing is finished.
 - Prefer the least lethal available melee option (blunt or unarmed where
   practical), but choose responders by Melee skill, not by weapon. Stop
   attacking as soon as the pawn is downed, and never execute or deliberately
@@ -148,8 +158,10 @@ manifest may be collected.
   downed or the break ends. A carrier must not path toward an active attacker or
   compete with the responder for the same pawn.
 - Treat subduing as boarding logistics, not an arrest. Use no wardening, no
-  prisoner status, and no forced recovery; the mental state continues and may
-  resume when the pawn wakes.
+  prisoner status, and no forced recovery. Downing normally ends the mental
+  state through vanilla `recoverFromDowned`; boarding adds no additional cure.
+  If a version or mod leaves the state active, it may resume when the pawn
+  wakes.
 - If the passenger gets back up or the break restarts before pickup or loading,
   re-engage and subdue them again before resuming the carry.
 - If the passenger dies during the engagement, cancel that passenger's boarding
@@ -191,9 +203,9 @@ Build all supported game versions, then run focused in-game scenarios:
    confirm direct carrying. For a berserk break, confirm that up to five of the
    highest-Melee capable colonists attack and down the passenger, that fewer are
    used when fewer qualify, that carrying starts only after the passenger is
-   downed, and that boarding neither cures the break nor changes prisoner
-   status. Confirm no execution, that attack orders stop on downing, and that
-   the pawn is carried normally after being subdued.
+   downed, and that boarding does not add a cure beyond the normal downing
+   recovery or change prisoner status. Confirm no execution, that attack orders
+   stop on downing, and that the pawn is carried normally after being subdued.
 3. Test an unconscious/anesthetized passenger, an immobile but conscious
    passenger, and eligible animals needing assistance.
 4. Select every capable loader as a passenger. Confirm they load dependents
@@ -218,7 +230,8 @@ Build all supported game versions, then run focused in-game scenarios:
   alongside physically incapacitated passengers.
 - Berserk passengers are met by up to five of the highest-Melee capable
   colonists, with fewer when fewer qualify, and are downed before carrying; the
-  carry job never starts against an upright attacker.
+  carry job never starts against an upright attacker. Downing may end the break
+  through vanilla `recoverFromDowned`, but boarding adds no cure of its own.
 - No arrest, forced recovery, or manual workaround is required.
 - Selecting all colonists does not strand dependents after loaders board.
 - Cancellation, save/load, and travel preserve passengers and manifest integrity.

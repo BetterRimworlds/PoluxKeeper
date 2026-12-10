@@ -123,6 +123,8 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
         }
     }
 
+    internal bool BoardingOperational => CanOperateHere && ServiceAvailable;
+
     internal static bool IsPassenger(Thing thing) =>
         thing is Pawn pawn && !pawn.Dead && pawn.Faction == Faction.OfPlayer &&
         (pawn.IsFreeColonist && !pawn.IsQuestLodger() ||
@@ -359,7 +361,15 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
             Transporter.innerContainer.Any(thing => !IsPassenger(thing) &&
                 thing.def.defName != PoluxSeedDefName &&
                 thing.def.defName != FertilizerPackDefName && !IsMeal(thing)))
+        {
+            if (ImperialPassengerAssistedUtility.HasAssistedLeftToLoad(Transporter))
+            {
+                if (!ImperialPassengerAssistedUtility.HasAnyCapableCarrier(this))
+                    return "PoluxKeeper_Shuttle_NoCarrier".Translate();
+                return "PoluxKeeper_Shuttle_WaitForAssisted".Translate();
+            }
             return "PoluxKeeper_Shuttle_WaitForPassengers".Translate();
+        }
         if (IsVessel
             ? GenAdj.OccupiedRect(parent.Position, parent.Rotation, parent.def.size).Any(c => c.Roofed(parent.Map))
             : !TryFindLandingCell(parent.Map, parent.Position, out _))
@@ -403,13 +413,28 @@ public sealed class CompImperialPassengerShuttle : CompShuttle
     }
 
     // Mobile animals can walk aboard even when every colonist is on the manifest.
-    // Downed animals still use the vanilla hauling job.
+    // Downed animals and assisted passengers use the carry job instead.
     public override void CompTickRare()
     {
-        if (!CanOperateHere || !ServiceAvailable || Transporter == null || !Transporter.AnythingLeftToLoad)
+        base.CompTickRare();
+        if (!parent.Spawned || !BoardingOperational || Transporter == null)
             return;
 
-        List<Pawn> animals = Transporter.leftToLoad.SelectMany(entry => entry.things)
+        // A dead or destroyed passenger must not leave a stale launch block.
+        ImperialPassengerAssistedUtility.PruneLostPassengers(Transporter);
+
+        // Hostile passengers must be downed before a carrier can collect them.
+        ImperialPassengerAssistedUtility.TrySubdueHostilePassengers(this);
+
+        // A passenger who recovers before pickup may walk aboard instead.
+        ImperialPassengerAssistedUtility.TryBoardRecoveredPassengers(this);
+
+        if (!Transporter.AnythingLeftToLoad)
+            return;
+
+        List<Pawn> animals = Transporter.leftToLoad
+            .SelectMany(entry => entry.things.Take(
+                Math.Min(Math.Max(0, entry.CountToTransfer), entry.things.Count)))
             .OfType<Pawn>().Where(p => p.RaceProps.Animal && p.Map == parent.Map &&
                 !p.Downed && !p.InMentalState && p.CurJobDef != BoardAnimalJob && IsPassenger(p))
             .Distinct()
