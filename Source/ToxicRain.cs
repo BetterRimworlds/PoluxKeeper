@@ -745,7 +745,10 @@ public class GameCondition_ToxicRain : GameCondition_ForceWeather
         {
             bool cycleFinished = record.AdvanceNormalCycle(1);
             packsDropped = record.PacksDroppedThisVisit;
-            if (rainDays == 0 && cycleFinished && TicksPassed < Duration)
+            // The cycle also finishes when the bordering tiles run dry, not just
+            // when a full-day storm spends its budget. End with it: the day-based
+            // roll only sets the rainy-weather ceiling, not a minimum run length.
+            if (cycleFinished && TicksPassed < Duration)
                 Duration = TicksPassed;
         }
 
