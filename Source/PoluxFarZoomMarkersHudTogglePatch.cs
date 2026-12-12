@@ -22,11 +22,14 @@ namespace BetterRimworlds.PoluxKeeper;
 internal static class PoluxFarZoomMarkersHudTogglePatch
 {
     private const string PoluxTreeDefName = "Plant_TreePolux";
+    private const string WastepackDefName = "Wastepack";
     private static readonly Texture2D cachedIcon;
+    private static readonly Texture2D cachedPollutionHudIcon;
 
     static PoluxFarZoomMarkersHudTogglePatch()
     {
         cachedIcon = DefDatabase<ThingDef>.GetNamedSilentFail(PoluxTreeDefName)?.uiIcon;
+        cachedPollutionHudIcon = DefDatabase<ThingDef>.GetNamedSilentFail(WastepackDefName)?.uiIcon;
     }
 
     private static void Postfix(WidgetRow row, bool worldView)
@@ -39,10 +42,21 @@ internal static class PoluxFarZoomMarkersHudTogglePatch
             ResolveIcon(),
             "PoluxKeeper_ShowMarkers".Translate(),
             SoundDefOf.Mouseover_ButtonToggle);
+
+        row.ToggleableIcon(
+            ref PoluxKeeper.Settings.showPollutionHud,
+            ResolvePollutionHudIcon(),
+            "PoluxKeeper_ShowPollutionHud".Translate(),
+            SoundDefOf.Mouseover_ButtonToggle);
     }
 
     private static Texture2D ResolveIcon()
     {
         return cachedIcon ?? TexButton.ShowFertilityOverlay;
+    }
+
+    private static Texture2D ResolvePollutionHudIcon()
+    {
+        return cachedPollutionHudIcon ?? TexButton.ShowFertilityOverlay;
     }
 }
