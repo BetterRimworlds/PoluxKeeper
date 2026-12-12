@@ -420,29 +420,103 @@ public sealed class RestorationMapComponent : MapComponent
         Find.World?.GetComponent<PlanetRestoration>()
             ?.NoteRemoved(map.Tile, (float)cleaned / pollutable, now == 0);
     }
+
+    // One obliterated wastepack is worth the cells that pack would dissolve
+    // into. Ground cleaning already scored packs bagged on this map, so those
+    // packs are counted again here.
+    public void NoteAtomizedCells(int cells)
+    {
+        if (cells <= 0 || map?.pollutionGrid == null || map.Tile.Valid != true)
+            return;
+
+        int pollutable = map.pollutionGrid.AllPollutableCells.Count;
+        if (pollutable <= 0)
+            return;
+
+        Find.World?.GetComponent<PlanetRestoration>()
+            ?.NoteRemoved(map.Tile, (float)cells / pollutable, map.pollutionGrid.TotalPollution == 0);
+    }
 }
 
-// Counts every cell actually unpolluted on a map so ground cleanup effort is
-// credited even when simultaneous rain or wastepacks keep net pollution rising.
+// Tracks per-cell pollution transitions on a map:
+// - unpolluted cells credit ground cleanup effort even when simultaneous rain
+//   or wastepacks keep net pollution rising;
+// - newly polluted cells notify automatic pollution cleanup so it restarts the
+//   spiral if pollution appears inside the area already cleaned.
 [HarmonyPatch(typeof(PollutionGrid), nameof(PollutionGrid.SetPolluted))]
 internal static class PollutionGridSetPollutedPatch
 {
+    private const byte TransitionNone = 0;
+    private const byte TransitionCleaned = 1;
+    private const byte TransitionPolluted = 2;
+
     private static readonly AccessTools.FieldRef<PollutionGrid, Map> MapRef =
         AccessTools.FieldRefAccess<PollutionGrid, Map>("map");
 
     public static bool IsApplied;
 
-    public static void Prefix(PollutionGrid __instance, IntVec3 cell, bool isPolluted, out bool __state)
+    public static void Prefix(PollutionGrid __instance, IntVec3 cell, bool isPolluted, out byte __state)
     {
-        __state = !isPolluted && __instance != null && __instance.IsPolluted(cell);
+        if (__instance == null)
+        {
+            __state = TransitionNone;
+            return;
+        }
+
+        bool wasPolluted = __instance.IsPolluted(cell);
+        if (!isPolluted && wasPolluted)
+            __state = TransitionCleaned;
+        else if (isPolluted && !wasPolluted)
+            __state = TransitionPolluted;
+        else
+            __state = TransitionNone;
     }
 
-    public static void Postfix(PollutionGrid __instance, IntVec3 cell, bool __state)
+    public static void Postfix(PollutionGrid __instance, IntVec3 cell, byte __state)
     {
-        if (!__state || __instance == null || __instance.IsPolluted(cell))
+        if (__state == TransitionNone || __instance == null)
             return;
 
-        Map map = MapRef(__instance);
-        map?.GetComponent<RestorationMapComponent>()?.NoteCellCleaned();
+        if (__state == TransitionCleaned)
+        {
+            if (__instance.IsPolluted(cell))
+                return;
+
+            Map map = MapRef(__instance);
+            map?.GetComponent<RestorationMapComponent>()?.NoteCellCleaned();
+        }
+        else if (__state == TransitionPolluted)
+        {
+            if (!__instance.IsPolluted(cell))
+                return;
+
+            Map map = MapRef(__instance);
+            map?.GetComponent<AutoPollutionCleanupMapComponent>()?.NoteCellPolluted(cell);
+        }
+    }
+}
+
+// CompAtomizer.DoAtomize deletes one pack and leaves the pollution grid
+// unchanged, so the ground-cleanup sample never sees it.
+[HarmonyPatch(typeof(CompAtomizer), "DoAtomize")]
+internal static class CompAtomizerDoAtomizePatch
+{
+    public static void Postfix(CompAtomizer __instance)
+    {
+        if (__instance?.parent == null)
+            return;
+
+        ThingDef accepted = __instance.Props?.thingDef;
+        ThingDef wastepack = PoluxWasteUtility.WastepackDef;
+        if (accepted == null || wastepack == null || accepted != wastepack)
+            return;
+
+        int cells = PoluxWasteUtility.CellsPerDissolution;
+        if (cells <= 0)
+            return;
+
+        __instance.parent.MapHeld
+            ?.GetComponent<RestorationMapComponent>()
+            ?.NoteAtomizedCells(cells);
     }
 }
