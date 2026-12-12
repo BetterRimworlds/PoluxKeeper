@@ -7,6 +7,8 @@
 	<PoluxKeeper_FindOtherTrees>Find other Polux trees</PoluxKeeper_FindOtherTrees>
 	<PoluxKeeper_FindOtherTreesDesc>Select and center the next Polux tree on this map.</PoluxKeeper_FindOtherTreesDesc>
 	<PoluxKeeper_ShowMarkers>Show Polux tree markers at far zoom</PoluxKeeper_ShowMarkers>
+	<PoluxKeeper_ShowPollutionHud>Show map pollution counter on HUD</PoluxKeeper_ShowPollutionHud>
+	<PoluxKeeper_PollutionHudReadout>{0} / {1}; {2}% polluted</PoluxKeeper_PollutionHudReadout>
 	<PoluxKeeper_ShowTerraformerTendrils>Show glowing tendrils on Polux terraformers</PoluxKeeper_ShowTerraformerTendrils>
 	<PoluxKeeper_EnableBiomeTransition>Advance map biome as Polux terraformers restore ground cover</PoluxKeeper_EnableBiomeTransition>
 	<PoluxKeeper_ClearPollutionAreaInPoluxRadius>Remove pollution-clearing area inside Polux tree radii</PoluxKeeper_ClearPollutionAreaInPoluxRadius>
