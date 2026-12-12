@@ -79,6 +79,10 @@ if [[ ! -f "$dll" ]]; then
     exit 1
 fi
 
+# Confirm the dependency-free rules still pass before deploying any game files.
+echo "Running regression tests"
+dotnet run --project Tests/AttractorFlow.Tests.csproj
+
 # Mod content stays in the repository. The assembly stays in the game install.
 rsync -a --exclude '1.6' --exclude '1.7' --exclude '*.dll' "${mod}/" "${primary}/Mods/${mod}/"
 if [[ -f README.md ]]; then
