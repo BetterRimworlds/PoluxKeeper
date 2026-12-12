@@ -281,13 +281,16 @@
     <resourcesFractionWhenDeconstructed>0</resourcesFractionWhenDeconstructed>
     <canOverlapZones>true</canOverlapZones>
     <clearBuildingArea>false</clearBuildingArea>
+    <useHitPoints>false</useHitPoints>
     <building>
       <isEdifice>false</isEdifice>
       <claimable>false</claimable>
       <deconstructible>false</deconstructible>
+      <isTargetable>false</isTargetable>
+      <canBeDamagedByAttacks>false</canBeDamagedByAttacks>
+      <ai_neverTrashThis>true</ai_neverTrashThis>
     </building>
     <statBases>
-      <MaxHitPoints>300</MaxHitPoints>
       <Flammability>0</Flammability>
     </statBases>
   </ThingDef>
