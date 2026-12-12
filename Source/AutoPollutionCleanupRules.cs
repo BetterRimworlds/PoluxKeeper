@@ -211,6 +211,97 @@ public static class AutoPollutionCleanupRules
         return new AutoCleanSquare(minX, maxX, minZ, maxZ);
     }
 
+    // Returns the area the sweep should actually scan for a cursor. Map edges
+    // can clip one side of the desired square (for example 25x25 down to 25x20).
+    // When that leaves the square too narrow, widen the other axis so the area
+    // stays as close as possible to the original square, rounded down. A 25x20
+    // strip therefore becomes 31x20. Corners are widened along their shorter
+    // side first, and expansion never exceeds MaxSquareSize in either axis.
+    public static AutoCleanSquare GetExpandedSquare(
+        AutoCleanCursor cursor, int mapWidth, int mapHeight, int squareSize)
+    {
+        int size = ClampSquareSize(squareSize);
+        AutoCleanSquare clipped = GetClippedSquare(cursor, mapWidth, mapHeight, size);
+        if (mapWidth <= 0 || mapHeight <= 0 || (clipped.Width >= size && clipped.Height >= size))
+            return clipped;
+
+        long targetCells = (long)size * size;
+        int minX = clipped.MinX;
+        int maxX = clipped.MaxX;
+        int minZ = clipped.MinZ;
+        int maxZ = clipped.MaxZ;
+
+        // Each pass can widen one axis, so a corner square gets a chance to
+        // recover area from both clipped sides.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int width = maxX - minX + 1;
+            int height = maxZ - minZ + 1;
+            if ((long)width * height >= targetCells)
+                break;
+
+            bool expandWidth;
+            if (width < size && height >= size)
+                expandWidth = false;  // width clipped, heighten to restore area
+            else if (height < size && width >= size)
+                expandWidth = true;   // height clipped, widen to restore area
+            else if (width < size && height < size)
+                expandWidth = width <= height; // corner: grow the shorter side
+            else
+                break;
+
+            if (expandWidth)
+            {
+                int desiredWidth = (int)Math.Min(MaxSquareSize, targetCells / height);
+                if (desiredWidth <= width)
+                    break;
+                ExpandRange(minX, maxX, desiredWidth, mapWidth, out minX, out maxX);
+            }
+            else
+            {
+                int desiredHeight = (int)Math.Min(MaxSquareSize, targetCells / width);
+                if (desiredHeight <= height)
+                    break;
+                ExpandRange(minZ, maxZ, desiredHeight, mapHeight, out minZ, out maxZ);
+            }
+        }
+
+        return new AutoCleanSquare(minX, maxX, minZ, maxZ);
+    }
+
+    private static void ExpandRange(
+        int min, int max, int desiredCount, int bound, out int newMin, out int newMax)
+    {
+        int current = max - min + 1;
+        if (desiredCount <= current)
+        {
+            newMin = min;
+            newMax = max;
+            return;
+        }
+
+        if (desiredCount >= bound)
+        {
+            newMin = 0;
+            newMax = bound - 1;
+            return;
+        }
+
+        int padding = desiredCount - current;
+        newMin = min - padding / 2;
+        newMax = newMin + desiredCount - 1;
+        if (newMin < 0)
+        {
+            newMin = 0;
+            newMax = desiredCount - 1;
+        }
+        else if (newMax >= bound)
+        {
+            newMax = bound - 1;
+            newMin = bound - desiredCount;
+        }
+    }
+
     public static AutoCleanCursor AdvanceCursor(
         AutoCleanCursor cursor, int mapWidth, int mapHeight, int squareSize, out bool wrapped)
     {
@@ -488,7 +579,7 @@ public static class AutoPollutionCleanupRules
         }
     }
 
-    // Walks non-overlapping clipped squares starting from cursor until it
+    // Walks clipped, area-preserving squares starting from cursor until it
     // accumulates at least minTargetCells of scattered pollution (stopping
     // before any solid row/column of solidRunThreshold consecutive polluted
     // cells once scattered cells have been collected or when allowSolidSquare
@@ -538,10 +629,14 @@ public static class AutoPollutionCleanupRules
         int remainingBudget = searchBudget;
         int totalCollected = 0;
         int[] colRuns = new int[MaxSquareSize];
+        // A widened edge square can cover cells committed earlier in this sweep.
+        // Those cells stay out of later totals so the batch still reaches its target.
+        var stagedCells = new HashSet<long>();
+        var squareCellKeys = new List<long>();
 
         while (scannedSquaresInPass < totalSquares)
         {
-            AutoCleanSquare square = GetClippedSquare(cursor, mapWidth, mapHeight, size);
+            AutoCleanSquare square = GetExpandedSquare(cursor, mapWidth, mapHeight, size);
             if (square.CellCount > remainingBudget)
             {
                 if (totalCollected > 0)
@@ -560,6 +655,7 @@ public static class AutoPollutionCleanupRules
 
             int width = square.Width;
             Array.Clear(colRuns, 0, width);
+            squareCellKeys.Clear();
             int remainingCapacity = maxAdditions - totalCollected;
             int squareCollected = 0;
             bool hasSolidRun = false;
@@ -574,7 +670,8 @@ public static class AutoPollutionCleanupRules
                 {
                     int dx = x - square.MinX;
                     int localIndex = rowOffset + dx;
-                    if (scanner.IsCellEligible(x, z, localIndex))
+                    long cellKey = (long)z * mapWidth + x;
+                    if (!stagedCells.Contains(cellKey) && scanner.IsCellEligible(x, z, localIndex))
                     {
                         rowRun++;
                         colRuns[dx]++;
@@ -591,6 +688,7 @@ public static class AutoPollutionCleanupRules
                         if (squareCollected < remainingCapacity)
                         {
                             scanner.CollectCell(x, z);
+                            squareCellKeys.Add(cellKey);
                             squareCollected++;
                             if (squareCollected >= remainingCapacity && totalCollected == 0 && allowSolidSquare)
                             {
@@ -611,6 +709,7 @@ public static class AutoPollutionCleanupRules
             if (abortSolidSquare)
             {
                 scanner.DiscardSquare();
+                squareCellKeys.Clear();
                 scannedSquaresInPass = 0;
                 return totalCollected > 0
                     ? AutoCleanSweepOutcome.FoundSquare
@@ -623,6 +722,9 @@ public static class AutoPollutionCleanupRules
             if (squareCollected > 0)
             {
                 scanner.CommitSquare();
+                for (int i = 0; i < squareCellKeys.Count; i++)
+                    stagedCells.Add(squareCellKeys[i]);
+                squareCellKeys.Clear();
                 totalCollected += squareCollected;
                 if (hasSolidRun || totalCollected >= effectiveMinTarget || totalCollected >= maxAdditions)
                 {
@@ -633,12 +735,14 @@ public static class AutoPollutionCleanupRules
             else if (totalCollected == 0 && scanner.HasHiddenCellsInCurrentSquare())
             {
                 scanner.CommitSquare();
+                squareCellKeys.Clear();
                 scannedSquaresInPass = 0;
                 return AutoCleanSweepOutcome.FoundHiddenOnlySquare;
             }
             else
             {
                 scanner.DiscardSquare();
+                squareCellKeys.Clear();
             }
         }
 
