@@ -18,8 +18,8 @@ namespace BetterRimworlds.PoluxKeeper;
 
 public sealed class PollutionHudMapComponent : MapComponent
 {
-    private const float RightMargin = 14f;
-    private const float TopMargin = 10f;
+    private const float RightMargin = 0f;
+    private const float TopMargin = 0f;
     private const float HorizontalPadding = 10f;
     private const float VerticalPadding = 4f;
 
