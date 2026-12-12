@@ -137,6 +137,8 @@ public sealed class FertilizerSpreadScratch
     public int CurrentStamp;
     public readonly Queue<int> Bfs = new Queue<int>();
     internal int[] BfsQueue;
+    internal int BfsCount;
+    internal bool BfsPacked;
     internal FertilizerSpreadMath.Entry[] TopKHeap;
     internal int LastSortedCount;
 
@@ -159,6 +161,7 @@ public sealed class FertilizerSpreadScratch
         }
 
         Bfs.Clear();
+        BfsCount = 0;
     }
 
     internal int[] PrepareFlatQueue(int cellCount)
@@ -758,6 +761,12 @@ public static class FertilizerSpreadMath
                     }
                 }
             }
+        }
+
+        if (scratch != null)
+        {
+            scratch.BfsCount = tail;
+            scratch.BfsPacked = packCoords;
         }
 
         if (heapCount == 0)

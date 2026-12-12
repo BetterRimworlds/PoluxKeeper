@@ -45,6 +45,7 @@ public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
     private FertilizerSpreadScratch cachedScratch;
     private int cachedMinBandPenalty = -1;
     private int minBandPenaltyTick = -1;
+    private int spreadCacheVersion;
     private int[] exhaustedUntilTick;
     private readonly Dictionary<int, CachedRootTargets> rootTargetCache = new Dictionary<int, CachedRootTargets>();
     private readonly int[] cachedStrikeBuf = new int[FertilizerSpreadMath.CellsImprovedPerPack];
@@ -81,11 +82,14 @@ public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
         return noiseSamples[index];
     }
 
+    internal int SpreadCacheVersion => spreadCacheVersion;
+
     internal void InvalidateSpreadCaches()
     {
         rootTargetCache.Clear();
         exhaustedUntilTick = null;
         cachedMinBandPenalty = -1;
+        spreadCacheVersion++;
     }
 
     internal int GetMinBandPenalty()
@@ -118,20 +122,28 @@ public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
 
     internal void MarkVisitedComponentExhausted(int now)
     {
-        if (cachedScratch?.VisitedStamp == null)
+        FertilizerSpreadScratch scratch = cachedScratch;
+        int[] queue = scratch?.BfsQueue;
+        int count = scratch?.BfsCount ?? 0;
+        if (queue == null || count <= 0)
             return;
 
-        int[] visitedStamp = cachedScratch.VisitedStamp;
-        int stamp = cachedScratch.CurrentStamp;
-        int len = visitedStamp.Length;
+        int len = map.cellIndices.NumGridCells;
         if (exhaustedUntilTick == null || exhaustedUntilTick.Length < len)
             exhaustedUntilTick = new int[len];
 
+        if (count > queue.Length)
+            count = queue.Length;
+
         int until = now + ExhaustedComponentCooldownTicks;
-        for (int i = 0; i < len; i++)
+        int sizeX = map.Size.x;
+        bool packed = scratch.BfsPacked;
+        for (int i = 0; i < count; i++)
         {
-            if (visitedStamp[i] == stamp)
-                exhaustedUntilTick[i] = until;
+            int item = queue[i];
+            int idx = packed ? ((item >> 16) * sizeX) + (item & 0xFFFF) : item;
+            if ((uint)idx < (uint)exhaustedUntilTick.Length)
+                exhaustedUntilTick[idx] = until;
         }
     }
 
@@ -198,10 +210,17 @@ public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
         int sizeX,
         int now,
         int minBandPenalty,
+        int cacheVersion,
         ref TSource source)
         where TSource : struct, IFertilizerCellSource
     {
         if (cachedScratch == null || cachedScratch.LastSortedCount <= 0 || cachedScratch.TopKHeap == null)
+            return;
+        // A strike that changes terrain bumps spreadCacheVersion and drops the
+        // search cache. The heap still describes the old ground, so publishing
+        // it would restore stale indices and penalties. Charge-only hits leave
+        // the version, and the ranking, unchanged.
+        if (cacheVersion != spreadCacheVersion)
             return;
 
         FertilizerSpreadMath.Entry[] heap = cachedScratch.TopKHeap;
@@ -534,6 +553,7 @@ public static class PoluxFertilizerSpread
             return cachedStrikes;
         }
 
+        int cacheVersion = chargeComp.SpreadCacheVersion;
         int strikes = FertilizerSpreadMath.GrowMany(
             root.x,
             root.z,
@@ -550,7 +570,7 @@ public static class PoluxFertilizerSpread
         if (strikes == 0)
             chargeComp.MarkVisitedComponentExhausted(now);
         else if (packs == 1)
-            chargeComp.StoreRootTargets(rootIdx, sizeX, now, minBandPenalty, ref source);
+            chargeComp.StoreRootTargets(rootIdx, sizeX, now, minBandPenalty, cacheVersion, ref source);
 
         return strikes;
     }
