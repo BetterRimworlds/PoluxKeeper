@@ -1115,6 +1115,44 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
     Equal(AutoPollutionCleanupRules.MaxSquareSize, AutoPollutionCleanupRules.ClampSquareSize(64),
         "Square size above maximum clamps to 32");
 
+    // Map-edge clipping keeps the desired area by widening the unclipped axis
+    // (rounded down) instead of leaving a narrow strip.
+    {
+        const int mapW = 100;
+        const int mapH = 100;
+        const int size = 25;
+
+        // Height clips to 20 while width stays 25 -> widen to 31 (625 / 20).
+        AutoCleanSquare heightClipped = AutoPollutionCleanupRules.GetExpandedSquare(
+            new AutoCleanCursor(25, 19), mapW, mapH, size);
+        Equal(31, heightClipped.Width, "25x20 clipped square widens to 31 tiles");
+        Equal(20, heightClipped.Height, "25x20 clipped square keeps its 20-tile height");
+        Equal(620, heightClipped.CellCount, "31x20 preserves the area rounded down");
+        Assert(heightClipped.Contains(25, 19), "Widened square still covers its original cells");
+
+        // Width clips to 20 while height stays 25 -> heighten to 31.
+        AutoCleanSquare widthClipped = AutoPollutionCleanupRules.GetExpandedSquare(
+            new AutoCleanCursor(-5, 25), mapW, mapH, size);
+        Equal(20, widthClipped.Width, "20x25 clipped square keeps its 20-tile width");
+        Equal(31, widthClipped.Height, "20x25 clipped square heightens to 31 tiles");
+        Equal(620, widthClipped.CellCount, "20x31 preserves the area rounded down");
+
+        // Corner clipping widens the shorter side first.
+        AutoCleanSquare cornerClipped = AutoPollutionCleanupRules.GetExpandedSquare(
+            new AutoCleanCursor(-5, 19), mapW, mapH, size);
+        Equal(31, cornerClipped.Width, "20x20 corner square widens to 31 tiles");
+        Equal(20, cornerClipped.Height, "20x20 corner square keeps its 20-tile height");
+
+        // Expansion never exceeds the maximum scan buffer width.
+        AutoCleanSquare tinyStrip = AutoPollutionCleanupRules.GetExpandedSquare(
+            new AutoCleanCursor(-5, 0), mapW, mapH, AutoPollutionCleanupRules.MaxSquareSize);
+        Equal(AutoPollutionCleanupRules.MaxSquareSize, tinyStrip.Height,
+            "Expansion caps an oversized rectangle at the maximum scan height");
+        Assert(tinyStrip.Width <= AutoPollutionCleanupRules.MaxSquareSize
+            && tinyStrip.Height <= AutoPollutionCleanupRules.MaxSquareSize,
+            "Expanded square stays within the maximum scan buffer");
+    }
+
     // Center-NW start and clockwise outward spiral on a 10x7 rectangular map
     // with clipped west, east, and south edges.
     {
@@ -1278,18 +1316,20 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
         Assert(cursor == new AutoCleanCursor(5, 2), "Cursor stays at deferred square 2 (center-SE)");
         Equal(2, scanned, "Two squares counted toward the pass");
 
-        // Next update: budget 32 fits squares 2 (12), 3 (12), 4 (3), 5 (4) = 31 cells, defers square 6 (4).
+        // Next update: budget 32 fits the area-preserving squares 2 (15) and
+        // 3 (15), then defers square 4 (3) with 2 cells of budget left.
         AutoCleanSweepOutcome step2 = AutoPollutionCleanupRules.StepSweep(
             ref cursor, ref scanned, mapW, mapH, size,
             searchBudget: 32, maxAdditions: 1024, scanner);
-        Assert(step2 == AutoCleanSweepOutcome.DeferredByBudget, "Defers square 6 when only 1 cell budget remains");
-        Assert(cursor == new AutoCleanCursor(9, 6), "Cursor stays at deferred square 6 (clipped-NE)");
-        Equal(6, scanned, "Six squares counted toward the pass");
+        Assert(step2 == AutoCleanSweepOutcome.DeferredByBudget, "Defers square 4 when only 2 cells of budget remain");
+        Assert(cursor == new AutoCleanCursor(-3, 2), "Cursor stays at deferred square 4 (clipped-SW)");
+        Equal(4, scanned, "Four squares counted toward the pass");
 
-        // Third update finishes squares 6 (4) and 7 (3) and completes the full pass.
+        // Third update has enough budget to finish the remaining area-preserving
+        // squares (4 through 7) and completes the full pass.
         AutoCleanSweepOutcome step3 = AutoPollutionCleanupRules.StepSweep(
             ref cursor, ref scanned, mapW, mapH, size,
-            searchBudget: 32, maxAdditions: 1024, scanner);
+            searchBudget: 64, maxAdditions: 1024, scanner);
         Assert(step3 == AutoCleanSweepOutcome.FullPassEmpty, "Reports FullPassEmpty after all 8 squares");
         Assert(cursor == AutoPollutionCleanupRules.StartCursor(mapW, mapH, size), "Cursor wrapped back to center-NW");
         Equal(0, scanned, "Scanned counter resets after full empty pass");
@@ -1358,10 +1398,10 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
         AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
         int scanned = 0;
 
-        // Budget 18: square 0 uses 8 + 5 (exclusion) = 13, leaving 5 < 8 -> defers square 1!
+        // Budget 26: square 0 uses 16 + 5 (exclusion) = 21, leaving 5 < 16 -> defers square 1!
         AutoCleanSweepOutcome step1 = AutoPollutionCleanupRules.StepSweep(
             ref cursor, ref scanned, mapW, mapH, size,
-            searchBudget: 18, maxAdditions: 1024, scanner);
+            searchBudget: 26, maxAdditions: 1024, scanner);
         Assert(step1 == AutoCleanSweepOutcome.DeferredByBudget,
             "Exclusion work cost reduces remaining budget and defers square 1");
         Assert(cursor == new AutoCleanCursor(6, 5), "Square 0 was excluded and cursor advanced to square 1");
@@ -1370,7 +1410,7 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
         // Next update scans square 1 (empty) and finds square 2's unexcluded cell.
         AutoCleanSweepOutcome step2 = AutoPollutionCleanupRules.StepSweep(
             ref cursor, ref scanned, mapW, mapH, size,
-            searchBudget: 36, maxAdditions: 1024, scanner);
+            searchBudget: 40, maxAdditions: 1024, scanner);
         Assert(step2 == AutoCleanSweepOutcome.FoundSquare, "Finds unexcluded polluted cell in square 2");
         Equal(1, scanner.Collected.Count, "Collects cell (8, 1)");
         Assert(scanner.Collected.Contains((8, 1)), "Collected cell matches (8, 1)");
@@ -1420,16 +1460,18 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
     // StepSweep stops with FoundHiddenOnlySquare when a square contains only fogged polluted cells,
     // rather than skipping past it to later unfogged squares.
     {
-        const int mapW = 8;
+        const int mapW = 16;
         const int mapH = 4;
         const int size = 4;
         bool[] polluted = new bool[mapW * mapH];
         bool[] fogged = new bool[mapW * mapH];
-        // Square 0 (x=0..3, z=0..3): only fogged polluted cell at (1, 2).
-        polluted[2 * mapW + 1] = true;
-        fogged[2 * mapW + 1] = true;
-        // Square 1 (x=4..7, z=0..3): unfogged polluted cell at (5, 2).
+        // Square 0 is centered at x=4..7 but its clipped height (2) widens it
+        // to x=2..9. Only the fogged polluted cell at (5, 2) is inside it.
         polluted[2 * mapW + 5] = true;
+        fogged[2 * mapW + 5] = true;
+        // Square 1 (x=8..11): unfogged polluted cell at (10, 2), outside the
+        // widened square 0.
+        polluted[2 * mapW + 10] = true;
 
         var scanner = new TestAutoCleanScanner(mapW, polluted, fogged: fogged);
         AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
@@ -1442,8 +1484,8 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
             "Stops on hidden-only square instead of skipping past it");
         Equal(0, scanner.Collected.Count, "Does not collect fogged cell into unfogged batch");
         Equal(1, scanner.HiddenInCurrentSquare.Count, "Records the hidden cell in square 0");
-        Assert(scanner.HiddenInCurrentSquare.Contains((1, 2)), "Hidden cell is (1, 2)");
-        Assert(cursor == new AutoCleanCursor(4, 5), "Advances cursor to square 1 for after hidden pocket clears");
+        Assert(scanner.HiddenInCurrentSquare.Contains((5, 2)), "Hidden cell is (5, 2)");
+        Assert(cursor == new AutoCleanCursor(8, 5), "Advances cursor to square 1 for after hidden pocket clears");
     }
 
     // SpiralRank strictly increases along the clockwise spiral traversal and
