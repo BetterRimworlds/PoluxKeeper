@@ -10,6 +10,11 @@ if (args.Contains("PoluxWasteBatchRulesTests"))
     PoluxWasteBatchRulesTests.Run();
     return;
 }
+if (args.Contains("ImperialCivicRulesTests"))
+{
+    ImperialCivicRulesTests.Run();
+    return;
+}
 
 static void Equal(float expected, float actual, string label)
 {
@@ -545,6 +550,7 @@ Assert(ImperialShipmentRules.EstimateFlightTicks(200f) == 24000,
     "200-tile planet-wide flight computes smoothly without 70-tile cap");
 
 Console.WriteLine("All imperial-logistics assertions passed.");
+ImperialCivicRulesTests.Run();
 
 // BiomeProgressionRules tests
 {

@@ -1,0 +1,262 @@
+using System;
+using System.Collections.Generic;
+using BetterRimworlds.PoluxKeeper;
+
+static class ImperialCivicRulesTests
+{
+    private static void Check(bool cond, string msg)
+    {
+        if (!cond)
+            throw new Exception("ImperialCivicRulesTests: " + msg);
+    }
+
+    public static void Run()
+    {
+        // 1. Milestone threshold math
+        Check(ImperialCivicRules.ComputeMilestoneThreshold(150 * 150) == 938,
+            "150x150 map requires 938 wastepacks");
+        Check(ImperialCivicRules.ComputeMilestoneThreshold(200 * 200) == 1667,
+            "200x200 map requires 1,667 wastepacks");
+        Check(ImperialCivicRules.ComputeMilestoneThreshold(250 * 250) == 2605,
+            "250x250 map requires 2,605 wastepacks");
+        Check(ImperialCivicRules.ComputeMilestoneThreshold(275 * 275) == 2605,
+            "275x275 map caps at 2,605 wastepacks");
+        Check(ImperialCivicRules.ComputeMilestoneThreshold(325 * 325) == 2605,
+            "325x325 map caps at 2,605 wastepacks");
+
+        // 2. Dining seat calculation
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(1) == 4, "1 colonist -> 4 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(4) == 4, "4 colonists -> 4 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(5) == 4, "5 colonists -> 4 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(10) == 5, "10 colonists -> 5 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(17) == 9, "17 colonists -> 9 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(30) == 15, "30 colonists -> 15 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(100) == 24, "100 colonists -> 24 seats");
+
+        // 3. Compound layout invariants across all table sizes & all 4 rotations
+        int[] colonistSamples = { 4, 10, 16, 20, 32, 48 };
+        foreach (int colonists in colonistSamples)
+        {
+            for (int rot = 0; rot < 4; rot++)
+            {
+                VerifyPlan(colonists, rot);
+            }
+        }
+
+        Console.WriteLine("All Imperial Civic Grant rules & layout assertions passed.");
+    }
+
+    private static void VerifyPlan(int colonists, int rot)
+    {
+        string tag = $"(colonists={colonists}, rot={rot})";
+        CivicCompoundPlan plan = ImperialCivicLayoutPlanner.BuildPlan(colonists, rot);
+
+        int expectedSeats = ImperialCivicRules.ComputeTargetDiningSeats(colonists);
+        int expectedCols = expectedSeats <= 8 ? 1 : (expectedSeats <= 16 ? 2 : 3);
+        Check(plan.TargetSeats == expectedSeats, $"TargetSeats mismatch {tag}");
+        Check(plan.TableColumns == expectedCols, $"TableColumns mismatch {tag}");
+
+        var floorCells = new HashSet<(int, int)>();
+        var conduitCells = new HashSet<(int, int)>();
+        var wallCells = new HashSet<(int, int)>();
+        var doorCells = new HashSet<(int, int)>();
+        var roofCells = new HashSet<(int, int)>();
+        var solidOccupied = new HashSet<(int, int)>(); // walls, doors, furniture, generator
+
+        var billiardsCells = new List<(int, int)>();
+        var pokerCells = new HashSet<(int, int)>();
+        var chairSteps = new List<CivicBlueprintStep>();
+        var wallLampSteps = new List<CivicBlueprintStep>();
+        var toxifierCells = new List<(int, int)>();
+        CivicBlueprintStep? horseshoesStep = null;
+
+        int sumSteel = 0, sumCloth = 0, sumWood = 0, sumComp = 0;
+        int tableCount = 0;
+
+        foreach (CivicBlueprintStep step in plan.Steps)
+        {
+            sumSteel += step.SteelCost;
+            sumCloth += step.ClothCost;
+            sumWood += step.WoodCost;
+            sumComp += step.ComponentCost;
+
+            List<(int Dx, int Dz)> cells = ImperialCivicLayoutPlanner.GetOccupiedCells(step);
+            Check(cells.Count == step.SizeX * step.SizeZ, $"Occupied cell count mismatch for {step.DefName} {tag}");
+
+            switch (step.Phase)
+            {
+                case CivicBuildPhase.Floor:
+                    foreach (var c in cells)
+                        Check(floorCells.Add(c), $"Duplicate floor cell {c} {tag}");
+                    break;
+                case CivicBuildPhase.Conduit:
+                    foreach (var c in cells)
+                        Check(conduitCells.Add(c), $"Duplicate conduit cell {c} {tag}");
+                    break;
+                case CivicBuildPhase.Roof:
+                    foreach (var c in cells)
+                        Check(roofCells.Add(c), $"Duplicate roof cell {c} {tag}");
+                    break;
+                case CivicBuildPhase.Structure:
+                    foreach (var c in cells)
+                    {
+                        Check(solidOccupied.Add(c), $"Overlapping structure cell {c} ({step.DefName}) {tag}");
+                        Check(c != (0, 0), $"Structure overlaps site origin (0,0) {tag}");
+                        if (step.DefName == ImperialCivicLayoutPlanner.DefWall)
+                            wallCells.Add(c);
+                        else if (step.DefName == ImperialCivicLayoutPlanner.DefDoor)
+                            doorCells.Add(c);
+                    }
+                    break;
+                case CivicBuildPhase.Furniture:
+                    foreach (var c in cells)
+                    {
+                        Check(solidOccupied.Add(c), $"Overlapping furniture/generator cell {c} ({step.DefName}) {tag}");
+                        Check(c != (0, 0), $"Furniture overlaps site origin (0,0) {tag}");
+                    }
+                    if (step.DefName == ImperialCivicLayoutPlanner.DefBilliardsTable)
+                        billiardsCells.AddRange(cells);
+                    else if (step.DefName == ImperialCivicLayoutPlanner.DefPokerTable)
+                        foreach (var c in cells) pokerCells.Add(c);
+                    else if (step.DefName == ImperialCivicLayoutPlanner.DefDiningChair)
+                        chairSteps.Add(step);
+                    else if (step.DefName == ImperialCivicLayoutPlanner.DefWallLamp)
+                        wallLampSteps.Add(step);
+                    else if (step.DefName == ImperialCivicLayoutPlanner.DefToxifierGenerator)
+                        toxifierCells.AddRange(cells);
+                    else if (step.DefName == ImperialCivicLayoutPlanner.DefHorseshoesPin)
+                        horseshoesStep = step;
+                    else if (step.DefName == ImperialCivicLayoutPlanner.DefTable2x2 ||
+                             step.DefName == ImperialCivicLayoutPlanner.DefTable2x4)
+                        tableCount++;
+                    break;
+            }
+        }
+
+        // Exact material totals
+        Check(sumSteel == plan.TotalSteel && plan.TotalSteel > 0, $"Steel total mismatch {tag}");
+        Check(sumCloth == plan.TotalCloth && plan.TotalCloth == 130, $"Cloth total mismatch (expected 130) {tag}");
+        Check(sumWood == plan.TotalWood && plan.TotalWood == 55, $"Wood total mismatch (expected 55) {tag}");
+        Check(sumComp == plan.TotalComponents && plan.TotalComponents == 3, $"Components total mismatch (expected 3) {tag}");
+
+        // Expected counts
+        Check(doorCells.Count == 3, $"Expected 3 doors {tag}");
+        Check(tableCount == expectedCols, $"Expected {expectedCols} dining tables, got {tableCount} {tag}");
+        Check(chairSteps.Count == expectedSeats + 4, $"Expected {expectedSeats + 4} total chairs (Mess + 4 Poker) {tag}");
+        Check(billiardsCells.Count == 6, $"Billiards table should occupy 6 cells {tag}");
+        Check(pokerCells.Count == 4, $"Poker table should occupy 4 cells {tag}");
+        Check(toxifierCells.Count == 4, $"ToxifierGenerator should occupy 4 cells {tag}");
+        Check(horseshoesStep.HasValue, $"HorseshoesPin missing {tag}");
+        Check(wallLampSteps.Count == expectedCols + 2, $"Expected {expectedCols + 2} wall lamps {tag}");
+
+        // Site origin (0, 0) is open interior floor & roofed
+        Check(floorCells.Contains((0, 0)) && roofCells.Contains((0, 0)), $"Origin (0,0) must be open roofed floor {tag}");
+
+        // Billiards table 1-tile 8-way perimeter is 100% clear interior floor
+        var billiardsSet = new HashSet<(int, int)>(billiardsCells);
+        foreach (var (bx, bz) in billiardsCells)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    var adj = (bx + dx, bz + dz);
+                    if (billiardsSet.Contains(adj))
+                        continue;
+                    Check(floorCells.Contains(adj), $"Billiards perimeter {adj} must be interior floor {tag}");
+                    Check(!solidOccupied.Contains(adj), $"Billiards perimeter {adj} must be completely clear {tag}");
+                }
+            }
+        }
+
+        // Poker table has 4 adjacent dining chairs facing inward toward PokerTable cells
+        int pokerFacingChairs = 0;
+        foreach (CivicBlueprintStep ch in chairSteps)
+        {
+            var (fx, fz) = ImperialCivicLayoutPlanner.CardinalOffset(ch.RotationByte);
+            var target = (ch.Dx + fx, ch.Dz + fz);
+            if (pokerCells.Contains(target))
+                pokerFacingChairs++;
+        }
+        Check(pokerFacingChairs == 4, $"Poker table must have 4 inward-facing adjacent chairs, got {pokerFacingChairs} {tag}");
+
+        // HorseshoesPin has a 3-tile-wide, 5-tile-long unobstructed throwing lane inside the Rec Room
+        // In unrotated space, throwing direction is South (0, -1), width axis is East (1, 0).
+        var pin = horseshoesStep.Value;
+        var (throwDx, throwDz) = ImperialCivicLayoutPlanner.RotateCell(0, -1, rot);
+        var (sideDx, sideDz) = ImperialCivicLayoutPlanner.RotateCell(1, 0, rot);
+        for (int dist = 1; dist <= 5; dist++)
+        {
+            for (int side = -1; side <= 1; side++)
+            {
+                var laneCell = (pin.Dx + throwDx * dist + sideDx * side, pin.Dz + throwDz * dist + sideDz * side);
+                Check(floorCells.Contains(laneCell), $"Horseshoes lane cell {laneCell} must be interior floor {tag}");
+                Check(!solidOccupied.Contains(laneCell), $"Horseshoes lane cell {laneCell} must be unobstructed {tag}");
+            }
+        }
+
+        // Every roofed cell is within 6 tiles (Chebyshev/Euclidean <= 6) of a wall (valid RimWorld roof support)
+        foreach (var (rx, rz) in roofCells)
+        {
+            bool supported = false;
+            foreach (var (wx, wz) in wallCells)
+            {
+                int dx = rx - wx;
+                int dz = rz - wz;
+                if (dx * dx + dz * dz <= 36)
+                {
+                    supported = true;
+                    break;
+                }
+            }
+            Check(supported, $"Roofed cell ({rx},{rz}) lacks wall support within 6 tiles {tag}");
+        }
+
+        // WallLamps attach to a Wall in their facing direction and are orthogonally adjacent to a HiddenConduit
+        foreach (CivicBlueprintStep lamp in wallLampSteps)
+        {
+            var (fx, fz) = ImperialCivicLayoutPlanner.CardinalOffset(lamp.RotationByte);
+            var wallTarget = (lamp.Dx + fx, lamp.Dz + fz);
+            Check(wallCells.Contains(wallTarget), $"WallLamp at ({lamp.Dx},{lamp.Dz}) rot={lamp.RotationByte} must attach to wall at {wallTarget} {tag}");
+            Check(conduitCells.Contains(wallTarget), $"WallLamp at ({lamp.Dx},{lamp.Dz}) must be adjacent to HiddenConduit at {wallTarget} {tag}");
+        }
+
+        // ToxifierGenerator is outdoors (unroofed) and orthogonally adjacent to the HiddenConduit spine
+        bool toxAdjacentToConduit = false;
+        foreach (var (tx, tz) in toxifierCells)
+        {
+            Check(!roofCells.Contains((tx, tz)), $"ToxifierGenerator cell ({tx},{tz}) must be unroofed {tag}");
+            if (conduitCells.Contains((tx + 1, tz)) ||
+                conduitCells.Contains((tx - 1, tz)) ||
+                conduitCells.Contains((tx, tz + 1)) ||
+                conduitCells.Contains((tx, tz - 1)))
+            {
+                toxAdjacentToConduit = true;
+            }
+        }
+        Check(toxAdjacentToConduit, $"ToxifierGenerator must be orthogonally adjacent to HiddenConduit spine {tag}");
+
+        // Verify HiddenConduit spine is a single orthogonally connected component
+        var visited = new HashSet<(int, int)>();
+        var queue = new Queue<(int, int)>();
+        using (var e = conduitCells.GetEnumerator())
+        {
+            if (e.MoveNext())
+            {
+                visited.Add(e.Current);
+                queue.Enqueue(e.Current);
+            }
+        }
+        while (queue.Count > 0)
+        {
+            var (cx, cz) = queue.Dequeue();
+            var neighbors = new (int, int)[] { (cx + 1, cz), (cx - 1, cz), (cx, cz + 1), (cx, cz - 1) };
+            foreach (var n in neighbors)
+            {
+                if (conduitCells.Contains(n) && visited.Add(n))
+                    queue.Enqueue(n);
+            }
+        }
+        Check(visited.Count == conduitCells.Count, $"HiddenConduit spine must be fully connected {tag}");
+    }
+}

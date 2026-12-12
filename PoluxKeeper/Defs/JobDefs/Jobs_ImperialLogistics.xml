@@ -29,4 +29,18 @@
     <suspendable>false</suspendable>
   </JobDef>
 
+  <JobDef MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialCivicHaul</defName>
+    <driverClass>BetterRimworlds.PoluxKeeper.JobDriver_ImperialCivicHaul</driverClass>
+    <reportString>delivering Imperial civic supplies to TargetB.</reportString>
+    <suspendable>false</suspendable>
+  </JobDef>
+
+  <JobDef MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialCivicBuildStep</defName>
+    <driverClass>BetterRimworlds.PoluxKeeper.JobDriver_ImperialCivicBuildStep</driverClass>
+    <reportString>constructing Imperial civic compound.</reportString>
+    <suspendable>false</suspendable>
+  </JobDef>
+
 </Defs>
