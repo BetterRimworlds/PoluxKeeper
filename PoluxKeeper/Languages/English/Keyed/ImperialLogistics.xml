@@ -98,4 +98,5 @@
   <PoluxKeeper_ImperialMsg_Dispatched>Imperial freight dispatched {0} toxic wastepacks from {1} to {2}.</PoluxKeeper_ImperialMsg_Dispatched>
   <PoluxKeeper_ImperialMsg_Delivered>Imperial freight unloaded {0} toxic wastepacks at {1}.</PoluxKeeper_ImperialMsg_Delivered>
   <PoluxKeeper_ImperialMsg_Rerouted>Holding Imperial freight ({0} wastepacks) rerouted to {1}.</PoluxKeeper_ImperialMsg_Rerouted>
+  <PoluxKeeper_ImperialMsg_MealReward>The Empire rewarded {0} packaged survival meals for delivering {1} wastepacks to {2}.</PoluxKeeper_ImperialMsg_MealReward>
 </LanguageData>

@@ -539,7 +539,55 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
             MessageTypeDefOf.NeutralEvent,
             historical: false);
 
+        AwardSurvivalMealsForDelivery(beacon, dest, placed);
+
         return true;
+    }
+
+    private static void AwardSurvivalMealsForDelivery(
+        Building_ImperialReceivingBeacon beacon,
+        Settlement dest,
+        int deliveredPacks)
+    {
+        int ratio = PoluxKeeper.Settings?.wastepacksPerSurvivalMeal ?? 0;
+        if (ratio <= 0 || deliveredPacks <= 0 || beacon == null || beacon.Map == null)
+            return;
+
+        int mealCount = deliveredPacks / ratio;
+        if (mealCount <= 0)
+            return;
+
+        ThingDef mealDef = ThingDefOf.MealSurvivalPack;
+        if (mealDef == null)
+            return;
+
+        int remaining = mealCount;
+        int spawned = 0;
+        while (remaining > 0)
+        {
+            int stack = System.Math.Min(remaining, mealDef.stackLimit);
+            Thing meal = ThingMaker.MakeThing(mealDef);
+            meal.stackCount = stack;
+            if (GenPlace.TryPlaceThing(meal, beacon.Position, beacon.Map, ThingPlaceMode.Near))
+            {
+                spawned += stack;
+            }
+            else
+            {
+                meal.Destroy(DestroyMode.Vanish);
+                break;
+            }
+            remaining -= stack;
+        }
+
+        if (spawned > 0)
+        {
+            Messages.Message(
+                "PoluxKeeper_ImperialMsg_MealReward".Translate(spawned, deliveredPacks, dest.LabelCap),
+                new GlobalTargetInfo(beacon),
+                MessageTypeDefOf.PositiveEvent,
+                historical: false);
+        }
     }
 
     public bool TryRerouteHoldingShipment(int shipmentId, Settlement newDestination)

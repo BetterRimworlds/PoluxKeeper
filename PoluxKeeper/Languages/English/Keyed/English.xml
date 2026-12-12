@@ -115,4 +115,8 @@
 	<PoluxKeeper_BiomeChangedLetter>Polux terraforming has restored enough fertile ground ({2}% ground cover) to transform this colony's biome from {0} to {1}.\n\nWild plants, wildlife, and weather patterns will gradually shift to match the new biome, and the world map now reflects the restored terrain.</PoluxKeeper_BiomeChangedLetter>
 	<PoluxKeeper_BiomeProgress>Biome restoration: {1}% / {2}% ground cover toward {0}</PoluxKeeper_BiomeProgress>
 	<PoluxKeeper_BiomeProgressBlockedByPollution>Biome restoration: {1}% / {2}% ground cover toward {0} (clean pollution below {4}%, currently {3}%)</PoluxKeeper_BiomeProgressBlockedByPollution>
+	<PoluxKeeper_WastepacksPerSurvivalMeal>Empire meal reward ratio</PoluxKeeper_WastepacksPerSurvivalMeal>
+	<PoluxKeeper_WastepacksPerSurvivalMealDesc>Number of wastepacks delivered via Imperial Shuttle required to earn 1 Packaged Survival Meal at the receiving beacon (0 disables meal rewards).</PoluxKeeper_WastepacksPerSurvivalMealDesc>
+	<PoluxKeeper_WastepacksPerSurvivalMeal_None>0 (No reward)</PoluxKeeper_WastepacksPerSurvivalMeal_None>
+	<PoluxKeeper_WastepacksPerSurvivalMeal_Option>{0} wastepacks</PoluxKeeper_WastepacksPerSurvivalMeal_Option>
 </LanguageData>
