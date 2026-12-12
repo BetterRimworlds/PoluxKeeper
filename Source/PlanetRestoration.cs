@@ -17,6 +17,7 @@ using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
+using Verse.AI;
 
 namespace BetterRimworlds.PoluxKeeper;
 
@@ -235,6 +236,7 @@ public sealed class RestorationMapComponent : MapComponent
     private bool haveBaseline;
     private int atGenCells = -1;
     private int pendingCleanedCells;
+    private bool groundCleanedOnce;
     private List<RestoredTile> adjacentTiles = new List<RestoredTile>();
 
     public RestorationMapComponent(Map map) : base(map) { }
@@ -246,6 +248,7 @@ public sealed class RestorationMapComponent : MapComponent
         Scribe_Values.Look(ref haveBaseline, "haveBaseline", false);
         Scribe_Values.Look(ref atGenCells, "atGenCells", -1);
         Scribe_Values.Look(ref pendingCleanedCells, "pendingCleanedCells", 0);
+        Scribe_Values.Look(ref groundCleanedOnce, "groundCleanedOnce", false);
         Scribe_Collections.Look(ref adjacentTiles, "adjacentTiles", LookMode.Deep);
         if (Scribe.mode == LoadSaveMode.PostLoadInit && adjacentTiles == null)
             adjacentTiles = new List<RestoredTile>();
@@ -256,7 +259,11 @@ public sealed class RestorationMapComponent : MapComponent
         if (!haveBaseline)
             return;
 
-        pendingCleanedCells++;
+        if (!(PollutionBaggingScope.IsActive && groundCleanedOnce))
+            pendingCleanedCells++;
+
+        if (map?.pollutionGrid != null && map.pollutionGrid.TotalPollution == 0)
+            groundCleanedOnce = true;
     }
 
     // Keep toxic-rain cleanup with the map that caused it, as well as in the
@@ -298,7 +305,11 @@ public sealed class RestorationMapComponent : MapComponent
         base.MapGenerated();
         CaptureBaseline();
         if (map.pollutionGrid != null)
+        {
             atGenCells = map.pollutionGrid.TotalPollution;
+            if (atGenCells == 0)
+                groundCleanedOnce = true;
+        }
     }
 
     public override void FinalizeInit()
@@ -308,6 +319,12 @@ public sealed class RestorationMapComponent : MapComponent
             CaptureBaseline();
         if (atGenCells < 0)
             atGenCells = ReadPollutionAtGen(map);
+        // Born-clean maps have already used their first full cleanup, even when
+        // pollution is on the ground now. Only set the flag; a saved true stays
+        // set. Maps that started polluted still earn it once the ground hits zero.
+        if (atGenCells == 0
+            || (map?.pollutionGrid != null && map.pollutionGrid.TotalPollution == 0))
+            groundCleanedOnce = true;
         RecordSnapshot();
     }
 
@@ -397,6 +414,9 @@ public sealed class RestorationMapComponent : MapComponent
         }
 
         int now = map.pollutionGrid.TotalPollution;
+        if (now == 0)
+            groundCleanedOnce = true;
+
         int cleaned;
         if (PollutionGridSetPollutedPatch.IsApplied)
         {
@@ -422,8 +442,9 @@ public sealed class RestorationMapComponent : MapComponent
     }
 
     // One obliterated wastepack is worth the cells that pack would dissolve
-    // into. Ground cleaning already scored packs bagged on this map, so those
-    // packs are counted again here.
+    // into. Once a map has reached 0% ground pollution, bagging is no longer
+    // credited there, so only actual destruction (atomizers, Polux trees,
+    // toxic rain) scores from that point on.
     public void NoteAtomizedCells(int cells)
     {
         if (cells <= 0 || map?.pollutionGrid == null || map.Tile.Valid != true)
@@ -518,5 +539,108 @@ internal static class CompAtomizerDoAtomizePatch
         __instance.parent.MapHeld
             ?.GetComponent<RestorationMapComponent>()
             ?.NoteAtomizedCells(cells);
+    }
+}
+
+// Tracks whether the current call stack is bagging ground pollution into
+// wastepacks (colonist/mech ClearPollution or a Pollution Pump building)
+// rather than destroying pollution directly (Polux tree).
+internal static class PollutionBaggingScope
+{
+    [ThreadStatic]
+    private static int depth;
+
+    public static bool IsActive => depth > 0;
+
+    public static void Enter()
+    {
+        depth++;
+    }
+
+    public static void Exit()
+    {
+        if (depth > 0)
+            depth--;
+    }
+}
+
+// Pollution Pump buildings have pumpsPerWastepack > 0 and bag ground pollution
+// into wastepacks; Polux trees have pumpsPerWastepack == 0 and destroy
+// pollution directly.
+[HarmonyPatch(typeof(CompPollutionPump), "Pump")]
+internal static class CompPollutionPumpBaggingPatch
+{
+    public static void Prefix(CompPollutionPump __instance, out bool __state)
+    {
+        __state = __instance?.Props != null && __instance.Props.pumpsPerWastepack > 0;
+        if (__state)
+            PollutionBaggingScope.Enter();
+    }
+
+    public static void Finalizer(bool __state)
+    {
+        if (__state)
+            PollutionBaggingScope.Exit();
+    }
+}
+
+// Wraps ClearPollution toil tick actions so ground cells bagged by colonists
+// or Cleansweeper mechs run inside PollutionBaggingScope without patching
+// compiler-generated closures that differ between RimWorld 1.6 and 1.7.
+[HarmonyPatch(typeof(JobDriver_ClearPollution), "MakeNewToils")]
+internal static class JobDriverClearPollutionBaggingPatch
+{
+    [HarmonyPostfix]
+    public static IEnumerable<Toil> Postfix(IEnumerable<Toil> __result)
+    {
+        if (__result == null)
+            return __result;
+
+        return Wrap(__result);
+    }
+
+    private static IEnumerable<Toil> Wrap(IEnumerable<Toil> toils)
+    {
+        foreach (Toil toil in toils)
+        {
+            if (toil != null)
+            {
+                Action<int> vanillaTickInterval = toil.tickIntervalAction;
+                if (vanillaTickInterval != null)
+                {
+                    toil.tickIntervalAction = delta =>
+                    {
+                        PollutionBaggingScope.Enter();
+                        try
+                        {
+                            vanillaTickInterval(delta);
+                        }
+                        finally
+                        {
+                            PollutionBaggingScope.Exit();
+                        }
+                    };
+                }
+
+                Action vanillaTick = toil.tickAction;
+                if (vanillaTick != null)
+                {
+                    toil.tickAction = () =>
+                    {
+                        PollutionBaggingScope.Enter();
+                        try
+                        {
+                            vanillaTick();
+                        }
+                        finally
+                        {
+                            PollutionBaggingScope.Exit();
+                        }
+                    };
+                }
+            }
+
+            yield return toil;
+        }
     }
 }
