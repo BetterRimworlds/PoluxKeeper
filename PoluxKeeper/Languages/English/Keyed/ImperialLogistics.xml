@@ -104,6 +104,8 @@
   <PoluxKeeper_Shuttle_Launch>Launch passenger shuttle</PoluxKeeper_Shuttle_Launch>
   <PoluxKeeper_Shuttle_LaunchDesc>Send boarded colonists and area-managed colony animals to any loaded colony map with a commissioned Dispatch Terminal or Receiving Beacon. There is no passenger mass limit. Passenger flights do not carry wastepacks or require a freight shipment.</PoluxKeeper_Shuttle_LaunchDesc>
   <PoluxKeeper_Shuttle_WaitForPassengers>Use Set to load to choose passengers, then wait for them all to board. Pen animals cannot board.</PoluxKeeper_Shuttle_WaitForPassengers>
+  <PoluxKeeper_Shuttle_WaitForAssisted>Waiting for assisted passengers to be carried aboard.</PoluxKeeper_Shuttle_WaitForAssisted>
+  <PoluxKeeper_Shuttle_NoCarrier>No capable colonist is available to carry assisted passengers.</PoluxKeeper_Shuttle_NoCarrier>
   <PoluxKeeper_Shuttle_NoDestination>No eligible colony map has a clear landing area.</PoluxKeeper_Shuttle_NoDestination>
   <PoluxKeeper_Shuttle_NoDepartureCell>The shuttle needs a clear outdoor spot near this facility.</PoluxKeeper_Shuttle_NoDepartureCell>
   <PoluxKeeper_Shuttle_Arrived>The Imperial logistics shuttle has unloaded its passengers at {0}.</PoluxKeeper_Shuttle_Arrived>
@@ -111,4 +113,6 @@
   <PoluxKeeper_Shuttle_Holding>Holding with passengers aboard: the destination facility or its landing area is unavailable.</PoluxKeeper_Shuttle_Holding>
   <PoluxKeeper_Shuttle_EmergencyLanding>Choose emergency landing</PoluxKeeper_Shuttle_EmergencyLanding>
   <PoluxKeeper_Shuttle_EmergencyLandingDesc>Disembark at a clear outdoor spot on a loaded player-owned map if the original destination is unavailable.</PoluxKeeper_Shuttle_EmergencyLandingDesc>
+  <PoluxKeeper_Shuttle_SelectAllColonists>Select all colonists</PoluxKeeper_Shuttle_SelectAllColonists>
+  <PoluxKeeper_Shuttle_SelectAllColonistsDesc>Select or deselect every colonist for this passenger shuttle.</PoluxKeeper_Shuttle_SelectAllColonistsDesc>
 </LanguageData>
