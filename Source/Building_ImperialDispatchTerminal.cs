@@ -324,6 +324,19 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
             int active = logistics.Ledger.CountActiveFrom(origin.ID);
             if (active > 0)
                 sb.AppendLine("PoluxKeeper_ImperialTerminal_ActiveShipments".Translate(active));
+
+            ImperialCivicProgressRecord civic = logistics.GetCivicProgress(origin.ID);
+            if (civic != null && civic.charterAwarded)
+            {
+                sb.AppendLine("PoluxKeeper_ImperialCivic_InspectAwarded".Translate());
+            }
+            else
+            {
+                int shipped = civic != null ? civic.cumulativeShippedPacks : 0;
+                int threshold = ImperialLogisticsWorldComponent.GetCivicThresholdForMap(Map);
+                sb.AppendLine("PoluxKeeper_ImperialCivic_InspectProgress".Translate(
+                    shipped.ToString("N0"), threshold.ToString("N0")));
+            }
         }
 
         if (!string.IsNullOrEmpty(blockedReason))
