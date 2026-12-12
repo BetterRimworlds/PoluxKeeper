@@ -56,6 +56,8 @@ public sealed class PollutionHudMapComponent : MapComponent
             return;
 
         int polluted = map.pollutionGrid.TotalPollution;
+        if (polluted <= 0)
+            return;
 
         GameFont oldFont = Text.Font;
         TextAnchor oldAnchor = Text.Anchor;
