@@ -736,7 +736,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                 continue;
 
             if (fogGrid.IsFogged(cell)
-                && CountPollutedIn3x3(pollutionGrid, cell.x, cell.z, mapWidth, mapHeight) < 4)
+                && AutoPollutionCleanupRules.IsSmallFoggedPollutionPocket(
+                    CountFoggedPollutedIn3x3(pollutionGrid, fogGrid, cell.x, cell.z, mapWidth, mapHeight)))
             {
                 pollutionGrid.SetPolluted(cell, false);
                 continue;
@@ -749,8 +750,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             cellIndices.RemoveRange(write, cellIndices.Count - write);
     }
 
-    private static int CountPollutedIn3x3(
-        PollutionGrid pollutionGrid, int x, int z, int mapWidth, int mapHeight)
+    private static int CountFoggedPollutedIn3x3(
+        PollutionGrid pollutionGrid, FogGrid fogGrid, int x, int z, int mapWidth, int mapHeight)
     {
         int minX = x > 0 ? x - 1 : 0;
         int maxX = x + 1 < mapWidth ? x + 1 : mapWidth - 1;
@@ -762,7 +763,10 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         {
             for (int nx = minX; nx <= maxX; nx++)
             {
-                if (pollutionGrid.IsPolluted(new IntVec3(nx, 0, nz)))
+                IntVec3 neighbor = new IntVec3(nx, 0, nz);
+                if (!pollutionGrid.IsPolluted(neighbor))
+                    continue;
+                if (fogGrid != null && fogGrid.IsFogged(neighbor))
                     count++;
             }
         }
@@ -811,7 +815,8 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
             if (fogGrid != null && fogGrid.IsFogged(cell))
             {
-                if (CountPollutedIn3x3(pollutionGrid, cell.x, cell.z, mapWidth, mapHeight) < 4)
+                if (AutoPollutionCleanupRules.IsSmallFoggedPollutionPocket(
+                    CountFoggedPollutedIn3x3(pollutionGrid, fogGrid, cell.x, cell.z, mapWidth, mapHeight)))
                 {
                     pollutionGrid.SetPolluted(cell, false);
                     continue;
@@ -1179,7 +1184,11 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
 
         if (activeFogGrid != null && activeFogGrid.IsFogged(cell))
         {
-            if (CountPollutedIn3x3(activePollutionGrid, x, z, map.Size.x, map.Size.z) < 4)
+            // One to three fogged cells are removed, even when unfogged
+            // pollution sits beside them. A larger fogged pocket is recorded.
+            if (AutoPollutionCleanupRules.IsSmallFoggedPollutionPocket(
+                CountFoggedPollutedIn3x3(
+                    activePollutionGrid, activeFogGrid, x, z, map.Size.x, map.Size.z)))
             {
                 activePollutionGrid.SetPolluted(cell, false);
                 return false;

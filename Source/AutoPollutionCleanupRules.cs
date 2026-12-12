@@ -108,6 +108,10 @@ public static class AutoPollutionCleanupRules
     public const int MaxSquareSize = 32;
 
     public const int SolidRowThreshold = 6;
+
+    // Fogged polluted cells at or below this count are removed. A larger
+    // fogged neighborhood is kept so the player can be shown where it is.
+    public const int SmallFoggedPocketMaxCells = 3;
     public const int DefaultMinCellsPerCleaner = 6;
     public const int MinCellsPerCleaner = 0;
     public const int MaxCellsPerCleaner = 36;
@@ -119,6 +123,11 @@ public static class AutoPollutionCleanupRules
     public const int MaxSearchCellsPerUpdate = 4096;
     public const int MaxBatchAdditions = 1024;
     public const int MaxRetireCellsPerUpdate = 1024;
+
+    public static bool IsSmallFoggedPollutionPocket(int foggedPollutedIn3x3)
+    {
+        return foggedPollutedIn3x3 <= SmallFoggedPocketMaxCells;
+    }
 
     public static int ClampSquareSize(int squareSize)
     {
@@ -734,10 +743,12 @@ public static class AutoPollutionCleanupRules
             }
             else if (scanner.HasHiddenCellsInCurrentSquare())
             {
-                // A fog-only square ends the sweep. Visible cells already
-                // committed stay on the batch, and this square's hidden
-                // records join them. FoundHiddenOnlySquare is only for a
-                // sweep that has not committed any visible cells.
+                // Reached only for a fog pocket large enough to keep. The
+                // scanner clears one to three fogged cells before this,
+                // including specks beside unfogged pollution, and those
+                // squares fall through to discard so the sweep continues.
+                // Visible cells already committed stay on the batch, and
+                // this square's hidden records join them.
                 scanner.CommitSquare();
                 squareCellKeys.Clear();
                 scannedSquaresInPass = 0;

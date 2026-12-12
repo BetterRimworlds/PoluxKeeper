@@ -1457,8 +1457,18 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
         Equal(8 * mapW + 8, reps[2], "Pocket C representative is (8, 8)");
     }
 
-    // StepSweep stops with FoundHiddenOnlySquare when a square contains only fogged polluted cells,
-    // rather than skipping past it to later unfogged squares.
+    // One to three fogged cells are a small pocket and are removed. Four or more
+    // in the fogged neighborhood are kept so the player can be shown the pocket.
+    {
+        Assert(AutoPollutionCleanupRules.IsSmallFoggedPollutionPocket(0), "No fogged cells is small");
+        Assert(AutoPollutionCleanupRules.IsSmallFoggedPollutionPocket(1), "One fogged cell is removed");
+        Assert(AutoPollutionCleanupRules.IsSmallFoggedPollutionPocket(3), "Three fogged cells are removed");
+        Assert(!AutoPollutionCleanupRules.IsSmallFoggedPollutionPocket(4), "Four fogged cells are kept");
+    }
+
+    // StepSweep stops with FoundHiddenOnlySquare when the scanner kept a fog pocket.
+    // The map component clears one to three fogged cells before it reports any,
+    // so this scanner stands in for a pocket large enough to keep.
     {
         const int mapW = 16;
         const int mapH = 4;
@@ -1795,8 +1805,9 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
             "Fills the remaining target from the later west strip");
     }
 
-    // A fog-only square after visible cells still commits its hidden records
+    // A kept fog pocket after visible cells still commits its hidden records
     // and ends the sweep, so a later unfogged square is left for the next pass.
+    // A pocket of one to three fogged cells never reaches this branch.
     {
         int mapW = 16, mapH = 16, size = 8;
         bool[] polluted = new bool[mapW * mapH];
