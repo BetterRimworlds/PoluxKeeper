@@ -49,6 +49,8 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(ImperialShuttleEnterJobGiverPatch));
         ApplyPatch(harmony, typeof(ImperialShuttleVanillaHaulFilterPatch));
         ApplyPatch(harmony, typeof(ImperialShuttleAutoloadPatch));
+        ApplyPatch(harmony, typeof(ImperialShuttlePreserveCurrentJobPatch));
+        ApplyPatch(harmony, typeof(ImperialShuttleFinishCurrentJobPatch));
 
         ApplyPatch(harmony, typeof(CompPollutionPumpSuccessPatch));
         ApplyPatch(harmony, typeof(PoluxFertilizerTerrainChangePatch));
