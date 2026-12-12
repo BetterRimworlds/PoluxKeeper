@@ -9,9 +9,13 @@
 	<PoluxKeeper_ShowMarkers>Afficher les marqueurs des arbres Polux en zoom éloigné</PoluxKeeper_ShowMarkers>
 	<PoluxKeeper_ReadyToHarvest>Arrivé à maturité : prêt à être récolté</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>Impossible à récolter avant maturité complète</PoluxKeeper_NotReadyToHarvest>
-	<PoluxKeeper_ToxicRainPercent>La pluie toxique emporte {0} de la pollution sur chaque case du monde voisine</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainPercent>La pluie toxique retire {0} de pollution au total des tuiles voisines</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>Pluie toxique</PoluxKeeper_ToxicRainLetterLabel>
-	<PoluxKeeper_ToxicRainLetter>La pluie toxique lave la pollution des cases du monde qui bordent celle-ci et la dépose ici.\n\n{0} déchets toxiques sont tombés à découvert. Ils se désagrègent déjà et la pluie achèvera de les détruire. Lorsqu’ils se décomposent, ils polluent le sol sur lequel ils sont tombés.\n\nLa même quantité de pollution a été retirée de ces cases voisines.\n\nQuiconque n’est pas sous un toit subit une accumulation toxique, le même empoisonnement que les retombées toxiques. Elle dure quelques jours, la même durée qu’une canicule ou une vague de froid.</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_ToxicRainLetterLabelWithMap>Pluie toxique : {0}</PoluxKeeper_ToxicRainLetterLabelWithMap>
+	<PoluxKeeper_ToxicRainThisColony>cette colonie</PoluxKeeper_ToxicRainThisColony>
+	<PoluxKeeper_ToxicRainStatusLabel>{0} ({1})</PoluxKeeper_ToxicRainStatusLabel>
+	<PoluxKeeper_ToxicRainTimeLeft>Temps restant : {0}</PoluxKeeper_ToxicRainTimeLeft>
+	<PoluxKeeper_ToxicRainLetter>Une pluie toxique lessive la pollution des tuiles du monde qui bordent {2} et la déverse ici.\n\nJusqu'à {0} points de pourcentage de pollution au total provenant des tuiles voisines vont s'infiltrer dans le sol pendant {1} jours, répartis équitablement entre les voisins pollués (et redistribués si un voisin s'épuise). Le sol extérieur est pollué en premier.\n\nToute personne qui n'est pas sous un toit subit une intoxication toxique, identique aux retombées toxiques.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>Le registre de nettoyage n’est pas encore disponible.</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} cases, {1} ramenées à zéro, {2} unités de case</PoluxKeeper_CleanupSummary>
 	<PoluxKeeper_CleanupTiles>Cases</PoluxKeeper_CleanupTiles>
@@ -50,7 +54,7 @@
 	<PoluxKeeper_AttractorSlider>{0} % sur {1} jours</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorStart>Attirer la pollution</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>Pluie toxique locale</PoluxKeeper_AttractorLocalStart>
-	<PoluxKeeper_AttractorLocalStartDesc>Force une pluie toxique en utilisant uniquement les cases du monde qui bordent cette carte. Retire {0} % à chaque case voisine polluée. La pluie dure {1} jours et le réseau doit fournir {2} kW pendant toute sa durée.</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalStartDesc>Déclenche une pluie toxique standard en utilisant uniquement les tuiles du monde qui bordent cette carte. Retire jusqu'à {0}% au total des tuiles voisines polluées sur {1} jours et consomme la charge stockée du condensateur.</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalNoPollution>Aucune case du monde polluée ne borde cette carte.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>Arrêter</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>Arrête d’attirer la pollution. La pollution mondiale déjà déplacée reste en place. Le condensateur est vidé, puis il se recharge à 2 kW-jours.</PoluxKeeper_AttractorShutdownDesc>

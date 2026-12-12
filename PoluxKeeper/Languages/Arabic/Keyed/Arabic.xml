@@ -9,9 +9,13 @@
 	<PoluxKeeper_ShowMarkers>ﺪﻴﻌﺒﻟﺍ ﺮﻴﺒﻜﺘﻟﺍ ﺪﻨﻋ ﺲﻛﻮﻟﻮﺑ ﺭﺎﺠﺷﺃ ﺕﺎﻣﻼﻋ ﺭﺎﻬﻇﺇ</PoluxKeeper_ShowMarkers>
 	<PoluxKeeper_ReadyToHarvest>ﺩﺎﺼﺤﻠﻟ ﺰﻫﺎﺟ - ﻮﻤﻨﻟﺍ ﻞﻤﺘﻜﻣ</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>ﻮﻤﻨﻟﺍ ﻝﺎﻤﺘﻛﺍ ﻞﺒﻗ ﺩﺎﺼﺤﻟﺍ ﻦﻜﻤﻳ ﻻ</PoluxKeeper_NotReadyToHarvest>
-	<PoluxKeeper_ToxicRainPercent>ﺭﻭﺎﺠﻣ ﻢﻟﺎﻋ ﻊﺑﺮﻣ ﻞﻛ ﻲﻓ ﺙﻮﻠﺘﻟﺍ ﻦﻣ {0} ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ ﻞﻳﺰﻳ</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainPercent>يزيل المطر السام {0} من إجمالي التلوث من خلايا العالم المجاورة</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ</PoluxKeeper_ToxicRainLetterLabel>
-	<PoluxKeeper_ToxicRainLetter>.ﺎﻨﻫ ﻪﻄﻘﺴﻳﻭ ﺔﻘﻄﻨﻤﻟﺍ ﻩﺬﻬﻟ ﺓﺭﻭﺎﺠﻤﻟﺍ ﻢﻟﺎﻌﻟﺍ ﺕﺎﻌﺑﺮﻣ ﻦﻣ ﺙﻮﻠﺘﻟﺍ ﻞﺴﻐﻳ ﻡﺎﺴﻟﺍ ﺮﻄﻤﻟﺍ\n\n.ﺎﻬﻴﻠﻋ ﺖﻄﻘﺳ ﻲﺘﻟﺍ ﺽﺭﻷﺍ ﺙﻮﻠﺗ ﺎﻬﻧﺈﻓ ﻞﻠﺤﺘﺗ ﺎﻣﺪﻨﻋﻭ .ﺮﻄﻤﻟﺍ ﺎﻬﻴﻬﻨﻴﺳﻭ ،ﻞﻌﻔﻟﺎﺑ ﻚﻜﻔﺘﺗ ﻲﻫﻭ .ﺀﺍﺮﻌﻟﺍ ﻲﻓ ﺔﻣﺎﺳ ﺕﺎﻳﺎﻔﻧ ﺓﻮﺒﻋ {0} ﺖﻄﻘﺳ\n\n.ﺓﺭﻭﺎﺠﻤﻟﺍ ﺕﺎﻌﺑﺮﻤﻟﺍ ﻚﻠﺗ ﻦﻣ ﺙﻮﻠﺘﻟﺍ ﻦﻣ ﺎﻬﺴﻔﻧ ﺔﻴﻤﻜﻟﺍ ﺖﻠﻳﺯﺃ\n\n.ﺩﺮﺑ ﺔﺟﻮﻣ ﻭﺃ ﺮﺣ ﺔﺟﻮﻤﻟ ﺎﻬﺴﻔﻧ ﺓﺪﻤﻟﺍ ﻲﻫﻭ ،ﻡﺎﻳﺃ ﺔﻌﻀﺑ ﺮﻤﺘﺴﻳﻭ .ﻡﺎﺴﻟﺍ ﺭﺎﺒﻐﻟﺍ ﻪﺒﺒﺴﻳ ﻱﺬﻟﺍ ﻢﻤﺴﺘﻟﺍ ﺲﻔﻧ ﻮﻫﻭ ،ﻡﻮﻤﺴﻟﺍ ﻢﻛﺍﺮﺘﺑ ﺏﺎﺼﻳ ﻒﻘﺳ ﺖﺤﺗ ﺲﻴﻟ ﻦﻣ ﻞﻛ</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_ToxicRainLetterLabelWithMap>مطر سام: {0}</PoluxKeeper_ToxicRainLetterLabelWithMap>
+	<PoluxKeeper_ToxicRainThisColony>هذه المستعمرة</PoluxKeeper_ToxicRainThisColony>
+	<PoluxKeeper_ToxicRainStatusLabel>{0} ({1})</PoluxKeeper_ToxicRainStatusLabel>
+	<PoluxKeeper_ToxicRainTimeLeft>الوقت المتبقي: {0}</PoluxKeeper_ToxicRainTimeLeft>
+	<PoluxKeeper_ToxicRainLetter>يجرف المطر السام التلوث من خلايا العالم المجاورة لـ {2} ويسقطه هنا.\n\nسيتسرب ما يصل إلى {0} نقطة مئوية من التلوث إجمالاً من الخلايا المجاورة إلى الأرض خلال {1} أيام، مقسمة بالتساوي بين الجيران الملوثين (مع إعادة التوزيع إذا نفد أحد الجيران). تتلوث الأرض المكشوفة أولاً.\n\nكل من لا يكون تحت سقف يتعرض لتراكم سام، وهو نفس تسمم السقوط السام.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>.ﺪﻌﺑ ﺡﺎﺘﻣ ﺮﻴﻏ ﻒﻴﻈﻨﺘﻟﺍ ﻞﺠﺳ</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>ﻊﺑﺮﻣ ﺓﺪﺣﻭ {2} ،ﺮﻔﺼﻟﺍ ﻰﻟﺇ ﻞﺻﻭ {1} ،ﻊﺑﺮﻣ {0}</PoluxKeeper_CleanupSummary>
 	<PoluxKeeper_CleanupTiles>ﺕﺎﻌﺑﺮﻤﻟﺍ</PoluxKeeper_CleanupTiles>

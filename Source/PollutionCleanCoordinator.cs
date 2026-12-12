@@ -17,7 +17,7 @@ namespace BetterRimworlds.PoluxKeeper;
 public sealed class PollutionCleanCoordinator
 {
     private const int SyncIntervalTicks = 60;
-    private const int SnapshotIntervalTicks = 15;
+    private const int SnapshotIntervalTicks = 30;
 
     private static Map lastForMap;
     private static PollutionCleanCoordinator lastForCoordinator;
@@ -50,6 +50,7 @@ public sealed class PollutionCleanCoordinator
 
     private int snapshotTick = -1;
     private int unclaimedCleanableCount;
+    private bool cleanableCellsPopulated;
     private bool spacingHaloBuilt;
     private bool spacingClustersBuilt;
 
@@ -117,13 +118,17 @@ public sealed class PollutionCleanCoordinator
 
         EnsureGrids();
         RegisterClaimInternal(pawn, job, root);
+        // EnsureSnapshot stores 1 when no claim is active, meaning a cleanable
+        // cell exists, not how many remain. A suction batch can also include
+        // cells outside PollutionClear that were never part of that count.
+        // Drop the snapshot so the next scan counts the cells still unclaimed.
         InvalidateSnapshot();
     }
 
     public void NotifyJobEnded(int jobLoadId)
     {
         if (ReleaseClaimInternal(jobLoadId))
-            InvalidateSnapshot();
+            InvalidateSpacingState(rescanIfEmpty: true);
     }
 
     public bool ShouldSkipAutomaticScan()
@@ -158,13 +163,21 @@ public sealed class PollutionCleanCoordinator
             return true;
 
         bool claimedByOther = TryGetOtherActiveClaim(pawn, null, c, out _);
+        if (claimedByOther)
+            return false;
+
+        if (!spacingHaloBuilt)
+            RebuildSpacingHalo();
+
         int cellIndex = map.cellIndices.CellToIndex(c);
-        bool inHalo = spacingHaloBuilt && spacingHaloGrid[cellIndex];
+        bool inHalo = spacingHaloGrid[cellIndex];
 
         // Everything outside a halo and outside another cleaner's batch is always
-        // assignable, so only look up the cluster for halo cells.
-        if (!inHalo && !claimedByOther)
+        // assignable, so only build and look up clusters for halo cells.
+        if (!inHalo)
             return true;
+
+        EnsureSpacingClusters();
 
         int componentId = cellComponentId != null && cellIndex < cellComponentId.Length
             ? cellComponentId[cellIndex]
@@ -177,7 +190,7 @@ public sealed class PollutionCleanCoordinator
             && componentHasUnclaimedOutsideHalo[componentId];
 
         return PollutionCleanSpacingRules.CanAssignCell(
-            claimedByOther,
+            isClaimedByOther: false,
             inHalo,
             componentCellCount,
             componentHasCellsOutsideHalo);
@@ -278,6 +291,7 @@ public sealed class PollutionCleanCoordinator
         FogGrid fogGrid = map.fogGrid;
         if (claimsByJobId.Count == 0)
         {
+            cleanableCellsPopulated = false;
             foreach (IntVec3 cell in area.ActiveCells)
             {
                 if (pollutionGrid.IsPolluted(cell) && (fogGrid == null || !fogGrid.IsFogged(cell)))
@@ -290,11 +304,14 @@ public sealed class PollutionCleanCoordinator
             return;
         }
 
-        if (!spacingHaloBuilt)
-            RebuildSpacingHalo();
+        PopulateCleanableCells(map, area, pollutionGrid, fogGrid);
+    }
 
+    private void PopulateCleanableCells(Map map, Area_PollutionClear area, PollutionGrid pollutionGrid, FogGrid fogGrid)
+    {
         CellIndices indices = map.cellIndices;
         cleanableCellIndices.Clear();
+        unclaimedCleanableCount = 0;
         foreach (IntVec3 cell in area.ActiveCells)
         {
             if (!pollutionGrid.IsPolluted(cell) || (fogGrid != null && fogGrid.IsFogged(cell)))
@@ -306,13 +323,29 @@ public sealed class PollutionCleanCoordinator
                 unclaimedCleanableCount++;
         }
 
-        RebuildSpacingClustersIfNeeded();
+        cleanableCellsPopulated = true;
+        // Pollution or area eligibility may have changed the cell list. The
+        // previous flood fill's component ids and counts must not be reused.
+        spacingClustersBuilt = false;
     }
 
-    private void RebuildSpacingClustersIfNeeded()
+    private void EnsureSpacingClusters()
     {
         if (spacingClustersBuilt)
             return;
+
+        // snapshotTick < 0 means a claim release dropped the snapshot. The
+        // populated list can still name cells that the job just cleaned.
+        if (!cleanableCellsPopulated || snapshotTick < 0)
+        {
+            Map map = Map;
+            Area_PollutionClear area = map?.areaManager?.PollutionClear;
+            PollutionGrid pollutionGrid = map?.pollutionGrid;
+            if (area != null && pollutionGrid != null && area.TrueCount > 0)
+                PopulateCleanableCells(map, area, pollutionGrid, map.fogGrid);
+            else
+                cleanableCellIndices.Clear();
+        }
 
         RebuildSpacingClusters();
         spacingClustersBuilt = true;
@@ -362,7 +395,7 @@ public sealed class PollutionCleanCoordinator
         spacingHaloBuilt = true;
     }
 
-    private void RegisterClaimInternal(Pawn pawn, Job job, IntVec3 root)
+    private int RegisterClaimInternal(Pawn pawn, Job job, IntVec3 root)
     {
         Map map = Map;
         EnsureRadialCache();
@@ -435,6 +468,7 @@ public sealed class PollutionCleanCoordinator
         claimsByJobId[jobLoadId] = claim;
         for (int i = 0; i < claim.Count; i++)
             cellOwnerJobId[claim.Cells[i]] = jobLoadId;
+        return claim.Count;
     }
 
     private bool ReleaseClaimInternal(int jobLoadId)
@@ -540,9 +574,25 @@ public sealed class PollutionCleanCoordinator
         componentFloodStack.Clear();
     }
 
+    private void InvalidateSpacingState(bool rescanIfEmpty)
+    {
+        // The finished job's cells are still in the cached cleanable list.
+        // Drop the snapshot after the claim is released even when other
+        // unclaimed cells remain, so EnsureSpacingClusters repopulates
+        // from the cells that are cleanable now.
+        if (rescanIfEmpty)
+        {
+            snapshotTick = -1;
+            cleanableCellsPopulated = false;
+        }
+        spacingHaloBuilt = false;
+        spacingClustersBuilt = false;
+    }
+
     private void InvalidateSnapshot()
     {
         snapshotTick = -1;
+        cleanableCellsPopulated = false;
         spacingHaloBuilt = false;
         spacingClustersBuilt = false;
     }

@@ -83,9 +83,8 @@ pollution units and fertilizer packs it has processed and ejected. If the Polux
 tree is removed, the terraformer waits for a replacement rather than going
 inactive.
 
-A terraformer also automates its tree. Growers harvest the tree at 100% growth,
-and the harness immediately replants one of the harvested seeds. If the harvest
-produces no seed, the harness marks a stored Polux seed for planting and the
+A terraformer does not harvest its tree; harvest mature trees manually. If the
+tree is removed, the harness marks a stored Polux seed for planting and the
 vanilla planting job sends a grower. The same replant task appears when fire,
 damage, or anything else removes the tree from a harness. The harness releases
 mechanites into its 3x3 footprint that kill any growth except the Polux tree it
@@ -117,10 +116,8 @@ any Polux terraformer to see the colony's progress toward the next biome.
 A Polux tree takes 70 growing days to mature. Until it reaches 100% growth the
 vanilla **Harvest** order is refused, and the inspect pane says so. Once it is
 fully grown, harvest it normally anywhere on the map - no growing zone is needed.
-Trees without a Polux Terraformer are manual only. Growers with Growing enabled
-automatically collect mature trees that have a terraformer, using the same
-vanilla Harvest job, and the harness replants them. Harvesting destroys the tree
-without leaving a stump.
+Polux trees are never harvested automatically, including trees with a Polux
+Terraformer. Harvesting destroys the tree without leaving a stump.
 
 Each tree drops 0 to 3 seeds:
 
@@ -227,11 +224,18 @@ settings (**Coordinate pollution cleaners to prevent overlap and wasted work**).
 
 Toxic rain is a weather event and incident. Each roll selects a duration of
 1 to 15 whole in-game days. Every additional day raises the nominal daily
-removal rate by 1/21 of a percentage point. The removal budget applies to each
-bordering world tile and is measured against its full pollution capacity. The
-pollution lands on the map as nearly broken toxic wastepacks.
+removal rate by 1/21 of a percentage point. The removal budget is the **total**
+pollution pulled across all bordering world tiles combined, mapped 1:1 onto the
+colony map's pollutable cells (unroofed ground first, falling back to roofed
+pollutable cells only if outdoor ground is saturated). Each transfer step splits
+its budget evenly across all currently polluted bordering tiles; if a tile runs
+out before taking its equal share, the unspent remainder is redistributed evenly
+among the remaining polluted neighbors (for example, a 15-day / 25% storm draws
+4.17% from each of 6 heavily polluted neighbors, or 2% from a 2% neighbor and
+4.6% from each of the other 5). The incident letter identifies the affected
+colony map, and the active Toxic Rain status shows the remaining time.
 
-| Duration (days) | Roll chance | Total removal (percentage points per tile) | Nominal points/day |
+| Duration (days) | Roll chance | Total removal (percentage points) | Nominal points/day |
 |---:|---:|---:|---:|
 | 1 | 2% | 1.00 | 1.000 |
 | 2 | 6% | 2.10 | 1.048 |
@@ -275,17 +279,17 @@ Other settlements are not exempt; the attractor warns about settlements in range
 This affects world-tile pollution, not simulated NPC health or diplomacy.
 
 **Attract pollution** only migrates world-tile pollution inward and stops at the
-tiles bordering the colony. It does not drop wastepacks onto the colony map or
+tiles bordering the colony. It does not pollute the colony map or
 start toxic rain. Once pollution sits on bordering tiles (and until they are
 drained below 100%), use **Local toxic rain** or wait for natural toxic rain to
-pull it off those bordering tiles onto the map as nearly broken wastepacks.
+pull it off those bordering tiles onto the map.
 
 The **Local toxic rain** action starts the ordinary toxic rain event instead of
 an attracted-pollution run, and draws only from the world tiles that border the
 map. The selected intensity's run length, rounded to the nearest whole day,
 sets the maximum duration. Local rain uses the shortest duration in the table
-that can clear the most polluted neighbor, up to that maximum. It is disabled
-when none of those neighbors hold pollution.
+whose total removal budget can clear all bordering pollution, up to that maximum.
+It is disabled when none of those neighbors hold pollution.
 
 The world-map **Attractor pollution** toggle displays a transparent red trail.
 Tint strength reflects device-deposited pollution still present, not pre-existing
@@ -310,13 +314,13 @@ default recharge.
 
 | Aspect | Normal Toxic Rain (`ToxicRain` / `ToxicRainWeather`) | Toxic Rain Attractor (`Building_ToxicRainAttractor`) |
 |---|---|---|
-| **Shared transfer pipeline** | Uses `ToxicRainCycle` → `AttractorPollution.Transfer` → `AttractorFlow.Move(..., deliverToColony: true)` → `ToxicRainTransfer.MovePollution`. | Uses `ToxicRainCycle` → `AttractorPollution.Transfer` → `AttractorFlow.Move(..., deliverToColony: false)` for world-tile migration only; never calls `ToxicRainTransfer.MovePollution`. |
+| **Shared transfer pipeline** | Uses `ToxicRainCycle` → `AttractorPollution.Transfer` → `ToxicRainTransferRules.DistributeBudget` → `ToxicRainTransfer.MovePollution`. | Uses `ToxicRainCycle` → `AttractorPollution.Transfer` → `AttractorFlow.Move(..., deliverToColony: false)` for world-tile migration only; never calls `ToxicRainTransfer.MovePollution`. |
 | **Source tiles / radius** | **Radius `1`** — immediate bordering tiles only (`BeginNormalVisit`). | **Radius `25`** (`Building_ToxicRainAttractor.Radius`) — distant tiles (`distance >= 2`) hop inward one tile per step via `AttractorFlow.Move` and stop at the bordering (`distance == 1`) ring. |
-| **Intensity & duration** | Rolls `1–15` whole days or uses the Local toxic rain selection; budgets `1–25` percentage points per tile as shown above. | Player-selected `1–20` percentage points via the intensity slider; runs for `1–15` days. Ends early once no tile at `distance >= 2` holds pollution. |
+| **Intensity & duration** | Rolls `1–15` whole days or uses the Local toxic rain selection; budgets `1–25` percentage points **total** across bordering tiles, split evenly with redistribution as tiles run dry. | Player-selected `1–20` percentage points via the intensity slider; runs for `1–15` days. Ends early once no tile at `distance >= 2` holds pollution. |
 | **Step cadence** | **Staggered** across the storm on a random per-cycle interval of **`30,000–75,000` ticks** (`RollDumpIntervalTicks`), capped at remaining event time, plus a final slice at completion. | **Identical** — staggered on the same **`30,000–75,000` tick** random per-cycle interval, capped at remaining run time, plus a final slice at completion. |
-| **Wastepack placement** | **100% random with replacement** (`Rand.Range(0, cells.Count)`), rescanned per dump step, dropping forbidden `HitPoints = 2` wastepacks and stacking up to `stackLimit` on repeat hits. | **None** — wastepacks only drop during Toxic Rain (natural or *Local toxic rain*). |
+| **Ground pollution** | **Direct 1:1 cell pollution** (`PollutionGrid.SetPolluted`) on distinct unpolluted cells (unroofed ground first, falling back to roofed pollutable cells once outdoor ground is saturated). | **None** — map ground is only polluted during Toxic Rain (natural, *Local toxic rain*, or *Saturation storm*). |
 | **Ticking & power** | Ticks in `GameCondition_ToxicRain.GameConditionTick()` (`AdvanceNormalCycle(1)`); runs unconditionally with **no power requirement**. | Ticks in `Building_ToxicRainAttractor.TickRare()` (`250` ticks) and requires continuous grid power (`0.5 kW` per `%`, up to `10 kW`); power loss pauses progress without resetting. |
-| **Weather behavior** | Forces toxic rain for the entire event duration. | Does not force weather, start toxic rain, or drop wastepacks. |
+| **Weather behavior** | Forces toxic rain for the entire event duration. | Does not force weather, start toxic rain, or pollute the map. |
 | **World side effects & ledger** | Pulls directly off distance-1 tiles onto the map; all removals are recorded in `PlanetRestoration` and `RestorationMapComponent` (and clear any `AttractorDeposit` on those neighbors). | Shifts pollution inward across `distance >= 2` tiles into neighboring closer tiles up to the distance-1 ring (which can contaminate intervening settlements and updates `AttractorPollution.deposits` for the world overlay). Each tile's net reduction from a transfer is recorded in `PlanetRestoration` and `RestorationMapComponent`, so distant tiles the attractor cleans appear in the cleanup ledger too; `deposits` remains the per-tile overlay attribution. |
 
 ## Imperial Waste Logistics
@@ -499,9 +503,9 @@ updating the assembly.
 6. Try the Harvest order on an immature tree and confirm it is refused. On a fully
    grown tree, confirm Harvest is available outside any growing zone, destroys the
    tree without a stump, and drops 0 to 3 seeds.
-7. Fit a Polux Terraformer and confirm growers harvest the tree automatically, the
-   harness replants immediately when a seed is produced, and a stored seed is marked
-   for planting when the roll is zero.
+7. Fit a Polux Terraformer and confirm growers do not harvest the tree
+   automatically. Manually harvest it and confirm the harness replants with a
+   harvested seed or marks a stored seed for planting when the roll is zero.
 8. Plant a shrub or leave a stump in the harness footprint and confirm the mechanites
    kill it within roughly a day while leaving the fitted Polux tree alone.
 

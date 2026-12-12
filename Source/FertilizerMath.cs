@@ -136,9 +136,15 @@ public sealed class FertilizerSpreadScratch
     public int[] VisitedStamp;
     public int CurrentStamp;
     public readonly Queue<int> Bfs = new Queue<int>();
+    internal int[] BfsQueue;
+    internal int BfsCount;
+    internal bool BfsPacked;
+    internal FertilizerSpreadMath.Entry[] TopKHeap;
+    internal int LastSortedCount;
 
     internal void Prepare(int cellCount)
     {
+        LastSortedCount = 0;
         if (VisitedStamp == null || VisitedStamp.Length < cellCount)
         {
             VisitedStamp = new int[cellCount];
@@ -155,6 +161,22 @@ public sealed class FertilizerSpreadScratch
         }
 
         Bfs.Clear();
+        BfsCount = 0;
+    }
+
+    internal int[] PrepareFlatQueue(int cellCount)
+    {
+        Prepare(cellCount);
+        if (BfsQueue == null || BfsQueue.Length < cellCount)
+            BfsQueue = new int[cellCount];
+        return BfsQueue;
+    }
+
+    internal FertilizerSpreadMath.Entry[] PrepareTopKHeap(int capacity)
+    {
+        if (TopKHeap == null || TopKHeap.Length < capacity)
+            TopKHeap = new FertilizerSpreadMath.Entry[capacity];
+        return TopKHeap;
     }
 }
 
@@ -342,7 +364,8 @@ public static class FertilizerSpreadMath
         ref TSource source,
         FertilizerSpreadScratch scratch,
         bool boundBfsBySpreadScore = true,
-        int minBandPenalty = 0)
+        int minBandPenalty = 0,
+        int minCandidateCapacity = 0)
         where TSource : struct, IFertilizerCellSource
     {
         if (cellCount <= 0 || packs <= 0 || sizeX <= 0 || sizeZ <= 0)
@@ -355,26 +378,32 @@ public static class FertilizerSpreadMath
             return 0;
 
         int totalCells = sizeX * sizeZ;
-        int maxCandidates = (int)Math.Min((long)cellCount * packs, totalCells);
-        TopKQueue topK = new TopKQueue(maxCandidates);
+        long desiredCandidates = (long)cellCount * packs;
+        if (minCandidateCapacity > desiredCandidates)
+            desiredCandidates = minCandidateCapacity;
+        int maxCandidates = (int)Math.Min(desiredCandidates, totalCells);
+        Entry[] heap = scratch != null
+            ? scratch.PrepareTopKHeap(maxCandidates)
+            : new Entry[maxCandidates];
+        int heapCount = 0;
 
         int[] visitedStamp;
         int stamp;
-        Queue<int> bfs;
+        int[] bfsQueue;
         if (scratch != null)
         {
-            scratch.Prepare(totalCells);
+            bfsQueue = scratch.PrepareFlatQueue(totalCells);
             visitedStamp = scratch.VisitedStamp;
             stamp = scratch.CurrentStamp;
-            bfs = scratch.Bfs;
         }
         else
         {
             visitedStamp = new int[totalCells];
             stamp = 1;
-            bfs = new Queue<int>();
+            bfsQueue = new int[totalCells];
         }
 
+        bool packCoords = sizeX <= 65535 && sizeZ <= 65535;
         long seq = 0;
         if (rootCanImprove)
         {
@@ -382,99 +411,409 @@ public static class FertilizerSpreadMath
                 minBandPenalty = rootBandPenalty;
             double rootScore = FertilizerTerrainRules.SpreadScoreFromDist(
                 0.0, source.NoiseVariation(rootX, rootZ), rootBandPenalty);
-            topK.Offer(rootScore, seq++, rootX, rootZ);
+            OfferTopK(heap, ref heapCount, maxCandidates, rootScore, seq++, rootX, rootZ);
         }
 
         visitedStamp[rootIdx] = stamp;
-        bfs.Enqueue(rootIdx);
+        int head = 0;
+        int tail = 0;
+        bfsQueue[tail++] = packCoords ? ((rootZ << 16) | rootX) : rootIdx;
 
         bool sawBlocked = false;
-        double worstInvMinusOne = topK.IsFull && topK.WorstScore > 0.0
-            ? (1.0 / topK.WorstScore) - 1.0
+        double worstInvMinusOne = heapCount >= maxCandidates && heap[0].Score > 0.0
+            ? (1.0 / heap[0].Score) - 1.0
             : double.PositiveInfinity;
-
-        while (bfs.Count > 0)
+        bool hasExpandBound = false;
+        double maxExpandDistSq = double.PositiveInfinity;
+        if (boundBfsBySpreadScore && !double.IsPositiveInfinity(worstInvMinusOne))
         {
-            int idx = bfs.Dequeue();
-            int x = idx % sizeX;
-            int z = idx / sizeX;
+            double maxUsefulRadius = worstInvMinusOne - minBandPenalty;
+            double limit = maxUsefulRadius + 1.0;
+            if (limit < 0.0) limit = 0.0;
+            maxExpandDistSq = limit * limit;
+            hasExpandBound = true;
+        }
 
-            double maxExpandDistSq = double.PositiveInfinity;
-            if (boundBfsBySpreadScore && !double.IsPositiveInfinity(worstInvMinusOne))
+        while (head < tail)
+        {
+            int item = bfsQueue[head++];
+            int x;
+            int z;
+            int idx;
+            if (packCoords)
             {
-                double maxUsefulRadius = worstInvMinusOne - minBandPenalty;
-                double limit = sawBlocked ? maxUsefulRadius + DetourMargin : maxUsefulRadius + 1.0;
-                if (limit < 0.0)
-                    limit = 0.0;
-                maxExpandDistSq = limit * limit;
+                x = item & 0xFFFF;
+                z = item >> 16;
+                idx = z * sizeX + x;
+            }
+            else
+            {
+                idx = item;
+                z = idx / sizeX;
+                x = idx - z * sizeX;
             }
 
-            for (int d = 0; d < 4; d++)
+            // Visit cardinal neighbors in exact order: (0,-1), (-1,0), (0,+1), (+1,0).
+            if (z > 0)
             {
-                int nx = x + CardinalDx[d];
-                int nz = z + CardinalDz[d];
-                if (nx < 0 || nx >= sizeX || nz < 0 || nz >= sizeZ)
-                    continue;
-
-                double ndx = nx - rootX;
-                double ndz = nz - rootZ;
-                double distSq = ndx * ndx + ndz * ndz;
-                if (!double.IsPositiveInfinity(maxExpandDistSq) && distSq > maxExpandDistSq)
-                    continue;
-
-                int nIdx = nz * sizeX + nx;
-                if (visitedStamp[nIdx] == stamp)
-                    continue;
-                visitedStamp[nIdx] = stamp;
-
-                if (!source.InspectCell(nIdx, nx, nz, out bool canImprove, out int bandPenalty))
+                int nIdx = idx - sizeX;
+                if (visitedStamp[nIdx] != stamp)
                 {
-                    sawBlocked = true;
-                    continue;
-                }
-
-                bfs.Enqueue(nIdx);
-
-                if (!canImprove)
-                    continue;
-
-                if (bandPenalty < minBandPenalty)
-                    minBandPenalty = bandPenalty;
-
-                if (!topK.IsFull)
-                {
-                    double score = FertilizerTerrainRules.SpreadScoreFromDist(
-                        Math.Sqrt(distSq), source.NoiseVariation(nx, nz), bandPenalty);
-                    topK.Offer(score, seq++, nx, nz);
-                    if (topK.IsFull && topK.WorstScore > 0.0)
-                        worstInvMinusOne = (1.0 / topK.WorstScore) - 1.0;
-                }
-                else
-                {
-                    double maxR = worstInvMinusOne - bandPenalty;
-                    if (maxR > 0.0 && distSq <= maxR * maxR + 1e-6)
+                    int nx = x;
+                    int nz = z - 1;
+                    int ndx = nx - rootX;
+                    int ndz = nz - rootZ;
+                    double distSq = (double)ndx * ndx + (double)ndz * ndz;
+                    if (!hasExpandBound || distSq <= maxExpandDistSq)
                     {
-                        double score = FertilizerTerrainRules.SpreadScoreFromDist(
-                            Math.Sqrt(distSq), source.NoiseVariation(nx, nz), bandPenalty);
-                        topK.Offer(score, seq++, nx, nz);
-                        if (topK.WorstScore > 0.0)
-                            worstInvMinusOne = (1.0 / topK.WorstScore) - 1.0;
+                        visitedStamp[nIdx] = stamp;
+                        if (!source.InspectCell(nIdx, nx, nz, out bool canImprove, out int bandPenalty))
+                        {
+                            if (!sawBlocked)
+                            {
+                                sawBlocked = true;
+                                if (boundBfsBySpreadScore && !double.IsPositiveInfinity(worstInvMinusOne))
+                                {
+                                    double limit = (worstInvMinusOne - minBandPenalty) + DetourMargin;
+                                    if (limit < 0.0) limit = 0.0;
+                                    maxExpandDistSq = limit * limit;
+                                    hasExpandBound = true;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            bfsQueue[tail++] = packCoords ? ((nz << 16) | nx) : nIdx;
+                            if (canImprove)
+                            {
+                                bool boundDirty = false;
+                                if (bandPenalty < minBandPenalty)
+                                {
+                                    minBandPenalty = bandPenalty;
+                                    boundDirty = true;
+                                }
+                                if (heapCount < maxCandidates)
+                                {
+                                    double score = FertilizerTerrainRules.SpreadScoreFromDist(
+                                        Math.Sqrt(distSq), source.NoiseVariation(nx, nz), bandPenalty);
+                                    OfferTopK(heap, ref heapCount, maxCandidates, score, seq++, nx, nz);
+                                    if (heapCount >= maxCandidates && heap[0].Score > 0.0)
+                                    {
+                                        worstInvMinusOne = (1.0 / heap[0].Score) - 1.0;
+                                        boundDirty = true;
+                                    }
+                                }
+                                else
+                                {
+                                    double maxR = worstInvMinusOne - bandPenalty;
+                                    if (maxR > 0.0 && distSq <= maxR * maxR + 1e-6)
+                                    {
+                                        double score = FertilizerTerrainRules.SpreadScoreFromDist(
+                                            Math.Sqrt(distSq), source.NoiseVariation(nx, nz), bandPenalty);
+                                        if (OfferTopK(heap, ref heapCount, maxCandidates, score, seq++, nx, nz) &&
+                                            heap[0].Score > 0.0)
+                                        {
+                                            worstInvMinusOne = (1.0 / heap[0].Score) - 1.0;
+                                            boundDirty = true;
+                                        }
+                                    }
+                                }
+                                if (boundDirty && boundBfsBySpreadScore && !double.IsPositiveInfinity(worstInvMinusOne))
+                                {
+                                    double limit = (worstInvMinusOne - minBandPenalty) + (sawBlocked ? DetourMargin : 1.0);
+                                    if (limit < 0.0) limit = 0.0;
+                                    maxExpandDistSq = limit * limit;
+                                    hasExpandBound = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (x > 0)
+            {
+                int nIdx = idx - 1;
+                if (visitedStamp[nIdx] != stamp)
+                {
+                    int nx = x - 1;
+                    int nz = z;
+                    int ndx = nx - rootX;
+                    int ndz = nz - rootZ;
+                    double distSq = (double)ndx * ndx + (double)ndz * ndz;
+                    if (!hasExpandBound || distSq <= maxExpandDistSq)
+                    {
+                        visitedStamp[nIdx] = stamp;
+                        if (!source.InspectCell(nIdx, nx, nz, out bool canImprove, out int bandPenalty))
+                        {
+                            if (!sawBlocked)
+                            {
+                                sawBlocked = true;
+                                if (boundBfsBySpreadScore && !double.IsPositiveInfinity(worstInvMinusOne))
+                                {
+                                    double limit = (worstInvMinusOne - minBandPenalty) + DetourMargin;
+                                    if (limit < 0.0) limit = 0.0;
+                                    maxExpandDistSq = limit * limit;
+                                    hasExpandBound = true;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            bfsQueue[tail++] = packCoords ? ((nz << 16) | nx) : nIdx;
+                            if (canImprove)
+                            {
+                                bool boundDirty = false;
+                                if (bandPenalty < minBandPenalty)
+                                {
+                                    minBandPenalty = bandPenalty;
+                                    boundDirty = true;
+                                }
+                                if (heapCount < maxCandidates)
+                                {
+                                    double score = FertilizerTerrainRules.SpreadScoreFromDist(
+                                        Math.Sqrt(distSq), source.NoiseVariation(nx, nz), bandPenalty);
+                                    OfferTopK(heap, ref heapCount, maxCandidates, score, seq++, nx, nz);
+                                    if (heapCount >= maxCandidates && heap[0].Score > 0.0)
+                                    {
+                                        worstInvMinusOne = (1.0 / heap[0].Score) - 1.0;
+                                        boundDirty = true;
+                                    }
+                                }
+                                else
+                                {
+                                    double maxR = worstInvMinusOne - bandPenalty;
+                                    if (maxR > 0.0 && distSq <= maxR * maxR + 1e-6)
+                                    {
+                                        double score = FertilizerTerrainRules.SpreadScoreFromDist(
+                                            Math.Sqrt(distSq), source.NoiseVariation(nx, nz), bandPenalty);
+                                        if (OfferTopK(heap, ref heapCount, maxCandidates, score, seq++, nx, nz) &&
+                                            heap[0].Score > 0.0)
+                                        {
+                                            worstInvMinusOne = (1.0 / heap[0].Score) - 1.0;
+                                            boundDirty = true;
+                                        }
+                                    }
+                                }
+                                if (boundDirty && boundBfsBySpreadScore && !double.IsPositiveInfinity(worstInvMinusOne))
+                                {
+                                    double limit = (worstInvMinusOne - minBandPenalty) + (sawBlocked ? DetourMargin : 1.0);
+                                    if (limit < 0.0) limit = 0.0;
+                                    maxExpandDistSq = limit * limit;
+                                    hasExpandBound = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (z + 1 < sizeZ)
+            {
+                int nIdx = idx + sizeX;
+                if (visitedStamp[nIdx] != stamp)
+                {
+                    int nx = x;
+                    int nz = z + 1;
+                    int ndx = nx - rootX;
+                    int ndz = nz - rootZ;
+                    double distSq = (double)ndx * ndx + (double)ndz * ndz;
+                    if (!hasExpandBound || distSq <= maxExpandDistSq)
+                    {
+                        visitedStamp[nIdx] = stamp;
+                        if (!source.InspectCell(nIdx, nx, nz, out bool canImprove, out int bandPenalty))
+                        {
+                            if (!sawBlocked)
+                            {
+                                sawBlocked = true;
+                                if (boundBfsBySpreadScore && !double.IsPositiveInfinity(worstInvMinusOne))
+                                {
+                                    double limit = (worstInvMinusOne - minBandPenalty) + DetourMargin;
+                                    if (limit < 0.0) limit = 0.0;
+                                    maxExpandDistSq = limit * limit;
+                                    hasExpandBound = true;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            bfsQueue[tail++] = packCoords ? ((nz << 16) | nx) : nIdx;
+                            if (canImprove)
+                            {
+                                bool boundDirty = false;
+                                if (bandPenalty < minBandPenalty)
+                                {
+                                    minBandPenalty = bandPenalty;
+                                    boundDirty = true;
+                                }
+                                if (heapCount < maxCandidates)
+                                {
+                                    double score = FertilizerTerrainRules.SpreadScoreFromDist(
+                                        Math.Sqrt(distSq), source.NoiseVariation(nx, nz), bandPenalty);
+                                    OfferTopK(heap, ref heapCount, maxCandidates, score, seq++, nx, nz);
+                                    if (heapCount >= maxCandidates && heap[0].Score > 0.0)
+                                    {
+                                        worstInvMinusOne = (1.0 / heap[0].Score) - 1.0;
+                                        boundDirty = true;
+                                    }
+                                }
+                                else
+                                {
+                                    double maxR = worstInvMinusOne - bandPenalty;
+                                    if (maxR > 0.0 && distSq <= maxR * maxR + 1e-6)
+                                    {
+                                        double score = FertilizerTerrainRules.SpreadScoreFromDist(
+                                            Math.Sqrt(distSq), source.NoiseVariation(nx, nz), bandPenalty);
+                                        if (OfferTopK(heap, ref heapCount, maxCandidates, score, seq++, nx, nz) &&
+                                            heap[0].Score > 0.0)
+                                        {
+                                            worstInvMinusOne = (1.0 / heap[0].Score) - 1.0;
+                                            boundDirty = true;
+                                        }
+                                    }
+                                }
+                                if (boundDirty && boundBfsBySpreadScore && !double.IsPositiveInfinity(worstInvMinusOne))
+                                {
+                                    double limit = (worstInvMinusOne - minBandPenalty) + (sawBlocked ? DetourMargin : 1.0);
+                                    if (limit < 0.0) limit = 0.0;
+                                    maxExpandDistSq = limit * limit;
+                                    hasExpandBound = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (x + 1 < sizeX)
+            {
+                int nIdx = idx + 1;
+                if (visitedStamp[nIdx] != stamp)
+                {
+                    int nx = x + 1;
+                    int nz = z;
+                    int ndx = nx - rootX;
+                    int ndz = nz - rootZ;
+                    double distSq = (double)ndx * ndx + (double)ndz * ndz;
+                    if (!hasExpandBound || distSq <= maxExpandDistSq)
+                    {
+                        visitedStamp[nIdx] = stamp;
+                        if (!source.InspectCell(nIdx, nx, nz, out bool canImprove, out int bandPenalty))
+                        {
+                            if (!sawBlocked)
+                            {
+                                sawBlocked = true;
+                                if (boundBfsBySpreadScore && !double.IsPositiveInfinity(worstInvMinusOne))
+                                {
+                                    double limit = (worstInvMinusOne - minBandPenalty) + DetourMargin;
+                                    if (limit < 0.0) limit = 0.0;
+                                    maxExpandDistSq = limit * limit;
+                                    hasExpandBound = true;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            bfsQueue[tail++] = packCoords ? ((nz << 16) | nx) : nIdx;
+                            if (canImprove)
+                            {
+                                bool boundDirty = false;
+                                if (bandPenalty < minBandPenalty)
+                                {
+                                    minBandPenalty = bandPenalty;
+                                    boundDirty = true;
+                                }
+                                if (heapCount < maxCandidates)
+                                {
+                                    double score = FertilizerTerrainRules.SpreadScoreFromDist(
+                                        Math.Sqrt(distSq), source.NoiseVariation(nx, nz), bandPenalty);
+                                    OfferTopK(heap, ref heapCount, maxCandidates, score, seq++, nx, nz);
+                                    if (heapCount >= maxCandidates && heap[0].Score > 0.0)
+                                    {
+                                        worstInvMinusOne = (1.0 / heap[0].Score) - 1.0;
+                                        boundDirty = true;
+                                    }
+                                }
+                                else
+                                {
+                                    double maxR = worstInvMinusOne - bandPenalty;
+                                    if (maxR > 0.0 && distSq <= maxR * maxR + 1e-6)
+                                    {
+                                        double score = FertilizerTerrainRules.SpreadScoreFromDist(
+                                            Math.Sqrt(distSq), source.NoiseVariation(nx, nz), bandPenalty);
+                                        if (OfferTopK(heap, ref heapCount, maxCandidates, score, seq++, nx, nz) &&
+                                            heap[0].Score > 0.0)
+                                        {
+                                            worstInvMinusOne = (1.0 / heap[0].Score) - 1.0;
+                                            boundDirty = true;
+                                        }
+                                    }
+                                }
+                                if (boundDirty && boundBfsBySpreadScore && !double.IsPositiveInfinity(worstInvMinusOne))
+                                {
+                                    double limit = (worstInvMinusOne - minBandPenalty) + (sawBlocked ? DetourMargin : 1.0);
+                                    if (limit < 0.0) limit = 0.0;
+                                    maxExpandDistSq = limit * limit;
+                                    hasExpandBound = true;
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
-        if (topK.Count == 0)
+        if (scratch != null)
+        {
+            scratch.BfsCount = tail;
+            scratch.BfsPacked = packCoords;
+        }
+
+        if (heapCount == 0)
             return 0;
 
-        ScoreQueue queue = topK.ToScoreQueue();
+        if (packs == 1)
+        {
+            // Sort best-first in place (typically <= 6 entries) with zero allocations.
+            for (int i = 1; i < heapCount; i++)
+            {
+                Entry key = heap[i];
+                int j = i - 1;
+                while (j >= 0 && CompareBetter(key, heap[j]) > 0)
+                {
+                    heap[j + 1] = heap[j];
+                    j--;
+                }
+                heap[j + 1] = key;
+            }
+
+            if (scratch != null)
+                scratch.LastSortedCount = heapCount;
+
+            int strikes = 0;
+            for (int i = 0; i < heapCount && strikes < cellCount; i++)
+            {
+                int sx = heap[i].X;
+                int sz = heap[i].Z;
+                int sIdx = sz * sizeX + sx;
+                if (!source.CanImprove(sIdx, sx, sz, out _))
+                    continue;
+                source.ApplyStrike(sIdx, sx, sz);
+                strikes++;
+            }
+            return strikes;
+        }
+
+        ScoreQueue queue = new ScoreQueue(heapCount);
+        for (int i = 0; i < heapCount; i++)
+            queue.Push(heap[i].Score, heap[i].Seq, heap[i].X, heap[i].Z);
 
         int totalStrikes = 0;
-        List<(int x, int z)> struck = packs > 1 ? new List<(int, int)>(cellCount) : null;
+        List<(int x, int z)> struck = new List<(int, int)>(cellCount);
 
         for (int pack = 0; pack < packs && queue.Count > 0; pack++)
         {
-            struck?.Clear();
+            struck.Clear();
             int struckThisPack = 0;
             while (struckThisPack < cellCount && queue.Count > 0)
             {
@@ -486,10 +825,10 @@ public static class FertilizerSpreadMath
                 source.ApplyStrike(idx, x, z);
                 totalStrikes++;
                 struckThisPack++;
-                struck?.Add((x, z));
+                struck.Add((x, z));
             }
 
-            if (struck != null && pack + 1 < packs)
+            if (pack + 1 < packs)
             {
                 for (int i = 0; i < struck.Count; i++)
                 {
@@ -512,7 +851,57 @@ public static class FertilizerSpreadMath
         return totalStrikes;
     }
 
-    private struct Entry
+    private static bool OfferTopK(
+        Entry[] heap,
+        ref int count,
+        int capacity,
+        double score,
+        long seq,
+        int x,
+        int z)
+    {
+        Entry entry = new Entry { Score = score, Seq = seq, X = x, Z = z };
+        if (count < capacity)
+        {
+            int i = count++;
+            while (i > 0)
+            {
+                int parent = (i - 1) >> 1;
+                if (CompareBetter(entry, heap[parent]) >= 0)
+                    break;
+                heap[i] = heap[parent];
+                i = parent;
+            }
+            heap[i] = entry;
+            return true;
+        }
+
+        if (CompareBetter(entry, heap[0]) <= 0)
+            return false;
+
+        int pos = 0;
+        while (true)
+        {
+            int left = (pos << 1) + 1;
+            if (left >= count)
+                break;
+
+            int worst = left;
+            int right = left + 1;
+            if (right < count && CompareBetter(heap[right], heap[left]) < 0)
+                worst = right;
+
+            if (CompareBetter(heap[worst], entry) >= 0)
+                break;
+
+            heap[pos] = heap[worst];
+            pos = worst;
+        }
+        heap[pos] = entry;
+        return true;
+    }
+
+    internal struct Entry
     {
         public double Score;
         public long Seq;

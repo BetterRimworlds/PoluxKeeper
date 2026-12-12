@@ -26,12 +26,12 @@ public sealed class CompPoluxTree : ThingComp
     public override void PostSpawnSetup(bool respawningAfterLoad)
     {
         base.PostSpawnSetup(respawningAfterLoad);
+        SyncHarvestGate();
         parent.Map.GetComponent<PoluxTreeMapComponent>()?.Register(Plant);
         if (parent.Map != null &&
             PoluxTerraformerUtility.FindTerraformerAt(parent.Map, parent.Position) != null)
             PoluxTerraformerUtility.ClearReplantTask(parent.Map, parent.Position);
-        SyncHarvestGate();
-        TryClearPollutionRemovalArea();
+        TryClearPollutionRemovalArea(parent.Map?.areaManager?.PollutionClear);
     }
 
     public override void PostExposeData()
@@ -40,19 +40,12 @@ public sealed class CompPoluxTree : ThingComp
         Scribe_Values.Look(ref harvestUnlocked, "poluxHarvestUnlocked", false);
     }
 
-    public override void CompTick()
-    {
-        base.CompTick();
-        if (parent.IsHashIntervalTick(60))
-            SyncHarvestGate();
-        if (parent.IsHashIntervalTick(GenTicks.TickLongInterval))
-            TryClearPollutionRemovalArea();
-    }
+    internal bool IsHarvestUnlocked => harvestUnlocked;
 
     // Vanilla cancels pollution-cleaning jobs whose cell leaves the
     // PollutionClear area, so carving the tree's radius out of the area both
     // stops new cleaners and aborts anyone already walking to those cells.
-    private void TryClearPollutionRemovalArea()
+    internal void TryClearPollutionRemovalArea(Area_PollutionClear area)
     {
         if (!ModsConfig.BiotechActive ||
             !PoluxKeeper.Settings.clearPollutionAreaInPoluxRadius)
@@ -60,11 +53,10 @@ public sealed class CompPoluxTree : ThingComp
         if (!parent.Spawned || parent.Map == null)
             return;
 
-        Map map = parent.Map;
-        Area_PollutionClear area = map.areaManager?.PollutionClear;
         if (area == null || area.TrueCount == 0)
             return;
 
+        Map map = parent.Map;
         CompProperties_PollutionPump props = PoluxWasteUtility.PumpProps(Plant);
         if (!PoluxWasteUtility.IsOperational(map, Plant, props))
             return;
@@ -84,7 +76,7 @@ public sealed class CompPoluxTree : ThingComp
     private int cachedGrowthRateTick = -1;
     private float cachedGrowthRate;
 
-    private void SyncHarvestGate()
+    internal void SyncHarvestGate()
     {
         if (!parent.Spawned || parent.Map == null)
             return;
@@ -219,7 +211,11 @@ public sealed class PoluxTreeMapComponent : MapComponent
         public string cleanDays;
     }
 
+    private const int LongMaintenanceBuckets = 33; // 33 * 60 = 1980 ticks (~GenTicks.TickLongInterval)
+
     private readonly List<Plant> trees = new List<Plant>();
+    private readonly List<CompPoluxTree> treeComps = new List<CompPoluxTree>();
+    private readonly List<CompPoluxTree> pendingHarvestComps = new List<CompPoluxTree>();
     private readonly Dictionary<int, CleanEstimate> cleanEstimates = new Dictionary<int, CleanEstimate>();
     private int cleanEstimateTick = -999999;
     private int cleanEstimatePollution = int.MinValue;
@@ -233,8 +229,8 @@ public sealed class PoluxTreeMapComponent : MapComponent
     {
         Waste = new PoluxWasteCoordinator(this);
         CleanSpacing = new PollutionCleanCoordinator(this);
-        Tendrils = new PoluxTerraformerTendrilRenderer(map);
         Teamwork = new PoluxTeamworkService(map);
+        Tendrils = new PoluxTerraformerTendrilRenderer(map, Teamwork);
     }
 
     public void Register(Plant plant)
@@ -242,6 +238,13 @@ public sealed class PoluxTreeMapComponent : MapComponent
         if (plant != null && !trees.Contains(plant))
         {
             trees.Add(plant);
+            CompPoluxTree comp = plant.GetComp<CompPoluxTree>();
+            if (comp != null)
+            {
+                treeComps.Add(comp);
+                if (!comp.IsHarvestUnlocked)
+                    pendingHarvestComps.Add(comp);
+            }
             cleanEstimateTick = -999999;
             Waste.NotifyTreeAdded(plant);
             Teamwork.NotifyTreeSpawned(plant);
@@ -252,6 +255,12 @@ public sealed class PoluxTreeMapComponent : MapComponent
     {
         if (trees.Remove(plant))
         {
+            CompPoluxTree comp = plant?.GetComp<CompPoluxTree>();
+            if (comp != null)
+            {
+                treeComps.Remove(comp);
+                pendingHarvestComps.Remove(comp);
+            }
             cleanEstimateTick = -999999;
             Waste.NotifyTreeRemoved(plant);
             Teamwork.NotifyTreeRemoved(plant);
@@ -469,10 +478,60 @@ public sealed class PoluxTreeMapComponent : MapComponent
     public override void MapComponentTick()
     {
         base.MapComponentTick();
-        if (Find.TickManager.TicksGame % 60 == 0)
+        int tick = Find.TickManager.TicksGame;
+        if (tick % 60 == 0)
         {
             Waste.Tick();
             CleanSpacing.Tick();
+            Teamwork.Tick();
+            TickPoluxTrees(tick);
+        }
+    }
+
+    private void TickPoluxTrees(int tick)
+    {
+        for (int i = pendingHarvestComps.Count - 1; i >= 0; i--)
+        {
+            CompPoluxTree comp = pendingHarvestComps[i];
+            if (comp?.parent == null || !comp.parent.Spawned || comp.parent.Map != map)
+            {
+                int last = pendingHarvestComps.Count - 1;
+                pendingHarvestComps[i] = pendingHarvestComps[last];
+                pendingHarvestComps.RemoveAt(last);
+                continue;
+            }
+
+            comp.SyncHarvestGate();
+            if (comp.IsHarvestUnlocked)
+            {
+                int last = pendingHarvestComps.Count - 1;
+                pendingHarvestComps[i] = pendingHarvestComps[last];
+                pendingHarvestComps.RemoveAt(last);
+            }
+        }
+
+        if (treeComps.Count == 0)
+            return;
+
+        Area_PollutionClear clearArea = ModsConfig.BiotechActive &&
+            PoluxKeeper.Settings.clearPollutionAreaInPoluxRadius
+            ? map.areaManager?.PollutionClear
+            : null;
+        bool shouldClearArea = clearArea != null && clearArea.TrueCount > 0;
+
+        int bucket = (tick / 60) % LongMaintenanceBuckets;
+        for (int i = bucket; i < treeComps.Count; i += LongMaintenanceBuckets)
+        {
+            CompPoluxTree comp = treeComps[i];
+            if (comp?.parent == null || !comp.parent.Spawned || comp.parent.Map != map)
+                continue;
+
+            comp.SyncHarvestGate();
+            if (!comp.IsHarvestUnlocked && !pendingHarvestComps.Contains(comp))
+                pendingHarvestComps.Add(comp);
+
+            if (shouldClearArea)
+                comp.TryClearPollutionRemovalArea(clearArea);
         }
     }
 
@@ -542,6 +601,8 @@ public sealed class PoluxTreeMapComponent : MapComponent
         if (def != null)
         {
             trees.Clear();
+            treeComps.Clear();
+            pendingHarvestComps.Clear();
             foreach (Thing thing in map.listerThings.ThingsOfDef(def))
                 if (thing is Plant plant)
                     Register(plant);

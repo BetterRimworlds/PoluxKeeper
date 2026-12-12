@@ -9,9 +9,13 @@
 	<PoluxKeeper_ShowMarkers>遠距縮放時顯示波魯克斯樹標記</PoluxKeeper_ShowMarkers>
 	<PoluxKeeper_ReadyToHarvest>已完全生長——可以收穫</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>完全生長前無法收穫</PoluxKeeper_NotReadyToHarvest>
-	<PoluxKeeper_ToxicRainPercent>毒雨會帶走每個相鄰世界地塊上 {0} 的污染</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainPercent>毒雨從相鄰世界格總共帶走 {0} 污染</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>毒雨</PoluxKeeper_ToxicRainLetterLabel>
-	<PoluxKeeper_ToxicRainLetter>毒雨正把與本地區相鄰的世界地塊上的污染沖刷下來，並傾瀉到這裡。\n\n已有 {0} 個有毒垃圾包落在露天。它們已經開始腐爛，雨水會將其徹底分解。分解後，它們會污染落地處的地面。\n\n相鄰地塊上等量的污染已被清除。\n\n任何不在屋頂下的人都會累積毒素，效果與有毒落塵相同。持續時間約為數天，與熱浪或寒潮持續的時間相當。</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_ToxicRainLetterLabelWithMap>毒雨：{0}</PoluxKeeper_ToxicRainLetterLabelWithMap>
+	<PoluxKeeper_ToxicRainThisColony>此殖民地</PoluxKeeper_ToxicRainThisColony>
+	<PoluxKeeper_ToxicRainStatusLabel>{0}（{1}）</PoluxKeeper_ToxicRainStatusLabel>
+	<PoluxKeeper_ToxicRainTimeLeft>剩餘時間：{0}</PoluxKeeper_ToxicRainTimeLeft>
+	<PoluxKeeper_ToxicRainLetter>毒雨正在把與 {2} 相鄰的世界格上的污染沖刷到這裡。\n\n在 {1} 天內，來自相鄰格的總計最多 {0} 個百分點的污染將滲入地面，由受污染的相鄰格平均分擔（若某個相鄰格耗盡則重新分配）。露天地面會優先被污染。\n\n任何不在屋頂下的人都會受到毒性累積，與毒塵暴相同。</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>清理記錄尚不可用。</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} 個地塊，{1} 個降至零，{2} 個地塊單位</PoluxKeeper_CleanupSummary>
 	<PoluxKeeper_CleanupTiles>地塊</PoluxKeeper_CleanupTiles>
@@ -50,7 +54,7 @@
 	<PoluxKeeper_AttractorSlider>{0}%，持續 {1} 天</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorStart>吸引污染</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>本地毒雨</PoluxKeeper_AttractorLocalStart>
-	<PoluxKeeper_AttractorLocalStartDesc>僅使用與本地圖接壤的世界地塊強制降下毒雨。從每個受污染的相鄰地塊上抽取 {0}%。毒雨持續 {1} 天，期間電網必須全程提供 {2} 千瓦。</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalStartDesc>僅使用與本地圖相鄰的世界格觸發一次標準毒雨事件。在 {1} 天內從受污染的相鄰格總共吸取最多 {0}% 的污染，並消耗已儲存的電容電量。</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalNoPollution>與本地圖接壤的世界地塊中沒有污染。</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>關閉</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>停止吸引污染。已經移動的世界污染會留在原處。電容器已耗盡，之後會自行充能至 2 千瓦日。</PoluxKeeper_AttractorShutdownDesc>

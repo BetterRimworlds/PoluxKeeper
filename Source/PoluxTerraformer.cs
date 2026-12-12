@@ -52,12 +52,13 @@ public static class PoluxTerraformerUtility
         if (map == null || !cell.InBounds(map))
             return null;
 
+        ThingDef treeDef = PoluxWasteUtility.TreeDef;
         List<Thing> things = map.thingGrid.ThingsListAtFast(cell);
         for (int i = 0; i < things.Count; i++)
         {
             if (things[i] is Plant plant &&
                 !plant.Destroyed &&
-                plant.def.defName == PoluxWasteUtility.TreeDefName)
+                (treeDef != null ? ReferenceEquals(plant.def, treeDef) : plant.def.defName == PoluxWasteUtility.TreeDefName))
                 return plant;
         }
         return null;
@@ -227,7 +228,7 @@ public static class PoluxTerraformerUtility
     // Marks the harness cell on a stored Polux seed. Vanilla WorkGiver_PlantSeed
     // turns that marking into a grower's planting job, and the seed's own gizmo
     // lets the player cancel it.
-    public static bool MarkReplantTask(Map map, IntVec3 cell)
+    public static bool MarkReplantTask(Map map, IntVec3 cell, bool clearIfBlocked = true)
     {
         if (map == null || !cell.IsValid)
             return false;
@@ -236,7 +237,8 @@ public static class PoluxTerraformerUtility
         if (tree == null || !tree.CanNowPlantAt(cell, map) ||
             PlantUtility.AdjacentSowBlocker(tree, cell, map) != null)
         {
-            ClearReplantTask(map, cell);
+            if (clearIfBlocked)
+                ClearReplantTask(map, cell);
             return false;
         }
 
@@ -277,7 +279,11 @@ public static class PoluxTerraformerUtility
 
         List<Thing> seeds = map.listerThings.ThingsOfDef(seed);
         for (int i = 0; i < seeds.Count; i++)
-            seeds[i].TryGetComp<CompPlantable>()?.PlantCells.Remove(cell);
+        {
+            CompPlantable plantable = seeds[i].TryGetComp<CompPlantable>();
+            if (plantable != null && plantable.PlantCells.Count > 0)
+                plantable.PlantCells.Remove(cell);
+        }
     }
 }
 
@@ -343,12 +349,94 @@ internal static class PoluxTerraformerSpawnPatch
 }
 
 // Vanilla WorkGiver_PlantSeed does not check CanEverPlantAt or AdjacentSowBlocker,
-// while JobDriver_PlantSeed fails immediately if either is blocked. Guard
-// JobOnThing so blocked cells do not loop 10 jobs in one tick.
+// while JobDriver_PlantSeed fails immediately if either is blocked. Guard both
+// HasJobOnThing and JobOnThing with the same cell filter so blocked cells neither
+// loop 10 jobs in one tick nor desync JobGiver_Work into returning ThinkResult.NoJob.
+internal static class PoluxPlantSeedValidation
+{
+    internal static bool IsPlantCellBlocked(ThingDef plantDef, IntVec3 cell, Map map)
+    {
+        if (plantDef == null || map == null || !cell.IsValid)
+            return false;
+
+        return PlantUtility.AdjacentSowBlocker(plantDef, cell, map) != null ||
+               !plantDef.CanEverPlantAt(cell, map, canWipePlantsExceptTree: false, checkMapTemperature: false);
+    }
+
+    internal static bool TryFindNextValidPlantAction(
+        Pawn pawn,
+        Thing seed,
+        CompPlantable compPlantable,
+        bool forced,
+        int startIndex,
+        out IntVec3 plantCell,
+        out Plant plantToCut)
+    {
+        plantCell = IntVec3.Invalid;
+        plantToCut = null;
+
+        Map map = seed?.Map ?? pawn?.Map;
+        ThingDef plantDef = compPlantable?.Props?.plantDefToSpawn;
+        List<IntVec3> plantCells = compPlantable?.PlantCells;
+        if (map == null || plantDef == null || plantCells == null)
+            return false;
+
+        bool vacuumResistant = plantDef.plant != null && plantDef.plant.vacuumResistant;
+        for (int i = startIndex; i < plantCells.Count; i++)
+        {
+            IntVec3 cell = plantCells[i];
+            if (!cell.IsValid || cell.IsForbidden(pawn) || !pawn.CanReach(cell, PathEndMode.Touch, Danger.Deadly))
+                continue;
+
+            if (!vacuumResistant && cell.GetVacuum(map) >= 0.5f)
+                continue;
+
+            Plant plant = cell.GetPlant(map);
+            if (plant == null)
+            {
+                if (IsPlantCellBlocked(plantDef, cell, map))
+                    continue;
+
+                plantCell = cell;
+                return true;
+            }
+
+            if (pawn.CanReserve(plant, 1, -1, null, forced) &&
+                PlantUtility.PawnWillingToCutPlant_Job(plant, pawn))
+            {
+                plantToCut = plant;
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
+[HarmonyPatch(typeof(WorkGiver_PlantSeed), nameof(WorkGiver_PlantSeed.HasJobOnThing))]
+internal static class WorkGiverPlantSeedHasJobPatch
+{
+    private static void Postfix(Pawn pawn, Thing t, bool forced, ref bool __result)
+    {
+        if (!__result)
+            return;
+
+        CompPlantable compPlantable = t?.TryGetComp<CompPlantable>();
+        if (compPlantable == null)
+            return;
+
+        if (!PoluxPlantSeedValidation.TryFindNextValidPlantAction(
+                pawn, t, compPlantable, forced, startIndex: 0, out _, out _))
+        {
+            __result = false;
+        }
+    }
+}
+
 [HarmonyPatch(typeof(WorkGiver_PlantSeed), nameof(WorkGiver_PlantSeed.JobOnThing))]
 internal static class WorkGiverPlantSeedPatch
 {
-    private static void Postfix(Pawn pawn, Thing t, ref Job __result)
+    private static void Postfix(Pawn pawn, Thing t, bool forced, ref Job __result)
     {
         if (__result == null || __result.def != JobDefOf.PlantSeed)
             return;
@@ -356,14 +444,30 @@ internal static class WorkGiverPlantSeedPatch
         ThingDef plantDef = __result.plantDefToSow;
         IntVec3 cell = __result.targetB.Cell;
         Map map = pawn?.Map ?? t?.Map;
-        if (plantDef == null || map == null || !cell.IsValid)
+        if (!PoluxPlantSeedValidation.IsPlantCellBlocked(plantDef, cell, map))
             return;
 
-        if (PlantUtility.AdjacentSowBlocker(plantDef, cell, map) != null ||
-            !plantDef.CanEverPlantAt(cell, map, canWipePlantsExceptTree: false, checkMapTemperature: false))
+        CompPlantable compPlantable = t?.TryGetComp<CompPlantable>();
+        if (compPlantable != null)
         {
-            __result = null;
+            int blockedIndex = compPlantable.PlantCells.IndexOf(cell);
+            int nextIndex = blockedIndex >= 0 ? blockedIndex + 1 : 0;
+            if (PoluxPlantSeedValidation.TryFindNextValidPlantAction(
+                    pawn, t, compPlantable, forced, nextIndex, out IntVec3 nextCell, out Plant plantToCut))
+            {
+                if (plantToCut != null)
+                {
+                    __result = JobMaker.MakeJob(JobDefOf.CutPlant, plantToCut);
+                }
+                else
+                {
+                    __result.targetB = nextCell;
+                }
+                return;
+            }
         }
+
+        __result = null;
     }
 }
 
@@ -436,8 +540,11 @@ public class Building_PoluxRootEnricher : Building
     private static readonly AccessTools.FieldRef<CompPollutionPump, int> TicksUntilPumpRef =
         CreateTicksUntilPumpRef();
 
-    private const int MechaniteInterval = 250;
-    private const float MechaniteDamage = 1f;
+    // Run mechanites once every 8 TickRare cycles (2000 ticks) with
+    // proportional damage, preserving the 1 dmg / 250 ticks (~240 HP/day)
+    // clearing rate at 1/8th the scan and TakeDamage frequency.
+    private const int MechaniteRareInterval = 8;
+    private const float MechaniteDamage = 8f;
 
     private static ThingDef mechaniteMoteDef;
 
@@ -464,6 +571,7 @@ public class Building_PoluxRootEnricher : Building
     private CompProperties_PollutionPump cachedPumpProps;
     private int nextNullTreeLookupTick = -1;
     private bool replantTaskDirty = true;
+    private int mechaniteRareTicksRemaining;
 
     public int TotalPacksApplied => totalPacksApplied;
     private bool wasteRuptureFailed;
@@ -506,6 +614,12 @@ public class Building_PoluxRootEnricher : Building
             wasteAutomationEnabled =
                 PoluxTerraformerUtility.CountOverlappingOtherPoluxTrees(map, Position) >= 2;
             wasteRuptureFailed = false;
+            mechaniteRareTicksRemaining = 0;
+        }
+        else
+        {
+            mechaniteRareTicksRemaining =
+                ((thingIDNumber % MechaniteRareInterval) + MechaniteRareInterval) % MechaniteRareInterval;
         }
 
         Plant tree = PoluxTerraformerUtility.FindPoluxTreeAt(map, Position);
@@ -551,6 +665,7 @@ public class Building_PoluxRootEnricher : Building
     }
 
     internal bool TryGetTendrilPumpState(
+        PoluxTeamworkService teamwork,
         out Plant tree,
         out CompProperties_PollutionPump props,
         out float progress,
@@ -576,7 +691,9 @@ public class Building_PoluxRootEnricher : Building
         ticksLeft = TicksUntilPumpRef(cachedPump);
         tree = currentTree;
         props = pumpProps;
-        int interval = Map.GetComponent<PoluxTreeMapComponent>()?.Teamwork.CurrentInterval(currentTree) ?? pumpProps.intervalTicks;
+        int interval = teamwork != null
+            ? teamwork.CurrentInterval(this, pumpProps.intervalTicks)
+            : (Map.GetComponent<PoluxTreeMapComponent>()?.Teamwork.CurrentInterval(this, pumpProps.intervalTicks) ?? pumpProps.intervalTicks);
         progress = UnityEngine.Mathf.Clamp01(1f - (float)ticksLeft / interval);
         return true;
     }
@@ -594,49 +711,64 @@ public class Building_PoluxRootEnricher : Building
             EjectFertilizerPacks(packs);
     }
 
-    protected override void Tick()
+    public override void TickRare()
     {
-        base.Tick();
+        base.TickRare();
         if (!Spawned || Map == null)
             return;
 
-        if (this.IsHashIntervalTick(MechaniteInterval))
+        if (mechaniteRareTicksRemaining <= 0)
         {
+            mechaniteRareTicksRemaining = MechaniteRareInterval - 1;
             PoisonBlockingGrowth();
-            SyncReplantTask();
         }
+        else
+        {
+            mechaniteRareTicksRemaining--;
+        }
+
+        SyncReplantTask();
 
         // Vanilla CompPollutionPump owns target selection. Its Pump postfix
         // awards fertilizer exactly once for each successful clean.
     }
 
     // The harness releases mechanites that kill anything growing in its 3x3
-    // footprint except the Polux tree it is fitted to. This clears adjacent
-    // sow blockers and any stump left by fire or damage, whether or not a
-    // Polux tree is currently present.
+    // footprint except Polux trees. This clears adjacent sow blockers and any
+    // stump left by fire or damage, whether or not a Polux tree is currently
+    // present.
     private void PoisonBlockingGrowth()
     {
-        ThingDef mote = MechaniteMoteDef;
-        for (int dx = -1; dx <= 1; dx++)
-        {
-            for (int dz = -1; dz <= 1; dz++)
-            {
-                IntVec3 cell = Position + new IntVec3(dx, 0, dz);
-                if (!cell.InBounds(Map))
-                    continue;
+        Map map = Map;
+        IntVec3 origin = Position;
+        int sizeX = map.Size.x;
+        int sizeZ = map.Size.z;
+        ThingGrid thingGrid = map.thingGrid;
+        ThingDef treeDef = PoluxWasteUtility.TreeDef;
+        ThingDef mote = ReferenceEquals(map, Find.CurrentMap) ? MechaniteMoteDef : null;
 
-                List<Thing> things = cell.GetThingList(Map);
-                for (int i = 0; i < things.Count; i++)
+        int minX = origin.x > 0 ? origin.x - 1 : 0;
+        int maxX = origin.x + 1 < sizeX ? origin.x + 1 : sizeX - 1;
+        int minZ = origin.z > 0 ? origin.z - 1 : 0;
+        int maxZ = origin.z + 1 < sizeZ ? origin.z + 1 : sizeZ - 1;
+
+        for (int z = minZ; z <= maxZ; z++)
+        {
+            for (int x = minX; x <= maxX; x++)
+            {
+                IntVec3 cell = new IntVec3(x, 0, z);
+                List<Thing> things = thingGrid.ThingsListAtFast(cell);
+                int count = things.Count;
+                for (int i = count - 1; i >= 0; i--)
                 {
                     if (things[i] is not Plant plant || plant.Destroyed)
                         continue;
-                    if (plant.Position == Position &&
-                        plant.def.defName == PoluxWasteUtility.TreeDefName)
+                    if (treeDef != null ? ReferenceEquals(plant.def, treeDef) : plant.def.defName == PoluxWasteUtility.TreeDefName)
                         continue;
 
                     plant.TakeDamage(new DamageInfo(DamageDefOf.Rotting, MechaniteDamage));
-                    if (mote != null && !plant.Destroyed)
-                        MoteMaker.MakeStaticMote(plant.Position, Map, mote, 0.7f);
+                    if (mote != null && !plant.Destroyed && cell.ShouldSpawnMotesAt(map))
+                        MoteMaker.MakeStaticMote(cell, map, mote, 0.7f);
                 }
             }
         }
@@ -656,8 +788,7 @@ public class Building_PoluxRootEnricher : Building
             return;
         }
 
-        PoluxTerraformerUtility.MarkReplantTask(Map, Position);
-        replantTaskDirty = true;
+        replantTaskDirty = PoluxTerraformerUtility.MarkReplantTask(Map, Position, clearIfBlocked: replantTaskDirty);
     }
 
     private void EjectFertilizerPacks(int packs)

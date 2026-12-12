@@ -32,6 +32,7 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxTerrainLoadPatch));
         ApplyPatch(harmony, typeof(PoluxTerrainFinishFramePatch));
         ApplyPatch(harmony, typeof(PoluxTerrainCanConstructPatch));
+        ApplyPatch(harmony, typeof(WorkGiverPlantSeedHasJobPatch));
         ApplyPatch(harmony, typeof(WorkGiverPlantSeedPatch));
         ApplyPatch(harmony, typeof(JobDriverClearPollutionSpeedPatch));
         ApplyPatch(harmony, typeof(WorkGiverClearPollutionShouldSkipPatch));
@@ -43,8 +44,9 @@ public class PoluxKeeper : Mod
         ApplyPatch(harmony, typeof(PoluxFarZoomMarkersHudTogglePatch));
         ApplyPatch(harmony, typeof(PoluxPipelineIdeoBuildPatch));
 
-        ApplyPatch(harmony, typeof(CompPollutionPumpTeamworkPatch));
         ApplyPatch(harmony, typeof(CompPollutionPumpSuccessPatch));
+        ApplyPatch(harmony, typeof(PoluxFertilizerTerrainChangePatch));
+        ApplyPatch(harmony, typeof(PoluxFertilizerEdificeChangePatch));
         PollutionGridSetPollutedPatch.IsApplied = ApplyPatch(harmony, typeof(PollutionGridSetPollutedPatch));
     }
 

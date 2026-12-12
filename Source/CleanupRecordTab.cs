@@ -29,15 +29,56 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
     }
 
     private const float TileTextPadding = 4f;
+    private const int LivePollutionRefreshTicks = 60;
 
     private static readonly Color CurrentColonyBackground = new Color(0.65f, 0.10f, 0.10f, 0.25f);
     private static readonly Color CurrentColonyText = new Color(1f, 0.42f, 0.40f);
     private static readonly Color ActiveColonyBackground = new Color(0.80f, 0.40f, 0.05f, 0.25f);
     private static readonly Color ActiveColonyText = new Color(1f, 0.68f, 0.22f);
 
+    private struct CachedTileRow
+    {
+        public string Text;
+        public float Height;
+        public TileColonyState State;
+    }
+
+    private struct CachedLeftMapRow
+    {
+        public string Title;
+        public float TitleHeight;
+        public string Pollution;
+        public float PollutionHeight;
+        public string Generation;
+        public float GenerationHeight;
+    }
+
     private readonly List<RestoredTile> tiles = new List<RestoredTile>();
     private readonly List<AbandonedMapStats> leftMaps = new List<AbandonedMapStats>();
+    private readonly List<CachedTileRow> cachedTileRows = new List<CachedTileRow>();
+    private readonly List<CachedLeftMapRow> cachedLeftMapRows = new List<CachedLeftMapRow>();
+    private readonly Dictionary<long, string> placeCache = new Dictionary<long, string>();
+    private readonly Listing_Standard listing = new Listing_Standard();
     private Vector2 scroll;
+
+    private World cachedWorld;
+    private PlanetRestoration cachedLedger;
+    private int cachedLedgerVersion = -1;
+    private float cachedWidth = -1f;
+    private Map cachedCurrentMap;
+    private int cachedMapCount = -1;
+    private int cachedRefreshTick = int.MinValue;
+    private float cachedContentHeight = 1f;
+    private string cachedSummaryText = "";
+    private float cachedSummaryHeight;
+    private string cachedTilesHeader = "";
+    private float cachedTilesHeaderHeight;
+    private string cachedNoTilesText = "";
+    private float cachedNoTilesHeight;
+    private string cachedLeftMapsHeader = "";
+    private float cachedLeftMapsHeaderHeight;
+    private string cachedNoMapsText = "";
+    private float cachedNoMapsHeight;
 
     public override Vector2 RequestedTabSize => new Vector2(640f, 520f);
 
@@ -50,19 +91,91 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
             return;
         }
 
+        float width = inRect.width - 16f;
+        Text.Font = GameFont.Small;
+        Text.Anchor = TextAnchor.UpperLeft;
+
+        EnsureCache(ledger, width);
+
+        Rect view = new Rect(0f, 0f, width, cachedContentHeight);
+        Widgets.BeginScrollView(inRect, ref scroll, view);
+
+        listing.Begin(view);
+        float visTop = scroll.y;
+        float visBottom = scroll.y + inRect.height;
+
+        DrawCachedLabel(cachedSummaryText, cachedSummaryHeight, visTop, visBottom);
+
+        listing.GapLine(12f);
+        DrawCachedLabel(cachedTilesHeader, cachedTilesHeaderHeight, visTop, visBottom);
+        if (cachedTileRows.Count == 0)
+        {
+            DrawCachedLabel(cachedNoTilesText, cachedNoTilesHeight, visTop, visBottom);
+        }
+        else
+        {
+            float textWidth = Mathf.Max(listing.ColumnWidth - TileTextPadding * 2f, 1f);
+            for (int i = 0; i < cachedTileRows.Count; i++)
+                DrawTileLine(cachedTileRows[i], textWidth, visTop, visBottom);
+        }
+
+        listing.GapLine(12f);
+        DrawCachedLabel(cachedLeftMapsHeader, cachedLeftMapsHeaderHeight, visTop, visBottom);
+        if (cachedLeftMapRows.Count == 0)
+        {
+            DrawCachedLabel(cachedNoMapsText, cachedNoMapsHeight, visTop, visBottom);
+        }
+        else
+        {
+            for (int i = 0; i < cachedLeftMapRows.Count; i++)
+            {
+                CachedLeftMapRow row = cachedLeftMapRows[i];
+                DrawCachedLabel(row.Title, row.TitleHeight, visTop, visBottom);
+                DrawCachedLabel(row.Pollution, row.PollutionHeight, visTop, visBottom);
+                DrawCachedLabel(row.Generation, row.GenerationHeight, visTop, visBottom);
+                listing.Gap(6f);
+            }
+        }
+
+        listing.End();
+        Widgets.EndScrollView();
+    }
+
+    private void EnsureCache(PlanetRestoration ledger, float width)
+    {
+        World world = Find.World;
+        if (!ReferenceEquals(world, cachedWorld))
+        {
+            cachedWorld = world;
+            placeCache.Clear();
+            cachedLedger = null;
+        }
+
+        int nowTick = Find.TickManager?.TicksGame ?? 0;
+        Map currentMap = Find.CurrentMap;
+        int mapCount = Find.Maps?.Count ?? 0;
+
+        bool valid = ReferenceEquals(ledger, cachedLedger)
+            && ledger.Version == cachedLedgerVersion
+            && Mathf.Abs(width - cachedWidth) <= 0.5f
+            && ReferenceEquals(currentMap, cachedCurrentMap)
+            && mapCount == cachedMapCount
+            && nowTick >= cachedRefreshTick
+            && (nowTick - cachedRefreshTick) < LivePollutionRefreshTicks;
+
+        if (valid)
+            return;
+
+        cachedLedger = ledger;
+        cachedLedgerVersion = ledger.Version;
+        cachedWidth = width;
+        cachedCurrentMap = currentMap;
+        cachedMapCount = mapCount;
+        cachedRefreshTick = nowTick;
+
         ledger.CopyTiles(tiles);
         ledger.CopyLeftMaps(leftMaps);
         tiles.Sort((a, b) => b.removed.CompareTo(a.removed));
-
-        float width = inRect.width - 16f;
-        float height = ContentHeight(width);
-        Rect view = new Rect(0f, 0f, width, height);
-        Widgets.BeginScrollView(inRect, ref scroll, view);
-
-        Text.Font = GameFont.Small;
-        Text.Anchor = TextAnchor.UpperLeft;
-        var listing = new Listing_Standard();
-        listing.Begin(view);
 
         float removed = 0f;
         int cleared = 0;
@@ -73,68 +186,117 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
                 cleared++;
         }
 
-        listing.Label("PoluxKeeper_CleanupSummary".Translate(
+        float spacing = listing.verticalSpacing;
+        cachedSummaryText = "PoluxKeeper_CleanupSummary".Translate(
             tiles.Count,
             cleared,
-            removed.ToString("0.0")));
+            removed.ToString("0.0"));
+        cachedSummaryHeight = LineHeight(cachedSummaryText, width);
 
-        listing.GapLine(12f);
-        listing.Label("PoluxKeeper_CleanupTiles".Translate());
+        cachedTilesHeader = "PoluxKeeper_CleanupTiles".Translate();
+        cachedTilesHeaderHeight = LineHeight(cachedTilesHeader, width);
+
+        cachedNoTilesText = "PoluxKeeper_CleanupNoTiles".Translate();
+        cachedNoTilesHeight = LineHeight(cachedNoTilesText, width);
+
+        cachedLeftMapsHeader = "PoluxKeeper_LeftMaps".Translate();
+        cachedLeftMapsHeaderHeight = LineHeight(cachedLeftMapsHeader, width);
+
+        cachedNoMapsText = "PoluxKeeper_CleanupNoMaps".Translate();
+        cachedNoMapsHeight = LineHeight(cachedNoMapsText, width);
+
+        float height = cachedSummaryHeight + spacing;
+        height += 12f;
+        height += cachedTilesHeaderHeight + spacing;
+
+        cachedTileRows.Clear();
         if (tiles.Count == 0)
-            listing.Label("PoluxKeeper_CleanupNoTiles".Translate());
-        for (int i = 0; i < tiles.Count; i++)
-            DrawTileLine(listing, tiles[i]);
-
-        listing.GapLine(12f);
-        listing.Label("PoluxKeeper_LeftMaps".Translate());
-        if (leftMaps.Count == 0)
-            listing.Label("PoluxKeeper_CleanupNoMaps".Translate());
-        for (int i = 0; i < leftMaps.Count; i++)
         {
-            listing.Label(MapTitle(leftMaps[i]));
-            listing.Label(MapPollution(leftMaps[i]));
-            listing.Label(MapGeneration(leftMaps[i]));
-            listing.Gap(6f);
+            height += cachedNoTilesHeight + spacing;
+        }
+        else
+        {
+            float tileTextWidth = Mathf.Max(width - TileTextPadding * 2f, 1f);
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                RestoredTile tile = tiles[i];
+                string text = TileLine(tile);
+                float rowHeight = LineHeight(text, tileTextWidth);
+                cachedTileRows.Add(new CachedTileRow
+                {
+                    Text = text,
+                    Height = rowHeight,
+                    State = GetColonyState(tile)
+                });
+                height += rowHeight + spacing;
+            }
         }
 
-        listing.End();
-        Widgets.EndScrollView();
-    }
-
-    private float ContentHeight(float width)
-    {
-        float height = LineHeight("PoluxKeeper_CleanupSummary".Translate("0", "0", "0.0"), width);
         height += 12f;
-        height += LineHeight("PoluxKeeper_CleanupTiles".Translate(), width);
-        if (tiles.Count == 0)
-            height += LineHeight("PoluxKeeper_CleanupNoTiles".Translate(), width);
-        float tileTextWidth = Mathf.Max(width - TileTextPadding * 2f, 1f);
-        for (int i = 0; i < tiles.Count; i++)
-            height += LineHeight(TileLine(tiles[i]), tileTextWidth) + 2f;
+        height += cachedLeftMapsHeaderHeight + spacing;
 
-        height += 12f;
-        height += LineHeight("PoluxKeeper_LeftMaps".Translate(), width);
+        cachedLeftMapRows.Clear();
         if (leftMaps.Count == 0)
-            height += LineHeight("PoluxKeeper_CleanupNoMaps".Translate(), width);
-        for (int i = 0; i < leftMaps.Count; i++)
         {
-            height += LineHeight(MapTitle(leftMaps[i]), width);
-            height += LineHeight(MapPollution(leftMaps[i]), width);
-            height += LineHeight(MapGeneration(leftMaps[i]), width);
-            height += 6f;
+            height += cachedNoMapsHeight + spacing;
+        }
+        else
+        {
+            for (int i = 0; i < leftMaps.Count; i++)
+            {
+                AbandonedMapStats stats = leftMaps[i];
+                string title = MapTitle(stats);
+                float titleH = LineHeight(title, width);
+                string pollution = MapPollution(stats);
+                float pollutionH = LineHeight(pollution, width);
+                string generation = MapGeneration(stats);
+                float generationH = LineHeight(generation, width);
+
+                cachedLeftMapRows.Add(new CachedLeftMapRow
+                {
+                    Title = title,
+                    TitleHeight = titleH,
+                    Pollution = pollution,
+                    PollutionHeight = pollutionH,
+                    Generation = generation,
+                    GenerationHeight = generationH
+                });
+
+                height += titleH + spacing;
+                height += pollutionH + spacing;
+                height += generationH + spacing;
+                height += 6f;
+            }
         }
 
-        return Mathf.Max(height + 8f, 1f);
+        cachedContentHeight = Mathf.Max(height + 8f, 1f);
     }
 
-    private static void DrawTileLine(Listing_Standard listing, RestoredTile tile)
+    private void DrawCachedLabel(string text, float height, float visTop, float visBottom)
     {
-        string text = TileLine(tile);
-        float textWidth = Mathf.Max(listing.ColumnWidth - TileTextPadding * 2f, 1f);
-        float height = LineHeight(text, textWidth);
+        float y = listing.CurHeight;
+        if (y + height < visTop || y > visBottom)
+        {
+            listing.Gap(height + listing.verticalSpacing);
+            return;
+        }
+
         Rect rect = listing.GetRect(height);
+        Widgets.Label(rect, text);
+        listing.Gap(listing.verticalSpacing);
+    }
 
-        TileColonyState state = GetColonyState(tile);
+    private void DrawTileLine(CachedTileRow row, float textWidth, float visTop, float visBottom)
+    {
+        float y = listing.CurHeight;
+        if (y + row.Height < visTop || y > visBottom)
+        {
+            listing.Gap(row.Height + listing.verticalSpacing);
+            return;
+        }
+
+        Rect rect = listing.GetRect(row.Height);
+        TileColonyState state = row.State;
         if (state != TileColonyState.None)
         {
             Color bgColor = state == TileColonyState.CurrentColony
@@ -152,7 +314,7 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
 
         try
         {
-            Widgets.Label(labelRect, text);
+            Widgets.Label(labelRect, row.Text);
         }
         finally
         {
@@ -199,7 +361,7 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
         return Text.CalcHeight(text, width);
     }
 
-    private static string TileLine(RestoredTile tile)
+    private string TileLine(RestoredTile tile)
     {
         string percent = (tile.removed * 100f).ToString("0.0");
         string place = Place(tile.tileId, tile.layerId, out float now, out bool haveNow);
@@ -220,7 +382,7 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
         return line + " " + nowText;
     }
 
-    private static string MapTitle(AbandonedMapStats stats)
+    private string MapTitle(AbandonedMapStats stats)
     {
         string biome = BiomeDisplay(stats);
         string place = Place(stats.tileId, stats.layerId, out _, out _);
@@ -284,7 +446,7 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
     }
 
     // place is latitude and longitude. now is the tile's current pollution fraction.
-    private static string Place(int tileId, int layerId, out float now, out bool haveNow)
+    private string Place(int tileId, int layerId, out float now, out bool haveNow)
     {
         now = 0f;
         haveNow = false;
@@ -299,15 +461,21 @@ public class MainTabWindow_CleanupRecord : MainTabWindow
 
             now = tile.Tile.pollution;
             haveNow = true;
+
+            long key = ((long)layerId << 32) | (uint)tileId;
+            if (placeCache.TryGetValue(key, out string cachedPlace))
+                return cachedPlace;
+
             Vector2 longLat = Find.WorldGrid.LongLatOf(tile);
             string north = longLat.y >= 0f ? "N" : "S";
             string east = longLat.x >= 0f ? "E" : "W";
             string coords = Mathf.Abs(longLat.y).ToString("0.0") + "°" + north
                 + ", " + Mathf.Abs(longLat.x).ToString("0.0") + "°" + east;
-            if (layerId == 0)
-                return coords;
-
-            return coords + ", " + "PoluxKeeper_CleanupLayer".Translate(layerId);
+            string result = layerId == 0
+                ? coords
+                : coords + ", " + "PoluxKeeper_CleanupLayer".Translate(layerId);
+            placeCache[key] = result;
+            return result;
         }
         catch (Exception)
         {

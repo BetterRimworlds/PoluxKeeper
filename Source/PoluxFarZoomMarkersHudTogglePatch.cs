@@ -18,11 +18,16 @@ using Verse;
 namespace BetterRimworlds.PoluxKeeper;
 
 [HarmonyPatch(typeof(PlaySettings), nameof(PlaySettings.DoPlaySettingsGlobalControls))]
+[StaticConstructorOnStartup]
 internal static class PoluxFarZoomMarkersHudTogglePatch
 {
     private const string PoluxTreeDefName = "Plant_TreePolux";
-    private static Texture2D cachedIcon;
-    private static bool iconResolved;
+    private static readonly Texture2D cachedIcon;
+
+    static PoluxFarZoomMarkersHudTogglePatch()
+    {
+        cachedIcon = DefDatabase<ThingDef>.GetNamedSilentFail(PoluxTreeDefName)?.uiIcon;
+    }
 
     private static void Postfix(WidgetRow row, bool worldView)
     {
@@ -38,11 +43,6 @@ internal static class PoluxFarZoomMarkersHudTogglePatch
 
     private static Texture2D ResolveIcon()
     {
-        if (!iconResolved)
-        {
-            iconResolved = true;
-            cachedIcon = DefDatabase<ThingDef>.GetNamedSilentFail(PoluxTreeDefName)?.uiIcon;
-        }
         return cachedIcon ?? TexButton.ShowFertilityOverlay;
     }
 }

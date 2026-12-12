@@ -28,6 +28,7 @@ namespace BetterRimworlds.PoluxKeeper;
 //   dynamic Mesh (one draw call per map, zero per-frame GC allocations).
 // - Resolves contested squares map-wide so only the terraformer arriving first
 //   (lowest ticksUntilPump) draws a root to that tile.
+[StaticConstructorOnStartup]
 public sealed class PoluxTerraformerTendrilRenderer
 {
     private const int MainPointCount = 21;
@@ -38,8 +39,10 @@ public sealed class PoluxTerraformerTendrilRenderer
     private const int RingSegments = 20;
     private const int TargetRefreshInterval = 30;
     private const int IdleTargetRefreshInterval = 120;
-    private const int StateUpdateIntervalTicks = 4;
-    private const float MeshRefreshIntervalSeconds = 1f / 24f;
+    private const int StateUpdateIntervalTicks = 20;
+    private const float StateRefreshIntervalSeconds = 0.5f;
+    private const float MeshRefreshIntervalSeconds = 1.0f;
+    private const float ProgressRebuildThreshold = 0.025f;
     private const int MaxBatchVertices = 60000;
     private const float MinVisibleProgress = 0.025f;
 
@@ -49,11 +52,25 @@ public sealed class PoluxTerraformerTendrilRenderer
     private static readonly Color RichPurple = new Color(0.76f, 0.14f, 1.00f, 1f);
     private static readonly Color HitMagenta = new Color(1.00f, 0.16f, 0.84f, 1f);
 
-    private static Texture2D ribbonTexture;
-    private static Material ribbonMaterial;
-    private static Texture2D softGlowTexture;
-    private static Material softGlowMaterial;
+    private static readonly Texture2D ribbonTexture;
+    private static readonly Material ribbonMaterial;
+    private static readonly Texture2D softGlowTexture;
+    private static readonly Material softGlowMaterial;
     private static MaterialPropertyBlock glowProps;
+
+    static PoluxTerraformerTendrilRenderer()
+    {
+        ribbonTexture = BuildRootTexture();
+        ribbonMaterial = MaterialPool.MatFrom(
+            ribbonTexture,
+            ShaderDatabase.MoteGlow,
+            Color.white);
+        softGlowTexture = BuildSoftGlowTexture();
+        softGlowMaterial = MaterialPool.MatFrom(
+            softGlowTexture,
+            ShaderDatabase.MoteGlow,
+            Color.white);
+    }
 
     private struct GlowDraw
     {
@@ -88,6 +105,8 @@ public sealed class PoluxTerraformerTendrilRenderer
         public float PumpRadius;
         public float Progress;
         public int TicksLeft;
+        public float LastMeshProgress = -1f;
+        public IntVec3 LastMeshTargetCell = IntVec3.Invalid;
 
         // Precomputed gnarled root geometry (rebuilt only when TargetCell changes).
         public Vector2 Origin2D;
@@ -111,6 +130,7 @@ public sealed class PoluxTerraformerTendrilRenderer
     }
 
     private readonly Map map;
+    private readonly PoluxTeamworkService teamwork;
     private readonly List<TendrilEntry> entries = new List<TendrilEntry>();
     private readonly Dictionary<int, TendrilEntry> entriesById = new Dictionary<int, TendrilEntry>();
     private readonly Dictionary<IntVec3, TendrilEntry> winnersByCell = new Dictionary<IntVec3, TendrilEntry>();
@@ -119,10 +139,12 @@ public sealed class PoluxTerraformerTendrilRenderer
     // Cached render state so paused/stationary frames reuse the built mesh directly.
     private int maxPumpRadius = 9;
     private int lastStateTick = int.MinValue;
-    private int lastTotalPollution = -1;
+    private float lastStateTime = -1f;
     private CellRect lastViewRect;
     private bool stateDirty = true;
     private bool meshDirty = true;
+    private bool meshUrgent = true;
+    private int lastVisibleCandidateCount = -1;
     private float lastMeshBuildTime = -1f;
     private bool hasMeshGeometry;
 
@@ -133,9 +155,10 @@ public sealed class PoluxTerraformerTendrilRenderer
     private readonly List<int> triangles = new List<int>(4096);
     private readonly List<GlowDraw> glows = new List<GlowDraw>(64);
 
-    public PoluxTerraformerTendrilRenderer(Map map)
+    public PoluxTerraformerTendrilRenderer(Map map, PoluxTeamworkService teamwork = null)
     {
         this.map = map;
+        this.teamwork = teamwork;
     }
 
     public void Register(Building_PoluxRootEnricher terraformer)
@@ -155,6 +178,7 @@ public sealed class PoluxTerraformerTendrilRenderer
         entriesById[terraformer.thingIDNumber] = entry;
         stateDirty = true;
         meshDirty = true;
+        meshUrgent = true;
     }
 
     public void Deregister(Building_PoluxRootEnricher terraformer)
@@ -168,6 +192,7 @@ public sealed class PoluxTerraformerTendrilRenderer
         entries.Remove(entry);
         stateDirty = true;
         meshDirty = true;
+        meshUrgent = true;
     }
 
     public void NotifyPollutionConsumed(Building_PoluxRootEnricher terraformer)
@@ -178,11 +203,16 @@ public sealed class PoluxTerraformerTendrilRenderer
             return;
 
         // Disappear immediately upon absorption and refresh for the next polluted cell.
+        bool wasVisible = entry.ActiveThisFrame;
         entry.TargetCell = IntVec3.Invalid;
         entry.NextTargetScanTick = -1;
         entry.ActiveThisFrame = false;
-        stateDirty = true;
-        meshDirty = true;
+        if (wasVisible)
+        {
+            stateDirty = true;
+            meshDirty = true;
+            meshUrgent = true;
+        }
     }
 
     public void ResetForLoad()
@@ -194,9 +224,11 @@ public sealed class PoluxTerraformerTendrilRenderer
         glows.Clear();
         hasMeshGeometry = false;
         lastStateTick = int.MinValue;
-        lastTotalPollution = -1;
+        lastStateTime = -1f;
+        lastVisibleCandidateCount = -1;
         stateDirty = true;
         meshDirty = true;
+        meshUrgent = true;
 
         ThingDef def = PoluxTerraformerUtility.BuildingDef;
         if (def == null || map?.listerThings == null)
@@ -224,7 +256,6 @@ public sealed class PoluxTerraformerTendrilRenderer
         {
             hasMeshGeometry = false;
             glows.Clear();
-            lastTotalPollution = 0;
             return;
         }
 
@@ -234,30 +265,41 @@ public sealed class PoluxTerraformerTendrilRenderer
         float now = Time.realtimeSinceStartup;
 
         bool viewChanged = viewRect != lastViewRect;
-        bool pollutionChanged = totalPollution != lastTotalPollution;
         bool tickElapsed = tick < lastStateTick || (tick - lastStateTick) >= StateUpdateIntervalTicks;
+        bool stateTimeElapsed = lastStateTime < 0f || (now - lastStateTime) >= StateRefreshIntervalSeconds;
 
-        if (stateDirty || viewChanged || pollutionChanged || (!paused && tickElapsed))
+        if (stateDirty || viewChanged || (!paused && tickElapsed && stateTimeElapsed))
         {
-            UpdateVisibleState(viewRect, tick);
+            bool urgentUpdate = stateDirty || viewChanged;
+            bool stateChanged = UpdateVisibleState(viewRect, tick);
             lastStateTick = tick;
-            lastTotalPollution = totalPollution;
+            lastStateTime = now;
             lastViewRect = viewRect;
             stateDirty = false;
-            meshDirty = true;
+            if (urgentUpdate)
+            {
+                if (visibleCandidates.Count > 0 || hasMeshGeometry || glows.Count > 0)
+                {
+                    meshDirty = true;
+                    meshUrgent = true;
+                }
+            }
+            else if (stateChanged)
+            {
+                meshDirty = true;
+            }
         }
 
-        if (meshDirty || (!paused && hasMeshGeometry && (now - lastMeshBuildTime) >= MeshRefreshIntervalSeconds))
+        if (meshUrgent || (meshDirty && (lastMeshBuildTime < 0f || (now - lastMeshBuildTime) >= MeshRefreshIntervalSeconds)))
         {
             RebuildBatchMesh(viewRect, now);
             lastMeshBuildTime = now;
             meshDirty = false;
+            meshUrgent = false;
         }
 
         if (!hasMeshGeometry && glows.Count == 0)
             return;
-
-        EnsureResources();
 
         if (hasMeshGeometry && batchMesh != null)
             Graphics.DrawMesh(batchMesh, Matrix4x4.identity, ribbonMaterial, 0);
@@ -274,10 +316,11 @@ public sealed class PoluxTerraformerTendrilRenderer
         }
     }
 
-    private void UpdateVisibleState(CellRect viewRect, int tick)
+    private bool UpdateVisibleState(CellRect viewRect, int tick)
     {
         winnersByCell.Clear();
         visibleCandidates.Clear();
+        bool changed = false;
 
         // Any drawn terraformer is within viewRect + maxPumpRadius; its target cell
         // is within viewRect + 2*maxPumpRadius; any competing terraformer that could
@@ -312,6 +355,7 @@ public sealed class PoluxTerraformerTendrilRenderer
             entry.ActiveThisFrame = false;
 
             if (!tf.TryGetTendrilPumpState(
+                    teamwork,
                     out Plant tree,
                     out CompProperties_PollutionPump props,
                     out float progress,
@@ -350,12 +394,23 @@ public sealed class PoluxTerraformerTendrilRenderer
             entry.ActiveThisFrame = true;
             visibleCandidates.Add(entry);
 
+            if (entry.TargetCell != entry.LastMeshTargetCell ||
+                Mathf.Abs(entry.Progress - entry.LastMeshProgress) >= ProgressRebuildThreshold)
+            {
+                changed = true;
+            }
+
             if (!winnersByCell.TryGetValue(entry.TargetCell, out TendrilEntry currentWinner) ||
                 IsEarlierArrival(entry, currentWinner))
             {
                 winnersByCell[entry.TargetCell] = entry;
             }
         }
+
+        if (visibleCandidates.Count != lastVisibleCandidateCount)
+            changed = true;
+
+        return changed;
     }
 
     private void RebuildBatchMesh(CellRect viewRect, float now)
@@ -392,6 +447,9 @@ public sealed class PoluxTerraformerTendrilRenderer
             if (grow < MinVisibleProgress)
                 grow = MinVisibleProgress;
 
+            entry.LastMeshProgress = entry.Progress;
+            entry.LastMeshTargetCell = entry.TargetCell;
+
             if (entry.PathLength < 0.15f)
             {
                 EmitSelfCellRoots(entry, grow, now, altitude);
@@ -401,6 +459,8 @@ public sealed class PoluxTerraformerTendrilRenderer
                 EmitCreepingRoots(entry, grow, now, altitude);
             }
         }
+
+        lastVisibleCandidateCount = visibleCandidates.Count;
 
         if (vertices.Count > 0)
         {
@@ -419,27 +479,6 @@ public sealed class PoluxTerraformerTendrilRenderer
         else
         {
             hasMeshGeometry = false;
-        }
-    }
-
-    private static void EnsureResources()
-    {
-        if (ribbonTexture == null)
-        {
-            ribbonTexture = BuildRootTexture();
-            ribbonMaterial = MaterialPool.MatFrom(
-                ribbonTexture,
-                ShaderDatabase.MoteGlow,
-                Color.white);
-        }
-
-        if (softGlowTexture == null)
-        {
-            softGlowTexture = BuildSoftGlowTexture();
-            softGlowMaterial = MaterialPool.MatFrom(
-                softGlowTexture,
-                ShaderDatabase.MoteGlow,
-                Color.white);
         }
     }
 

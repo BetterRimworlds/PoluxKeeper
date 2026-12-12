@@ -22,9 +22,13 @@
 	<PoluxKeeper_StatsReport_DetoxifierBionic>Detoxifier bionic ({0})</PoluxKeeper_StatsReport_DetoxifierBionic>
 	<PoluxKeeper_ReadyToHarvest>Fully grown - ready to harvest</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>Cannot be harvested until fully grown</PoluxKeeper_NotReadyToHarvest>
-	<PoluxKeeper_ToxicRainPercent>Toxic rain takes {0} of the pollution on each neighboring world tile</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainPercent>Toxic rain takes {0} total pollution from neighboring world tiles</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>Toxic rain</PoluxKeeper_ToxicRainLetterLabel>
-	<PoluxKeeper_ToxicRainLetter>Toxic rain is washing pollution off the world tiles that border this one and dropping it here.\n\nUp to {0} percentage points of pollution from each neighboring tile will land in the open over {1} days as nearly broken toxic wastepacks. They are already falling apart, and the rain will finish them. When they break down they pollute the ground they landed on.\n\nAnyone not under a roof takes toxic buildup, the same poisoning as toxic fallout.</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_ToxicRainLetterLabelWithMap>Toxic rain: {0}</PoluxKeeper_ToxicRainLetterLabelWithMap>
+	<PoluxKeeper_ToxicRainThisColony>this colony</PoluxKeeper_ToxicRainThisColony>
+	<PoluxKeeper_ToxicRainStatusLabel>{0} ({1})</PoluxKeeper_ToxicRainStatusLabel>
+	<PoluxKeeper_ToxicRainTimeLeft>Time left: {0}</PoluxKeeper_ToxicRainTimeLeft>
+	<PoluxKeeper_ToxicRainLetter>Toxic rain is washing pollution off the world tiles that border {2} and dropping it here.\n\nUp to {0} percentage points of pollution in total from bordering tiles will soak into the ground over {1} days, divided evenly among polluted neighbors (redistributing if a neighbor runs dry). Outdoor ground is polluted first.\n\nAnyone not under a roof takes toxic buildup, the same poisoning as toxic fallout.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>The cleanup record is not available yet.</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} tiles, {1} brought to zero, {2} tile-units</PoluxKeeper_CleanupSummary>
 	<PoluxKeeper_CleanupTiles>Tiles</PoluxKeeper_CleanupTiles>
@@ -63,7 +67,7 @@
 	<PoluxKeeper_AttractorSlider>{0}% over {1} days</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorStart>Attract pollution</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>Local toxic rain</PoluxKeeper_AttractorLocalStart>
-	<PoluxKeeper_AttractorLocalStartDesc>Start a standard toxic rain event using only the world tiles that border this map. Pull {0}% off each polluted neighbor over {1} days and spend the stored capacitor charge.</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalStartDesc>Start a standard toxic rain event using only the world tiles that border this map. Pull up to {0}% total off polluted bordering tiles over {1} days and spend the stored capacitor charge.</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalActive>Toxic rain is already falling on this map.</PoluxKeeper_AttractorLocalActive>
 	<PoluxKeeper_AttractorLocalNoPollution>No polluted world tiles border this map.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorSaturationStart>Saturation storm</PoluxKeeper_AttractorSaturationStart>

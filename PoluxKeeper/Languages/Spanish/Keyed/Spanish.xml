@@ -9,9 +9,13 @@
 	<PoluxKeeper_ShowMarkers>Mostrar marcadores de árboles Polux con el zoom alejado</PoluxKeeper_ShowMarkers>
 	<PoluxKeeper_ReadyToHarvest>Totalmente crecido: listo para cosechar</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>No se puede cosechar hasta que esté totalmente crecido</PoluxKeeper_NotReadyToHarvest>
-	<PoluxKeeper_ToxicRainPercent>La lluvia tóxica se lleva el {0} de la contaminación de cada casilla del mundo vecina</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainPercent>La lluvia tóxica retira {0} de contaminación en total de las casillas vecinas del mundo</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>Lluvia tóxica</PoluxKeeper_ToxicRainLetterLabel>
-	<PoluxKeeper_ToxicRainLetter>La lluvia tóxica está arrastrando la contaminación de las casillas del mundo que rodean esta y la está depositando aquí.\n\nHan caído al descubierto {0} paquetes de residuos tóxicos. Ya se están deshaciendo, y la lluvia acabará con ellos. Cuando se descomponen, contaminan el suelo donde cayeron.\n\nSe ha eliminado la misma cantidad de contaminación de esas casillas vecinas.\n\nCualquiera que no esté bajo techo sufre acumulación tóxica, la misma intoxicación que la lluvia tóxica. Dura unos pocos días, el mismo periodo que una ola de calor o una ola de frío.</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_ToxicRainLetterLabelWithMap>Lluvia tóxica: {0}</PoluxKeeper_ToxicRainLetterLabelWithMap>
+	<PoluxKeeper_ToxicRainThisColony>esta colonia</PoluxKeeper_ToxicRainThisColony>
+	<PoluxKeeper_ToxicRainStatusLabel>{0} ({1})</PoluxKeeper_ToxicRainStatusLabel>
+	<PoluxKeeper_ToxicRainTimeLeft>Tiempo restante: {0}</PoluxKeeper_ToxicRainTimeLeft>
+	<PoluxKeeper_ToxicRainLetter>La lluvia tóxica está arrastrando la contaminación de las casillas del mundo que rodean {2} y depositándola aquí.\n\nHasta {0} puntos porcentuales de contaminación en total de las casillas vecinas se filtrarán en el suelo durante {1} días, repartidos equitativamente entre los vecinos contaminados (redistribuyendo si un vecino se agota). El suelo al aire libre se contamina primero.\n\nCualquiera que no esté bajo techo sufre acumulación tóxica, la misma intoxicación que la lluvia radiactiva tóxica.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>El registro de limpieza todavía no está disponible.</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} casillas, {1} reducidas a cero, {2} unidades de casilla</PoluxKeeper_CleanupSummary>
 	<PoluxKeeper_CleanupTiles>Casillas</PoluxKeeper_CleanupTiles>
@@ -50,7 +54,7 @@
 	<PoluxKeeper_AttractorSlider>{0}% durante {1} días</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorStart>Atraer contaminación</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>Lluvia tóxica local</PoluxKeeper_AttractorLocalStart>
-	<PoluxKeeper_AttractorLocalStartDesc>Fuerza una lluvia tóxica usando solo las casillas del mundo que bordean este mapa. Extrae un {0}% de cada vecina contaminada. La lluvia dura {1} días y la red debe suministrar {2} kW todo el tiempo.</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalStartDesc>Inicia un evento estándar de lluvia tóxica usando solo las casillas del mundo que bordean este mapa. Extrae hasta un {0}% en total de las casillas vecinas contaminadas durante {1} días y consume la carga almacenada del condensador.</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalNoPollution>Ninguna casilla del mundo contaminada bordea este mapa.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>Apagar</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>Detiene la atracción de contaminación. La contaminación del mundo ya movida permanece donde está. El condensador se agota y luego se recarga hasta 2 kW-días.</PoluxKeeper_AttractorShutdownDesc>

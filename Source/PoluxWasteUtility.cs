@@ -39,6 +39,10 @@ public static class PoluxWasteUtility
         new Dictionary<ThingDef, CompProperties_PollutionPump>();
     private static ThingDef lastPumpDef;
     private static CompProperties_PollutionPump lastPumpProps;
+    private static readonly Dictionary<ThingDef, bool> powerTraderDefCache =
+        new Dictionary<ThingDef, bool>();
+    private static ThingDef lastPowerDef;
+    private static bool lastHasPowerTrader;
 
     public static ThingDef TreeDef =>
         treeDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(TreeDefName);
@@ -181,16 +185,43 @@ public static class PoluxWasteUtility
         if (props.radius <= 0f)
             return false;
 
-        CompPowerTrader power = tree.GetComp<CompPowerTrader>();
-        if (power != null && !power.PowerOn)
-            return false;
+        if (HasPowerTraderComp(tree.def))
+        {
+            CompPowerTrader power = tree.GetComp<CompPowerTrader>();
+            if (power != null && !power.PowerOn)
+                return false;
+        }
 
         if (props.disabledByArtificialBuildings &&
-            map.listerArtificialBuildingsForMeditation
-                .GetForCell(tree.Position, props.radius).Count > 0)
+            HasBlockingArtificialBuilding(map, tree, props.radius))
             return false;
 
         return true;
+    }
+
+    private static bool HasPowerTraderComp(ThingDef def)
+    {
+        if (def == null)
+            return false;
+        if (ReferenceEquals(def, lastPowerDef))
+            return lastHasPowerTrader;
+        if (!powerTraderDefCache.TryGetValue(def, out bool hasPower))
+        {
+            hasPower = def.HasComp(typeof(CompPowerTrader));
+            powerTraderDefCache[def] = hasPower;
+        }
+        lastPowerDef = def;
+        lastHasPowerTrader = hasPower;
+        return hasPower;
+    }
+
+    // ListerArtificialBuildingsForMeditation memoizes GetForCell and clears
+    // that memo when an artificial building spawns or despawns. A second timer
+    // would keep IsOperational on the old blocked state after that change.
+    private static bool HasBlockingArtificialBuilding(Map map, Plant tree, float radius)
+    {
+        return map.listerArtificialBuildingsForMeditation
+            .GetForCell(tree.Position, radius).Count > 0;
     }
 
     // A single pack dissolves into cellsToPollutePerDissolution cells. Every

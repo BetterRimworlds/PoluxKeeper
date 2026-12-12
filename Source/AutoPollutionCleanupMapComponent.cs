@@ -19,9 +19,10 @@ using Verse;
 namespace BetterRimworlds.PoluxKeeper;
 
 // Periodically designates one non-overlapping square of polluted ground at a
-// time in the vanilla PollutionClear area, sweeping from the north-west corner
-// eastward row by row. Retires its own finished batch before painting the next
-// so vanilla and smart-cleanup job scans stay bounded to one active batch.
+// time in the vanilla PollutionClear area, sweeping outward from the center-NW
+// quadrant in a clockwise spiral. Retires its own finished batch before
+// painting the next so vanilla and smart-cleanup job scans stay bounded to one
+// active batch.
 public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanSquareScanner
 {
     private struct TreeCandidate
@@ -40,7 +41,9 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     private static WeatherDef saturationStormWeatherDef;
     private static bool toxicRainWeatherChecked;
     private static Material hiddenPollutionFillMat;
+    private static Material targetedPollutionFillMat;
     private static readonly Color HiddenPollutionBorderColor = Color.magenta;
+    private static readonly Color TargetedPollutionBorderColor = Color.yellow;
 
     private int cursorX;
     private int cursorTopZ = -1;
@@ -129,8 +132,6 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     {
         base.MapComponentUpdate();
 
-        if (revealedHiddenCellIndices == null || revealedHiddenCellIndices.Count == 0)
-            return;
         if (map == null || Find.CurrentMap != map || WorldRendererUtility.WorldRendered)
             return;
 
@@ -142,42 +143,89 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         int numGridCells = indices.NumGridCells;
         CellRect viewRect = Find.CameraDriver.CurrentViewRect.ExpandedBy(1);
         visibleHiddenCellsScratch.Clear();
-        for (int i = 0; i < revealedHiddenCellIndices.Count; i++)
+        bool showTargetedOverlay = !(Find.DesignatorManager?.SelectedDesignator is Designator_AreaPollutionClear);
+        if (showTargetedOverlay && ownedCellIndices != null)
         {
-            int index = revealedHiddenCellIndices[i];
-            if (index < 0 || index >= numGridCells)
-                continue;
+            for (int i = 0; i < ownedCellIndices.Count; i++)
+            {
+                int index = ownedCellIndices[i];
+                if (index < 0 || index >= numGridCells)
+                    continue;
 
-            IntVec3 cell = indices.IndexToCell(index);
-            if (viewRect.Contains(cell) && pollutionGrid.IsPolluted(cell))
-                visibleHiddenCellsScratch.Add(cell);
+                IntVec3 cell = indices.IndexToCell(index);
+                if (viewRect.Contains(cell) && pollutionGrid.IsPolluted(cell))
+                    visibleHiddenCellsScratch.Add(cell);
+            }
+        }
+
+        int targetedCount = visibleHiddenCellsScratch.Count;
+        if (revealedHiddenCellIndices != null)
+        {
+            for (int i = 0; i < revealedHiddenCellIndices.Count; i++)
+            {
+                int index = revealedHiddenCellIndices[i];
+                if (index < 0 || index >= numGridCells)
+                    continue;
+
+                IntVec3 cell = indices.IndexToCell(index);
+                if (viewRect.Contains(cell) && pollutionGrid.IsPolluted(cell))
+                    visibleHiddenCellsScratch.Add(cell);
+            }
         }
 
         if (visibleHiddenCellsScratch.Count == 0)
             return;
 
-        if (hiddenPollutionFillMat == null)
+        // Draw automatic targets in yellow when the vanilla PollutionClear
+        // area itself is not currently selected for display.
+        if (targetedCount > 0)
+            DrawPollutionOverlay(visibleHiddenCellsScratch, targetedCount, ref targetedPollutionFillMat,
+                new Color(1f, 1f, 0f, 0.45f), TargetedPollutionBorderColor);
+        if (targetedCount < visibleHiddenCellsScratch.Count)
+            DrawPollutionOverlay(visibleHiddenCellsScratch, targetedCount,
+                visibleHiddenCellsScratch.Count - targetedCount, ref hiddenPollutionFillMat,
+                new Color(1f, 0f, 1f, 0.45f), HiddenPollutionBorderColor);
+        visibleHiddenCellsScratch.Clear();
+    }
+
+    private static void DrawPollutionOverlay(List<IntVec3> cells, int count, ref Material material,
+        Color fillColor, Color borderColor)
+    {
+        DrawPollutionOverlay(cells, 0, count, ref material, fillColor, borderColor);
+    }
+
+    private static void DrawPollutionOverlay(List<IntVec3> cells, int start, int count,
+        ref Material material, Color fillColor, Color borderColor)
+    {
+        if (material == null)
         {
-            hiddenPollutionFillMat = MaterialPool.MatFrom(
+            material = MaterialPool.MatFrom(
                 BaseContent.WhiteTex,
                 ShaderDatabase.MetaOverlay,
-                new Color(1f, 0f, 1f, 0.45f));
+                fillColor);
         }
 
         float altitude = AltitudeLayer.MetaOverlays.AltitudeFor();
-        for (int i = 0; i < visibleHiddenCellsScratch.Count; i++)
+        for (int i = start; i < start + count; i++)
         {
-            Vector3 pos = visibleHiddenCellsScratch[i].ToVector3Shifted();
+            Vector3 pos = cells[i].ToVector3Shifted();
             pos.y = altitude;
             Graphics.DrawMesh(
                 MeshPool.plane10,
                 Matrix4x4.TRS(pos, Quaternion.identity, Vector3.one),
-                hiddenPollutionFillMat,
+                material,
                 0);
         }
 
-        GenDraw.DrawFieldEdges(visibleHiddenCellsScratch, HiddenPollutionBorderColor);
-        visibleHiddenCellsScratch.Clear();
+        if (start == 0 && count == cells.Count)
+            GenDraw.DrawFieldEdges(cells, borderColor);
+        else
+        {
+            List<IntVec3> borderCells = new List<IntVec3>(count);
+            for (int i = start; i < start + count; i++)
+                borderCells.Add(cells[i]);
+            GenDraw.DrawFieldEdges(borderCells, borderColor);
+        }
     }
 
     public override void MapComponentTick()
@@ -232,7 +280,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         {
             appliedSquareSize = AutoPollutionCleanupRules.ClampSquareSize(
                 PoluxKeeper.Settings?.autoCleanSquareSize ?? AutoPollutionCleanupRules.DefaultSquareSize);
-            ResetCursorToNorthWest();
+            ResetCursorToCenter();
             return;
         }
 
@@ -240,7 +288,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         AutoCleanCursor cursor = new AutoCleanCursor(cursorX, cursorTopZ);
         if (!AutoPollutionCleanupRules.IsValidCursor(cursor, mapWidth, mapHeight, appliedSquareSize))
         {
-            ResetCursorToNorthWest();
+            ResetCursorToCenter();
             return;
         }
 
@@ -251,11 +299,15 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             scannedSquaresInPass = totalSquares;
     }
 
-    private void ResetCursorToNorthWest()
+    private void ResetCursorToCenter()
     {
         if (map == null)
             return;
-        AutoCleanCursor start = AutoPollutionCleanupRules.StartCursor(map.Size.x, map.Size.z);
+        int size = AutoPollutionCleanupRules.ClampSquareSize(
+            appliedSquareSize > 0
+                ? appliedSquareSize
+                : (PoluxKeeper.Settings?.autoCleanSquareSize ?? AutoPollutionCleanupRules.DefaultSquareSize));
+        AutoCleanCursor start = AutoPollutionCleanupRules.StartCursor(map.Size.x, map.Size.z, size);
         cursorX = start.X;
         cursorTopZ = start.TopZ;
         scannedSquaresInPass = 0;
@@ -289,6 +341,12 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             return;
 
         int totalPollution = pollutionGrid.TotalPollution;
+
+        // Do not expand the cleaning area while any spawned wastepack is
+        // outside an accepting storage group (for example, waiting on the
+        // ground to be hauled).
+        if (HasUnstoredWastepacks())
+            return;
 
         // Gate 3: at least one wastepack-accepting storage slot (or active
         // Imperial dispatch terminal) still has room for hauled packs.
@@ -344,12 +402,12 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         if (appliedSquareSize != desiredSize)
         {
             appliedSquareSize = desiredSize;
-            ResetCursorToNorthWest();
+            ResetCursorToCenter();
         }
 
         if (totalPollution <= 0)
         {
-            ResetCursorToNorthWest();
+            ResetCursorToCenter();
             return;
         }
 
@@ -458,6 +516,29 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                 if (itemCount < maxItems)
                     return true;
             }
+        }
+
+        return false;
+    }
+
+    private bool HasUnstoredWastepacks()
+    {
+        ThingDef wastepackDef = PoluxWasteUtility.WastepackDef;
+        if (wastepackDef == null || map.listerThings == null)
+            return false;
+
+        List<Thing> packs = map.listerThings.ThingsOfDef(wastepackDef);
+        HaulDestinationManager haulManager = map.haulDestinationManager;
+        for (int i = 0; i < packs.Count; i++)
+        {
+            Thing pack = packs[i];
+            if (pack == null || !pack.Spawned || pack.Map != map)
+                continue;
+
+            SlotGroup group = haulManager?.SlotGroupAt(pack.Position);
+            StorageSettings settings = group?.Settings;
+            if (settings == null || !settings.AllowedToAccept(wastepackDef))
+                return true;
         }
 
         return false;

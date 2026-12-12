@@ -9,9 +9,13 @@
 	<PoluxKeeper_ShowMarkers>Mostrar marcadores de árvores Polux com o zoom afastado</PoluxKeeper_ShowMarkers>
 	<PoluxKeeper_ReadyToHarvest>Totalmente crescido — pronto para colher</PoluxKeeper_ReadyToHarvest>
 	<PoluxKeeper_NotReadyToHarvest>Não pode ser colhido até estar totalmente crescido</PoluxKeeper_NotReadyToHarvest>
-	<PoluxKeeper_ToxicRainPercent>A chuva tóxica leva {0} da poluição de cada quadrícula do mundo vizinha</PoluxKeeper_ToxicRainPercent>
+	<PoluxKeeper_ToxicRainPercent>A chuva tóxica remove {0} de poluição no total das células vizinhas do mundo</PoluxKeeper_ToxicRainPercent>
 	<PoluxKeeper_ToxicRainLetterLabel>Chuva tóxica</PoluxKeeper_ToxicRainLetterLabel>
-	<PoluxKeeper_ToxicRainLetter>A chuva tóxica está a lavar a poluição das quadrículas do mundo que fazem fronteira com esta e a depositá-la aqui.\n\n{0} pacotes de resíduos tóxicos caíram a descoberto. Já se estão a desfazer, e a chuva acabará com eles. Quando se decompõem, poluem o solo onde caíram.\n\nA mesma quantidade de poluição foi removida dessas quadrículas vizinhas.\n\nQuem não estiver sob um telhado sofre acumulação tóxica, o mesmo envenenamento que a chuva tóxica. Dura alguns dias, o mesmo período que uma onda de calor ou uma vaga de frio.</PoluxKeeper_ToxicRainLetter>
+	<PoluxKeeper_ToxicRainLetterLabelWithMap>Chuva tóxica: {0}</PoluxKeeper_ToxicRainLetterLabelWithMap>
+	<PoluxKeeper_ToxicRainThisColony>esta colónia</PoluxKeeper_ToxicRainThisColony>
+	<PoluxKeeper_ToxicRainStatusLabel>{0} ({1})</PoluxKeeper_ToxicRainStatusLabel>
+	<PoluxKeeper_ToxicRainTimeLeft>Tempo restante: {0}</PoluxKeeper_ToxicRainTimeLeft>
+	<PoluxKeeper_ToxicRainLetter>A chuva tóxica está a arrastar a poluição das células do mundo que rodeiam {2} e a depositá-la aqui.\n\nAté {0} pontos percentuais de poluição no total das células vizinhas vão infiltrar-se no solo ao longo de {1} dias, divididos igualmente entre os vizinhos poluídos (redistribuindo se um vizinho se esgotar). O solo ao ar livre é poluído primeiro.\n\nQualquer pessoa que não esteja sob um telhado sofre acumulação tóxica, o mesmo envenenamento da precipitação tóxica.</PoluxKeeper_ToxicRainLetter>
 	<PoluxKeeper_CleanupMissing>O registo de limpeza ainda não está disponível.</PoluxKeeper_CleanupMissing>
 	<PoluxKeeper_CleanupSummary>{0} quadrículas, {1} reduzidas a zero, {2} unidades de quadrícula</PoluxKeeper_CleanupSummary>
 	<PoluxKeeper_CleanupTiles>Quadrículas</PoluxKeeper_CleanupTiles>
@@ -50,7 +54,7 @@
 	<PoluxKeeper_AttractorSlider>{0}% durante {1} dias</PoluxKeeper_AttractorSlider>
 	<PoluxKeeper_AttractorStart>Atrair poluição</PoluxKeeper_AttractorStart>
 	<PoluxKeeper_AttractorLocalStart>Chuva tóxica local</PoluxKeeper_AttractorLocalStart>
-	<PoluxKeeper_AttractorLocalStartDesc>Força uma chuva tóxica usando apenas as quadrículas do mundo que fazem fronteira com este mapa. Retira {0}% a cada quadrícula vizinha poluída. A chuva dura {1} dias e a rede tem de fornecer {2} kW durante todo o tempo.</PoluxKeeper_AttractorLocalStartDesc>
+	<PoluxKeeper_AttractorLocalStartDesc>Inicia um evento padrão de chuva tóxica usando apenas as células do mundo que rodeiam este mapa. Retira até {0}% no total das células vizinhas poluídas ao longo de {1} dias e gasta a carga armazenada no condensador.</PoluxKeeper_AttractorLocalStartDesc>
 	<PoluxKeeper_AttractorLocalNoPollution>Nenhuma quadrícula do mundo poluída faz fronteira com este mapa.</PoluxKeeper_AttractorLocalNoPollution>
 	<PoluxKeeper_AttractorShutdown>Desligar</PoluxKeeper_AttractorShutdown>
 	<PoluxKeeper_AttractorShutdownDesc>Para de atrair poluição. A poluição do mundo já movida permanece onde está. O condensador fica gasto e depois recarrega até 2 kW-dias.</PoluxKeeper_AttractorShutdownDesc>
