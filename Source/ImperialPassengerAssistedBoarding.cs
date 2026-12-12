@@ -306,6 +306,7 @@ internal static class ImperialPassengerAssistedUtility
         TransporterUtility.GetTransportersInGroup(groupID, map, transporters);
 
         var assisted = new List<Pawn>();
+        var passengerShuttles = new Dictionary<Pawn, Thing>();
         CompImperialPassengerShuttle shuttle = null;
         for (int i = 0; i < transporters.Count; i++)
         {
@@ -315,7 +316,7 @@ internal static class ImperialPassengerAssistedUtility
             if (found == null)
                 continue;
             shuttle ??= found;
-            AppendAssisted(transporter, found, assisted);
+            AppendAssisted(transporter, found, assisted, passengerShuttles);
         }
 
         if (shuttle == null || assisted.Count == 0 || NeedsAssistance(pawn, shuttle))
@@ -397,10 +398,18 @@ internal static class ImperialPassengerAssistedUtility
                 Pawn target = open[i];
                 if (usedPassengers.Contains(target))
                     continue;
+                passengerShuttles.TryGetValue(target, out Thing targetShuttle);
                 for (int j = 0; j < candidates.Count; j++)
                 {
                     Pawn candidate = candidates[j];
                     if (usedCarriers.Contains(candidate))
+                        continue;
+                    if (!candidate.CanReach(
+                            target, PathEndMode.ClosestTouch, Danger.Deadly))
+                        continue;
+                    if (targetShuttle != null &&
+                        !candidate.CanReach(
+                            targetShuttle, PathEndMode.Touch, Danger.Deadly))
                         continue;
                     int distance = target.Position.DistanceToSquared(candidate.Position);
                     int passengerId = target.thingIDNumber;
@@ -436,7 +445,7 @@ internal static class ImperialPassengerAssistedUtility
 
     private static void AppendAssisted(
         CompTransporter transporter, CompImperialPassengerShuttle shuttle,
-        List<Pawn> assisted)
+        List<Pawn> assisted, Dictionary<Pawn, Thing> passengerShuttles)
     {
         if (transporter?.leftToLoad == null)
             return;
@@ -454,7 +463,11 @@ internal static class ImperialPassengerAssistedUtility
                 if (things[j] is Pawn pawn &&
                     NeedsAssistance(pawn, shuttle) &&
                     !assisted.Contains(pawn))
+                {
                     assisted.Add(pawn);
+                    if (transporter.parent != null)
+                        passengerShuttles[pawn] = transporter.parent;
+                }
             }
         }
     }
