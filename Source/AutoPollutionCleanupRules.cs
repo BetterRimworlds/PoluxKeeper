@@ -732,11 +732,18 @@ public static class AutoPollutionCleanupRules
                     return AutoCleanSweepOutcome.FoundSquare;
                 }
             }
-            else if (totalCollected == 0 && scanner.HasHiddenCellsInCurrentSquare())
+            else if (scanner.HasHiddenCellsInCurrentSquare())
             {
+                // A fog-only square ends the sweep. Visible cells already
+                // committed stay on the batch, and this square's hidden
+                // records join them. FoundHiddenOnlySquare is only for a
+                // sweep that has not committed any visible cells.
                 scanner.CommitSquare();
                 squareCellKeys.Clear();
                 scannedSquaresInPass = 0;
+                if (totalCollected > 0)
+                    return AutoCleanSweepOutcome.FoundSquare;
+
                 return AutoCleanSweepOutcome.FoundHiddenOnlySquare;
             }
             else

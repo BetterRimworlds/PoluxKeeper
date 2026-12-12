@@ -1794,6 +1794,38 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
             && scanner.Collected.Contains((0, 3)),
             "Fills the remaining target from the later west strip");
     }
+
+    // A fog-only square after visible cells still commits its hidden records
+    // and ends the sweep, so a later unfogged square is left for the next pass.
+    {
+        int mapW = 16, mapH = 16, size = 8;
+        bool[] polluted = new bool[mapW * mapH];
+        bool[] fogged = new bool[mapW * mapH];
+        // Square 0 (0,0): one unfogged cell.
+        polluted[10 * mapW + 1] = true;
+        // Square 1 (1,0): fog only.
+        polluted[10 * mapW + 9] = true;
+        fogged[10 * mapW + 9] = true;
+        // Square 2 (1,-1): unfogged cell that must stay out of this batch.
+        polluted[2 * mapW + 9] = true;
+
+        var scanner = new TestAutoCleanScanner(mapW, polluted, fogged: fogged);
+        AutoCleanCursor cursor = AutoPollutionCleanupRules.StartCursor(mapW, mapH, size);
+        int scanned = 0;
+
+        AutoCleanSweepOutcome outcome = AutoPollutionCleanupRules.StepSweep(
+            ref cursor, ref scanned, mapW, mapH, size,
+            searchBudget: 4096, maxAdditions: 1024, scanner,
+            minTargetCells: 18, solidRunThreshold: 6, allowSolidSquare: true);
+        Assert(outcome == AutoCleanSweepOutcome.FoundSquare,
+            "Keeps the visible batch when a later square is fog-only");
+        Equal(1, scanner.Collected.Count, "Commits the visible cell from square 0");
+        Assert(scanner.Collected.Contains((1, 10)), "Visible cell is (1, 10)");
+        Equal(1, scanner.HiddenInCurrentSquare.Count, "Commits the fog-only square's hidden cell");
+        Assert(scanner.HiddenInCurrentSquare.Contains((9, 10)), "Hidden cell is (9, 10)");
+        Assert(!scanner.Collected.Contains((9, 2)), "Does not take the unfogged square after the fog-only square");
+        Assert(cursor == new AutoCleanCursor(8, 7), "Cursor rests on the square after the fog-only square");
+    }
 }
 
 Console.WriteLine("All auto-pollution-cleanup assertions passed.");
