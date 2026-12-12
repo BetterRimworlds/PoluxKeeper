@@ -21,7 +21,8 @@ The completed compound is a fully enclosed, self-powered **two-room building** (
 - **Counting trigger & timing:** Cumulative shipped wastepacks are credited to the **origin settlement** when each Imperial shipment is **delivered** in `ImperialLogisticsWorldComponent.TryDeliverShipment` (matching the existing survival meal reward and ensuring cancelled/undelivered shipments do not count).
 - **Colonist seating bounds:** Seating is snapshotted when the player places the charter as `ceil(FreeColonistsCount / 2)`, clamped to `[4, 24]` chairs (1 to 3 `Table2x4c` tables, or 1 `Table2x2c` for ≤ 4 seats).
 - **Vanilla work rates & raids:** Every build step uses the exact vanilla `WorkToBuild` of its `ThingDef`/`TerrainDef` and each engineer's natural `StatDefOf.ConstructionSpeed`. No speed multiplier is applied. If a raid interrupts construction, engineers use standard `AddFleeToil` behavior and the site supports bounded recovery / Retry gizmo matching `Building_ImperialConstructionMarker`.
-- **Charter safety:** If the player cancels an active construction site before completion, the `Civic Charter Marker` item is refunded at the site so the earned grant can be relocated and is never permanently lost.
+- **Charter safety:** If the player cancels an active construction site before completion, the `Civic Charter Marker` item is refunded at the site so the earned grant can be relocated and is never permanently lost. Cancelling once construction has started requires a confirmation dialog, and `PoluxKeeper_ImperialCivicSite` is non-targetable (`isTargetable=false`, `useHitPoints=false`) so raids or stray fire cannot permanently destroy the grant mid-build.
+- **Footprint clearing & item preservation:** Once `Building_ImperialCivicSite` is placed, colonists proactively haul loose items and chunks out of the compound footprint (to storage outside the site or to the nearest clear edge cell, like chunks in grow zones) via `WorkGiver_ClearImperialCivicSite`. Any loose items still on a build cell when an engineer finishes a step are relocated to the edge outside the footprint rather than destroyed.
 
 ---
 
@@ -175,10 +176,12 @@ flowchart TD
     - Drop-pods exact `Steel`, `Cloth`, `WoodLog`, and `ComponentIndustrial` supplies (`forbid: true`, bounded resupply attempts).
     - Drop-pods **4 Imperial engineers** (`Empire_Common_Laborer`, Construction ≥ 10) under `LordJob_ImperialCivicConstruction`.
   - Engineers work through steps at **vanilla `WorkToBuild`** and natural `StatDefOf.ConstructionSpeed` (zero speed multiplier):
-    - Clears blocking plants/chunks on the target cell when starting a step.
+    - Clears blocking plants on the target cell when starting a step and relocates any remaining loose items/chunks outside the compound footprint rather than vanishing them.
     - Spawns real vanilla `MetalTile`, `HiddenConduit`, Steel `Wall`, Steel `Door`, `RoofDefOf.RoofConstructed`, Steel `Table2x4c`/`Table2x2c`, Steel `DiningChair`, Steel `BilliardsTable`, Steel `PokerTable`, Steel `HorseshoesPin`, `WallLamp`, and `ToxifierGenerator`—all owned by `Faction.OfPlayer`, with `CompQuality` rolled from the engineer's Construction skill.
   - On completion: cleans up leftover tracked supplies, sends a `LetterDefOf.PositiveEvent`, and destroys the site marker so the crew exits the map.
-  - **Cancel & Refund gizmo:** Cancelling before completion cleans up tracked supplies and drops a fresh `PoluxKeeper_ImperialCivicCharter` item at the site so the player can relocate it.
+  - **Cancel & Refund gizmo:** Cancelling before completion cleans up tracked supplies and drops a fresh `PoluxKeeper_ImperialCivicCharter` item at the site so the player can relocate it (prompts for confirmation once construction has started).
+- **`WorkGiver_ClearImperialCivicSite`**:
+  - Hauling `WorkGiver_Scanner` (`priorityInType=55`) that has colonists haul loose items and chunks out of an active `Building_ImperialCivicSite` footprint to valid storage outside the site or to the nearest clear edge cell outside the compound.
 - **`LordJob_ImperialCivicConstruction`**, **`LordToil_ImperialCivicConstruct`**, **`JobGiver_ImperialCivicConstruct`**, **`JobDriver_ImperialCivicHaul`**, **`JobDriver_ImperialCivicBuildStep`**:
   - Mirrors `ImperialConstruction.cs`, with per-step reservation/claiming so all 4 engineers work concurrently on different cells without colliding.
 
@@ -191,7 +194,10 @@ flowchart TD
 
 #### [MODIFY] `PoluxKeeper/Defs/ThingDefs/Buildings_ImperialLogistics.xml`
 - Add `PoluxKeeper_ImperialCivicCharter` (dropped 1×1 charter marker item, selectable, high HP, non-flammable).
-- Add `PoluxKeeper_ImperialCivicSite` (1×1 passable construction site controller, `tickerType=Rare`, `leaveResourcesWhenKilled=false`).
+- Add `PoluxKeeper_ImperialCivicSite` (1×1 standable construction site controller, `tickerType=Rare`, `useHitPoints=false`, `isTargetable=false`, `leaveResourcesWhenKilled=false`).
+
+#### [MODIFY] `PoluxKeeper/Defs/WorkGiverDefs/WorkGivers_ImperialLogistics.xml`
+- Add `PoluxKeeper_ClearImperialCivicSite` (`WorkGiver_ClearImperialCivicSite`, `workType=Hauling`, `priorityInType=55`).
 
 #### [MODIFY] `PoluxKeeper/Defs/DutyDefs/Duties_ImperialLogistics.xml`
 - Add `PoluxKeeper_ImperialCivicConstruct` duty referencing `JobGiver_ImperialCivicConstruct` + `JobGiver_WanderNearDutyLocation`.

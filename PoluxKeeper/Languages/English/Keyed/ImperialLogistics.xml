@@ -108,6 +108,7 @@
   <PoluxKeeper_ImperialCivic_PlaceGizmoDesc>Choose the exact location and 4-way rotation (Q/E/R) for the Empire-funded Mess Hall and Rec Room compound. Once placed, Imperial supplies and 4 engineers will arrive to build it.</PoluxKeeper_ImperialCivic_PlaceGizmoDesc>
   <PoluxKeeper_ImperialCivic_CancelGizmo>Cancel &amp; refund charter</PoluxKeeper_ImperialCivic_CancelGizmo>
   <PoluxKeeper_ImperialCivic_CancelGizmoDesc>Cancel construction, remove unconsumed Imperial supplies, and refund the Civic Charter item at this location so you can place it elsewhere.</PoluxKeeper_ImperialCivic_CancelGizmoDesc>
+  <PoluxKeeper_ImperialCivic_CancelConfirm>Imperial civic construction is already underway. Cancel construction, remove unconsumed Imperial supplies, and refund the Civic Charter at this location?</PoluxKeeper_ImperialCivic_CancelConfirm>
   <PoluxKeeper_ImperialCivic_ActivePhase>Current phase: {0}</PoluxKeeper_ImperialCivic_ActivePhase>
   <PoluxKeeper_ImperialCivic_PhaseHauling>Hauling supplies</PoluxKeeper_ImperialCivic_PhaseHauling>
   <PoluxKeeper_ImperialCivic_Materials>Imperial materials delivered: {0}/{1} steel, {2}/{3} cloth, {4}/{5} wood, {6}/{7} components</PoluxKeeper_ImperialCivic_Materials>

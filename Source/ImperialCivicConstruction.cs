@@ -399,6 +399,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
     private List<Pawn> assignedEngineers = new List<Pawn>();
 
     private List<IntVec3> cachedOutlineCells;
+    private HashSet<IntVec3> cachedFootprintSet;
 
     public ImperialConstructionState State => state;
     public int RequiredSteel => requiredSteel;
@@ -459,6 +460,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         statusDetail = string.Empty;
         nextActionTick = Find.TickManager.TicksGame + ImperialCivicConstants.InitialDispatchDelayTicks;
         cachedOutlineCells = null;
+        cachedFootprintSet = null;
 
         Messages.Message(
             "PoluxKeeper_ImperialCivic_SitePlaced".Translate(),
@@ -525,6 +527,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             trackedImperialSupplies.RemoveAll(t => t == null || t.Destroyed);
             assignedEngineers.RemoveAll(p => p == null || p.Destroyed);
             cachedOutlineCells = null;
+            cachedFootprintSet = null;
         }
     }
 
@@ -969,11 +972,135 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         ClearStepOccupiedCells(step);
     }
 
+    private void EnsureFootprintCache()
+    {
+        if (cachedOutlineCells != null && cachedFootprintSet != null)
+            return;
+
+        cachedOutlineCells = new List<IntVec3>();
+        cachedFootprintSet = new HashSet<IntVec3>();
+        if (Map == null)
+            return;
+
+        CivicCompoundPlan plan = ImperialCivicLayoutPlanner.BuildPlan(colonistCount, originRotation.AsInt);
+        for (int i = 0; i < plan.AllFootprintCells.Count; i++)
+        {
+            var (dx, dz) = plan.AllFootprintCells[i];
+            IntVec3 c = Position + new IntVec3(dx, 0, dz);
+            if (c.InBounds(Map))
+            {
+                cachedOutlineCells.Add(c);
+                cachedFootprintSet.Add(c);
+            }
+        }
+    }
+
+    public bool IsInsideCompoundFootprint(IntVec3 cell)
+    {
+        EnsureFootprintCache();
+        return cachedFootprintSet != null && cachedFootprintSet.Contains(cell);
+    }
+
+    public bool IsTrackedImperialSupply(Thing thing)
+    {
+        if (thing == null || trackedImperialSupplies == null)
+            return false;
+        for (int i = 0; i < trackedImperialSupplies.Count; i++)
+        {
+            if (trackedImperialSupplies[i] == thing)
+                return true;
+        }
+        return false;
+    }
+
+    public bool HasConstructionStarted
+    {
+        get
+        {
+            if (DeliveredSteel > 0 || DeliveredCloth > 0 || DeliveredWood > 0 || DeliveredComponents > 0)
+                return true;
+            if (steps != null)
+            {
+                for (int i = 0; i < steps.Count; i++)
+                {
+                    CivicBuildStepState s = steps[i];
+                    if (s != null && (s.completed || s.workDone > 0f))
+                        return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    public IEnumerable<Thing> GetItemsBlockingFootprint()
+    {
+        if (!Spawned || Destroyed || Map == null ||
+            state == ImperialConstructionState.Commissioned ||
+            state == ImperialConstructionState.Cancelled)
+        {
+            yield break;
+        }
+
+        EnsureFootprintCache();
+        if (cachedOutlineCells == null)
+            yield break;
+
+        for (int i = 0; i < cachedOutlineCells.Count; i++)
+        {
+            IntVec3 c = cachedOutlineCells[i];
+            if (!c.InBounds(Map))
+                continue;
+            List<Thing> things = c.GetThingList(Map);
+            for (int j = 0; j < things.Count; j++)
+            {
+                Thing t = things[j];
+                if (t == null || t.Destroyed || !t.Spawned)
+                    continue;
+                if (t.def.category == ThingCategory.Item && t.def.EverHaulable && !IsTrackedImperialSupply(t))
+                    yield return t;
+            }
+        }
+    }
+
+    public bool TryFindRelocationCellOutsideFootprint(IntVec3 near, out IntVec3 dest, Pawn worker = null)
+    {
+        dest = IntVec3.Invalid;
+        if (Map == null)
+            return false;
+
+        EnsureFootprintCache();
+        int maxCells = GenRadial.NumCellsInRadius(22f);
+        for (int i = 1; i < maxCells; i++)
+        {
+            IntVec3 c = near + GenRadial.RadialPattern[i];
+            if (!c.InBounds(Map) || c.Fogged(Map))
+                continue;
+            if (cachedFootprintSet != null && cachedFootprintSet.Contains(c))
+                continue;
+            if (!c.Standable(Map))
+                continue;
+            if (c.GetFirstBuilding(Map) != null ||
+                c.GetFirstThing<Blueprint>(Map) != null ||
+                c.GetFirstThing<Frame>(Map) != null ||
+                c.GetFirstItem(Map) != null)
+            {
+                continue;
+            }
+            if (worker != null && !worker.CanReserveAndReach(c, PathEndMode.ClosestTouch, Danger.Some))
+                continue;
+
+            dest = c;
+            return true;
+        }
+        return false;
+    }
+
     private void ClearStepOccupiedCells(CivicBuildStepState step)
     {
         if (Map == null || step == null)
             return;
 
+        EnsureFootprintCache();
         List<(int Dx, int Dz)> relCells = ImperialCivicLayoutPlanner.GetOccupiedCells(step.ToBlueprintStep());
         for (int i = 0; i < relCells.Count; i++)
         {
@@ -995,14 +1122,22 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 else if (step.phase != CivicBuildPhase.Floor &&
                          step.phase != CivicBuildPhase.Roof &&
                          t.def.category == ThingCategory.Item &&
-                         t.def.EverHaulable)
+                         !IsTrackedImperialSupply(t))
                 {
-                    // Move loose chunks/items out of the footprint without destroying player belongings.
-                    if (t.def.thingCategories != null &&
-                        (t.def.thingCategories.Contains(ThingCategoryDefOf.StoneChunks) ||
-                         t.def.thingCategories.Contains(ThingCategoryDefOf.Chunks)))
+                    // Relocate any remaining loose items or chunks to the edge outside the compound
+                    // rather than destroying player belongings.
+                    t.DeSpawn(DestroyMode.Vanish);
+                    bool placed = TryFindRelocationCellOutsideFootprint(c, out IntVec3 edgeCell) &&
+                        GenPlace.TryPlaceThing(t, edgeCell, Map, ThingPlaceMode.Direct);
+                    if (!placed)
                     {
-                        t.Destroy(DestroyMode.Vanish);
+                        GenPlace.TryPlaceThing(
+                            t, c, Map, ThingPlaceMode.Near,
+                            extraValidator: cell => !IsInsideCompoundFootprint(cell));
+                    }
+                    if (!t.Spawned && !t.Destroyed)
+                    {
+                        GenPlace.TryPlaceThing(t, c, Map, ThingPlaceMode.Near);
                     }
                 }
             }
@@ -1203,20 +1338,9 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         if (Map == null)
             return;
 
-        if (cachedOutlineCells == null)
-        {
-            cachedOutlineCells = new List<IntVec3>();
-            CivicCompoundPlan plan = ImperialCivicLayoutPlanner.BuildPlan(colonistCount, originRotation.AsInt);
-            for (int i = 0; i < plan.AllFootprintCells.Count; i++)
-            {
-                var (dx, dz) = plan.AllFootprintCells[i];
-                IntVec3 c = Position + new IntVec3(dx, 0, dz);
-                if (c.InBounds(Map))
-                    cachedOutlineCells.Add(c);
-            }
-        }
-
-        GenDraw.DrawFieldEdges(cachedOutlineCells, new Color(0.95f, 0.85f, 0.4f, 0.8f));
+        EnsureFootprintCache();
+        if (cachedOutlineCells != null && cachedOutlineCells.Count > 0)
+            GenDraw.DrawFieldEdges(cachedOutlineCells, new Color(0.95f, 0.85f, 0.4f, 0.8f));
     }
 
     public override string GetInspectString()
@@ -1303,7 +1427,20 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             defaultLabel = "PoluxKeeper_ImperialCivic_CancelGizmo".Translate(),
             defaultDesc = "PoluxKeeper_ImperialCivic_CancelGizmoDesc".Translate(),
             icon = TexCommand.ClearPrioritizedWork,
-            action = CancelAndRefundCharter
+            action = () =>
+            {
+                if (HasConstructionStarted)
+                {
+                    Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                        "PoluxKeeper_ImperialCivic_CancelConfirm".Translate(),
+                        CancelAndRefundCharter,
+                        destructive: true));
+                }
+                else
+                {
+                    CancelAndRefundCharter();
+                }
+            }
         };
     }
 }
@@ -1536,5 +1673,112 @@ public sealed class JobDriver_ImperialCivicBuildStep : JobDriver
         build.activeSkill = () => SkillDefOf.Construction;
         build.handlingFacing = true;
         yield return build;
+    }
+}
+
+// Standard Hauling WorkGiver so colonists proactively clear loose items and chunks
+// out of an active Imperial Civic Grant construction footprint (to storage if available,
+// or to the nearest clear edge cell outside the footprint, like chunks in grow zones).
+public sealed class WorkGiver_ClearImperialCivicSite : WorkGiver_Scanner
+{
+    public override PathEndMode PathEndMode => PathEndMode.ClosestTouch;
+
+    public override bool ShouldSkip(Pawn pawn, bool forced = false)
+    {
+        if (pawn?.Map == null || !ImperialLogisticsUtility.FeatureAvailable)
+            return true;
+        ThingDef siteDef = ImperialLogisticsUtility.CivicSiteDef;
+        if (siteDef == null)
+            return true;
+        return pawn.Map.listerThings.ThingsOfDef(siteDef).Count == 0;
+    }
+
+    public override IEnumerable<Thing> PotentialWorkThingsGlobal(Pawn pawn)
+    {
+        Map map = pawn?.Map;
+        ThingDef siteDef = ImperialLogisticsUtility.CivicSiteDef;
+        if (map == null || siteDef == null)
+            yield break;
+
+        List<Thing> sites = map.listerThings.ThingsOfDef(siteDef);
+        for (int i = 0; i < sites.Count; i++)
+        {
+            if (sites[i] is Building_ImperialCivicSite site && !site.Destroyed && site.Spawned)
+            {
+                foreach (Thing item in site.GetItemsBlockingFootprint())
+                    yield return item;
+            }
+        }
+    }
+
+    private static Building_ImperialCivicSite FindOwningSite(Map map, Thing item)
+    {
+        ThingDef siteDef = ImperialLogisticsUtility.CivicSiteDef;
+        if (map == null || item == null || siteDef == null)
+            return null;
+
+        List<Thing> sites = map.listerThings.ThingsOfDef(siteDef);
+        for (int i = 0; i < sites.Count; i++)
+        {
+            if (sites[i] is Building_ImperialCivicSite site &&
+                !site.Destroyed &&
+                site.Spawned &&
+                site.IsInsideCompoundFootprint(item.Position) &&
+                !site.IsTrackedImperialSupply(item))
+            {
+                return site;
+            }
+        }
+        return null;
+    }
+
+    public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)
+    {
+        if (pawn?.Map == null || t == null || t.Destroyed || !t.Spawned || !t.def.EverHaulable)
+            return false;
+        if (t.IsForbidden(pawn) || !pawn.CanReserve(t, 1, -1, null, forced))
+            return false;
+        if (!HaulAIUtility.PawnCanAutomaticallyHaulFast(pawn, t, forced))
+            return false;
+
+        Building_ImperialCivicSite site = FindOwningSite(pawn.Map, t);
+        if (site == null)
+            return false;
+
+        if (StoreUtility.TryFindBestBetterStoreCellFor(
+                t, pawn, pawn.Map, StoragePriority.Unstored, pawn.Faction, out IntVec3 storeCell) &&
+            !site.IsInsideCompoundFootprint(storeCell))
+        {
+            return true;
+        }
+
+        return site.TryFindRelocationCellOutsideFootprint(t.Position, out _, pawn);
+    }
+
+    public override Job JobOnThing(Pawn pawn, Thing t, bool forced = false)
+    {
+        if (pawn?.Map == null || t == null || t.Destroyed || !t.Spawned)
+            return null;
+
+        Building_ImperialCivicSite site = FindOwningSite(pawn.Map, t);
+        if (site == null)
+            return null;
+
+        if (StoreUtility.TryFindBestBetterStoreCellFor(
+                t, pawn, pawn.Map, StoragePriority.Unstored, pawn.Faction, out IntVec3 storeCell) &&
+            !site.IsInsideCompoundFootprint(storeCell))
+        {
+            return HaulAIUtility.HaulToCellStorageJob(pawn, t, storeCell, fitInStoreCell: false);
+        }
+
+        if (!site.TryFindRelocationCellOutsideFootprint(t.Position, out IntVec3 edgeCell, pawn))
+            return null;
+
+        Job job = JobMaker.MakeJob(JobDefOf.HaulToCell, t, edgeCell);
+        job.count = t.stackCount;
+        job.haulOpportunisticDuplicates = false;
+        job.haulMode = HaulMode.ToCellNonStorage;
+        job.ignoreDesignations = true;
+        return job;
     }
 }
