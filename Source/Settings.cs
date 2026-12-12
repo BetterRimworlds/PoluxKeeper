@@ -29,6 +29,9 @@ public class Settings : ModSettings
     public bool autoExpandPollutionClearArea = false;
     public int autoCleanSquareSize = AutoPollutionCleanupRules.DefaultSquareSize;
     public int autoCleanCellsPerCleaner = AutoPollutionCleanupRules.DefaultMinCellsPerCleaner;
+    public int wastepacksPerSurvivalMeal = 5;
+
+    private static readonly int[] WastepacksPerMealOptions = { 0, 3, 5, 10 };
 
     public override void ExposeData()
     {
@@ -47,8 +50,27 @@ public class Settings : ModSettings
         Scribe_Values.Look(ref autoExpandPollutionClearArea, "brw.BetterRimworlds.PoluxKeeper.autoExpandPollutionClearArea", false);
         Scribe_Values.Look(ref autoCleanSquareSize, "brw.BetterRimworlds.PoluxKeeper.autoCleanSquareSize", AutoPollutionCleanupRules.DefaultSquareSize);
         Scribe_Values.Look(ref autoCleanCellsPerCleaner, "brw.BetterRimworlds.PoluxKeeper.autoCleanCellsPerCleaner", AutoPollutionCleanupRules.DefaultMinCellsPerCleaner);
+        Scribe_Values.Look(ref wastepacksPerSurvivalMeal, "brw.BetterRimworlds.PoluxKeeper.wastepacksPerSurvivalMeal", 5);
         autoCleanSquareSize = AutoPollutionCleanupRules.ClampSquareSize(autoCleanSquareSize);
         autoCleanCellsPerCleaner = AutoPollutionCleanupRules.ClampMinCellsPerCleaner(autoCleanCellsPerCleaner);
+        wastepacksPerSurvivalMeal = NormalizeWastepacksPerMeal(wastepacksPerSurvivalMeal);
+    }
+
+    private static int NormalizeWastepacksPerMeal(int value)
+    {
+        for (int i = 0; i < WastepacksPerMealOptions.Length; i++)
+        {
+            if (WastepacksPerMealOptions[i] == value)
+                return value;
+        }
+        return 5;
+    }
+
+    private static string FormatWastepacksPerMealLabel(int value)
+    {
+        return value <= 0
+            ? "PoluxKeeper_WastepacksPerSurvivalMeal_None".Translate().ToString()
+            : "PoluxKeeper_WastepacksPerSurvivalMeal_Option".Translate(value).ToString();
     }
 
     public void DoSettingsWindowContents(Rect inRect)
@@ -83,6 +105,23 @@ public class Settings : ModSettings
                 autoCleanCellsPerCleaner,
                 AutoPollutionCleanupRules.MinCellsPerCleaner,
                 AutoPollutionCleanupRules.MaxCellsPerCleaner)));
+
+        if (listing_Standard.ButtonTextLabeled(
+            "PoluxKeeper_WastepacksPerSurvivalMeal".Translate(),
+            FormatWastepacksPerMealLabel(wastepacksPerSurvivalMeal),
+            tooltip: "PoluxKeeper_WastepacksPerSurvivalMealDesc".Translate()))
+        {
+            var options = new System.Collections.Generic.List<FloatMenuOption>();
+            foreach (int opt in WastepacksPerMealOptions)
+            {
+                int captured = opt;
+                options.Add(new FloatMenuOption(FormatWastepacksPerMealLabel(captured), () =>
+                {
+                    wastepacksPerSurvivalMeal = captured;
+                }));
+            }
+            Find.WindowStack.Add(new FloatMenu(options));
+        }
 
         listing_Standard.End();
 

@@ -115,4 +115,5 @@
   <PoluxKeeper_Shuttle_EmergencyLandingDesc>Disembark at a clear outdoor spot on a loaded player-owned map if the original destination is unavailable.</PoluxKeeper_Shuttle_EmergencyLandingDesc>
   <PoluxKeeper_Shuttle_SelectAllColonists>Select all colonists</PoluxKeeper_Shuttle_SelectAllColonists>
   <PoluxKeeper_Shuttle_SelectAllColonistsDesc>Select or deselect every colonist for this passenger shuttle.</PoluxKeeper_Shuttle_SelectAllColonistsDesc>
+  <PoluxKeeper_ImperialMsg_MealReward>The Empire rewarded {0} packaged survival meals for delivering {1} wastepacks to {2}.</PoluxKeeper_ImperialMsg_MealReward>
 </LanguageData>
