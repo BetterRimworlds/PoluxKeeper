@@ -121,7 +121,7 @@
   <ThingDef ParentName="BuildingBase" MayRequire="ludeon.rimworld.royalty">
     <defName>PoluxKeeper_ImperialReceivingBeacon</defName>
     <label>imperial waste receiving beacon</label>
-    <description>An Empire-financed receiving beacon and intake manager for inter-settlement toxic wastepack shipments. Designates a 15×15 reserved unloading zone around itself and coordinates backpressure limits with Imperial dispatch terminals so incoming deliveries never overrun the settlement. It can also call an Imperial passenger shuttle to land nearby.</description>
+    <description>An Empire-financed receiving beacon and intake manager for inter-settlement toxic wastepack shipments. Designates a 15×15 reserved unloading zone around itself and coordinates backpressure limits with Imperial dispatch terminals so incoming deliveries never overrun the settlement. The beacon can be uninstalled and reinstalled elsewhere, moving its unloading zone with it. It can also call an Imperial passenger shuttle to land nearby.</description>
     <thingClass>BetterRimworlds.PoluxKeeper.Building_ImperialReceivingBeacon</thingClass>
     <graphicData>
       <texPath>Things/Building/Misc/ShipLandingBeacon</texPath>
@@ -140,6 +140,7 @@
     <rotatable>false</rotatable>
     <selectable>true</selectable>
     <tickerType>Rare</tickerType>
+    <minifiedDef>MinifiedThing</minifiedDef>
     <terrainAffordanceNeeded>Light</terrainAffordanceNeeded>
     <techLevel>Ultra</techLevel>
     <drawerType>MapMeshAndRealTime</drawerType>
