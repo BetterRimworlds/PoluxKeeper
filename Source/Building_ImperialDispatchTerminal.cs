@@ -195,7 +195,7 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
 
         FleckMaker.ThrowSmoke(DrawPos, Map, 2.5f);
         FleckMaker.ThrowMicroSparks(DrawPos, Map);
-        ThingDef leavingDef = DefDatabase<ThingDef>.GetNamedSilentFail("DropPodLeaving");
+        ThingDef leavingDef = DefDatabase<ThingDef>.GetNamedSilentFail("PoluxKeeper_ImperialDropPodLeaving");
         if (leavingDef != null && Position.InBounds(Map))
             SkyfallerMaker.SpawnSkyfaller(leavingDef, Position, Map);
     }

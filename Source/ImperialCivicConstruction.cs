@@ -1263,7 +1263,6 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             if (charterDef != null)
             {
                 Thing refunded = ThingMaker.MakeThing(charterDef);
-                refunded.SetFaction(Faction.OfPlayer);
                 GenPlace.TryPlaceThing(refunded, pos, map, ThingPlaceMode.Near);
             }
 
