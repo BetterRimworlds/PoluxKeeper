@@ -22,6 +22,7 @@ public sealed class PollutionHudWindow : Window
 {
     private const float HorizontalPadding = 10f;
     private const float VerticalPadding = 4f;
+    private const float LineSpacing = 2f;
     private const float DragSlopSqr = 0.25f;
     private const float ClickDragSlopSqr = 16f;
 
@@ -31,6 +32,10 @@ public sealed class PollutionHudWindow : Window
 
     private string label = string.Empty;
     private Color color = Color.white;
+    private float primaryHeight;
+    private string secondaryLabel = string.Empty;
+    private Color secondaryColor = Color.white;
+    private float secondaryHeight;
     private float width = 1f;
     private float height = 1f;
     private Action onClick;
@@ -61,12 +66,19 @@ public sealed class PollutionHudWindow : Window
 
     protected override float Margin => 0f;
 
-    public static void Present(string label, Color color, Vector2 textSize, Action onClick = null)
+    public static void Present(
+        string label,
+        Color color,
+        Vector2 textSize,
+        Action onClick = null,
+        string secondaryLabel = null,
+        Color secondaryColor = default,
+        Vector2 secondarySize = default)
     {
         if (instance == null)
             instance = new PollutionHudWindow();
 
-        instance.Sync(label, color, textSize, onClick);
+        instance.Sync(label, color, textSize, onClick, secondaryLabel, secondaryColor, secondarySize);
         if (!instance.IsOpen)
             Find.WindowStack.Add(instance);
     }
@@ -158,15 +170,39 @@ public sealed class PollutionHudWindow : Window
         Color oldColor = GUI.color;
         try
         {
-            Text.Font = GameFont.Medium;
             Text.Anchor = TextAnchor.MiddleCenter;
             Text.WordWrap = false;
             Widgets.DrawBoxSolid(inRect, BackdropColor);
             Widgets.DrawHighlightIfMouseover(inRect);
             if (onClick != null && Mouse.IsOver(inRect))
                 TooltipHandler.TipRegion(inRect, "PoluxKeeper_PollutionHudCycleTooltip".Translate());
-            GUI.color = color;
-            Widgets.Label(inRect, label);
+
+            bool hasPrimary = !string.IsNullOrEmpty(label);
+            bool hasSecondary = !string.IsNullOrEmpty(secondaryLabel);
+            if (hasPrimary && hasSecondary)
+            {
+                float y = inRect.y + VerticalPadding;
+                Text.Font = GameFont.Medium;
+                GUI.color = color;
+                Widgets.Label(new Rect(inRect.x, y, inRect.width, primaryHeight), label);
+
+                y += primaryHeight + LineSpacing;
+                Text.Font = GameFont.Small;
+                GUI.color = secondaryColor;
+                Widgets.Label(new Rect(inRect.x, y, inRect.width, secondaryHeight), secondaryLabel);
+            }
+            else if (hasPrimary)
+            {
+                Text.Font = GameFont.Medium;
+                GUI.color = color;
+                Widgets.Label(inRect, label);
+            }
+            else if (hasSecondary)
+            {
+                Text.Font = GameFont.Small;
+                GUI.color = secondaryColor;
+                Widgets.Label(inRect, secondaryLabel);
+            }
         }
         finally
         {
@@ -210,13 +246,39 @@ public sealed class PollutionHudWindow : Window
         windowRect = Clamp(new Rect(x, y, boxWidth, boxHeight)).Rounded();
     }
 
-    private void Sync(string newLabel, Color newColor, Vector2 textSize, Action newOnClick)
+    private void Sync(
+        string newLabel,
+        Color newColor,
+        Vector2 textSize,
+        Action newOnClick,
+        string newSecondaryLabel,
+        Color newSecondaryColor,
+        Vector2 newSecondarySize)
     {
         label = newLabel ?? string.Empty;
         color = newColor;
-        width = textSize.x + HorizontalPadding * 2f;
-        height = textSize.y + VerticalPadding * 2f;
+        secondaryLabel = newSecondaryLabel ?? string.Empty;
+        secondaryColor = newSecondaryColor;
         onClick = newOnClick;
+
+        bool hasPrimary = !string.IsNullOrEmpty(label);
+        bool hasSecondary = !string.IsNullOrEmpty(secondaryLabel);
+
+        primaryHeight = hasPrimary ? textSize.y : 0f;
+        secondaryHeight = hasSecondary ? newSecondarySize.y : 0f;
+
+        float contentWidth = 0f;
+        if (hasPrimary)
+            contentWidth = textSize.x;
+        if (hasSecondary && newSecondarySize.x > contentWidth)
+            contentWidth = newSecondarySize.x;
+
+        float contentHeight = primaryHeight + secondaryHeight;
+        if (hasPrimary && hasSecondary)
+            contentHeight += LineSpacing;
+
+        width = contentWidth + HorizontalPadding * 2f;
+        height = contentHeight + VerticalPadding * 2f;
     }
 
     private static Rect Clamp(Rect rect)
