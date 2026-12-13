@@ -640,6 +640,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         cachedFootprintSet = null;
 
         state = ImperialConstructionState.Disassembling;
+        ClearBuildRoofAreaOverFootprint();
 
         if (AreAllStepsCompleted())
         {
@@ -809,6 +810,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         if (state == ImperialConstructionState.Disassembling)
         {
+            ClearBuildRoofAreaOverFootprint();
+
             if (AreAllStepsCompleted())
             {
                 CompleteDisassembly();
@@ -1661,6 +1664,80 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         }
     }
 
+    private void ClearBuildRoofAreaOverFootprint()
+    {
+        if (Map == null)
+            return;
+
+        EnsureFootprintCache();
+        if (cachedOutlineCells == null || cachedOutlineCells.Count == 0)
+            return;
+
+        Area_BuildRoof buildRoof = Map.areaManager?.BuildRoof;
+        if (buildRoof != null)
+        {
+            for (int i = 0; i < cachedOutlineCells.Count; i++)
+            {
+                IntVec3 c = cachedOutlineCells[i];
+                if (c.InBounds(Map) && buildRoof[c])
+                    buildRoof[c] = false;
+            }
+        }
+    }
+
+    private bool ReopenAnyRemainingRoofSteps()
+    {
+        if (Map == null || steps == null)
+            return false;
+
+        ClearBuildRoofAreaOverFootprint();
+
+        bool reopened = false;
+        for (int i = 0; i < steps.Count; i++)
+        {
+            CivicBuildStepState s = steps[i];
+            if (s == null || s.phase != CivicBuildPhase.Roof)
+                continue;
+            IntVec3 c = StepCell(s);
+            if (c.InBounds(Map) && Map.roofGrid.RoofAt(c) == RoofDefOf.RoofConstructed)
+            {
+                if (s.completed)
+                {
+                    s.completed = false;
+                    s.workDone = 0f;
+                    s.claimedBy = null;
+                    s.claimExpireTick = 0;
+                    reopened = true;
+                }
+            }
+        }
+        return reopened;
+    }
+
+    private void ClearAnyStrayConstructedRoofsNearWall(IntVec3 wallCell)
+    {
+        if (Map == null)
+            return;
+
+        EnsureFootprintCache();
+        if (cachedOutlineCells == null)
+            return;
+
+        const int maxDistSq = 49; // 7-tile roof support radius
+        for (int i = 0; i < cachedOutlineCells.Count; i++)
+        {
+            IntVec3 c = cachedOutlineCells[i];
+            if (!c.InBounds(Map))
+                continue;
+            if ((c - wallCell).LengthHorizontalSquared > maxDistSq)
+                continue;
+            if (Map.roofGrid.RoofAt(c) == RoofDefOf.RoofConstructed)
+            {
+                Map.roofGrid.SetRoof(c, null);
+            }
+        }
+    }
+
     public bool TryClaimNextDisassemblyStep(Pawn engineer, out int stepIndex)
     {
         stepIndex = -1;
@@ -1694,6 +1771,11 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             }
 
             CivicBuildPhase activePhase = activePhaseOpt.Value;
+            if (activePhase == CivicBuildPhase.Structure && ReopenAnyRemainingRoofSteps())
+            {
+                // A roof cell was still present (e.g. rebuilt by a colonist); remove all roofs before any walls.
+                continue;
+            }
             int bestIdx = -1;
             int bestDistSq = int.MaxValue;
             bool bestIsToxifier = false;
@@ -1822,6 +1904,9 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             }
             case CivicBuildPhase.Roof:
             {
+                Area_BuildRoof buildRoof = Map.areaManager?.BuildRoof;
+                if (buildRoof != null && buildRoof[cell])
+                    buildRoof[cell] = false;
                 if (Map.roofGrid.RoofAt(cell) == RoofDefOf.RoofConstructed)
                 {
                     Map.roofGrid.SetRoof(cell, null);
@@ -1830,6 +1915,12 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             }
             default:
             {
+                if (step.phase == CivicBuildPhase.Structure)
+                {
+                    ClearBuildRoofAreaOverFootprint();
+                    ClearAnyStrayConstructedRoofsNearWall(cell);
+                }
+
                 Thing target = FindDisassemblyTarget(step);
                 if (target != null && !target.Destroyed)
                 {
