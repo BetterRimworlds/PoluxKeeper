@@ -265,6 +265,85 @@ static class ImperialCivicRulesTests
         Check(!ImperialCivicRules.IsSiteClearForImperialArrival(0, 0, 1),
             "Site with remaining blocking structures is not clear");
 
+        // 8. Zero-pollution Imperial Civic Reclamation & Buyout rules
+        Check(ImperialCivicConstants.BuyoutSilverCost == 25000,
+            "Buyout silver cost must be 25,000");
+        Check(ImperialCivicRules.ComputeGoldBuyoutCount() == 2500,
+            "25,000 silver at 10 silver/gold equals 2,500 gold");
+        Check(ImperialCivicRules.ComputeGoldBuyoutCount(25000, 12.5f) == 2000,
+            "25,000 silver at 12.5 silver/gold equals 2,000 gold");
+        Check(ImperialCivicRules.ComputeGoldBuyoutCount(25000, 0f) == 2500,
+            "Zero gold market value falls back to default rate (10)");
+
+        Check(!ImperialCivicRules.CanAffordSilverBuyout(24999), "24,999 silver cannot afford buyout");
+        Check(ImperialCivicRules.CanAffordSilverBuyout(25000), "25,000 silver affords buyout");
+        Check(!ImperialCivicRules.CanAffordGoldBuyout(2499), "2,499 gold cannot afford buyout");
+        Check(ImperialCivicRules.CanAffordGoldBuyout(2500), "2,500 gold affords buyout");
+
+        Check(ImperialCivicRules.TryComputeCombinedBuyout(15000, 1000, out int cs1, out int cg1) &&
+              cs1 == 15000 && cg1 == 1000,
+            "15,000 silver + 1,000 gold covers 25,000 silver");
+        Check(ImperialCivicRules.TryComputeCombinedBuyout(15005, 1000, out int cs2, out int cg2) &&
+              cs2 == 15000 && cg2 == 1000,
+            "Combined buyout avoids overcharging silver when gold covers remainder");
+        Check(ImperialCivicRules.TryComputeCombinedBuyout(4, 2500, out int cs3, out int cg3) &&
+              cs3 == 0 && cg3 == 2500,
+            "Full gold coverage requires 0 silver");
+        Check(!ImperialCivicRules.TryComputeCombinedBuyout(5, 2499, out _, out _),
+            "5 silver + 2,499 gold (24,995 value) is insufficient");
+
+        Check(ImperialCivicRules.ShouldTriggerCivicReclamation(
+                featureAvailable: true,
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                hasCivicCompound: true,
+                status: CivicReclamationStatus.None,
+                pollutedCells: 0),
+            "Reclamation triggers at 0 polluted cells with an active Civic Center");
+        Check(!ImperialCivicRules.ShouldTriggerCivicReclamation(
+                featureAvailable: true,
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                hasCivicCompound: true,
+                status: CivicReclamationStatus.None,
+                pollutedCells: 1),
+            "Reclamation does not trigger while 1 polluted cell remains");
+        Check(!ImperialCivicRules.ShouldTriggerCivicReclamation(
+                featureAvailable: true,
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                hasCivicCompound: true,
+                status: CivicReclamationStatus.PaidToKeep,
+                pollutedCells: 0),
+            "Reclamation never triggers again after buyout");
+        Check(!ImperialCivicRules.ShouldTriggerCivicReclamation(
+                featureAvailable: true,
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                hasCivicCompound: true,
+                status: CivicReclamationStatus.Disassembling,
+                pollutedCells: 0),
+            "Reclamation does not re-trigger while disassembling");
+        Check(!ImperialCivicRules.ShouldTriggerCivicReclamation(
+                featureAvailable: true,
+                serviceOperational: false,
+                isPlayerSettlement: true,
+                hasCivicCompound: true,
+                status: CivicReclamationStatus.None,
+                pollutedCells: 0),
+            "Reclamation does not trigger when Empire is unavailable/hostile");
+
+        Check(ImperialCivicRules.ComputeDisassemblyWork(CivicBuildPhase.Roof, 30f) == 30f,
+            "Roof disassembly work is 30");
+        Check(ImperialCivicRules.ComputeDisassemblyWork(CivicBuildPhase.Floor, 800f) == 120f,
+            "Floor disassembly work is 120");
+        Check(ImperialCivicRules.ComputeDisassemblyWork(CivicBuildPhase.Conduit, 280f) == 80f,
+            "Conduit disassembly work is 80");
+        Check(ImperialCivicRules.ComputeDisassemblyWork(CivicBuildPhase.Structure, 850f) == 300f,
+            "Door disassembly work caps at 300");
+        Check(ImperialCivicRules.ComputeDisassemblyWork(CivicBuildPhase.Furniture, 80000f) == 2000f,
+            "Megascreen TV disassembly work caps at 2,000");
+
         Console.WriteLine("All Imperial Civic Grant rules & layout assertions passed.");
     }
 

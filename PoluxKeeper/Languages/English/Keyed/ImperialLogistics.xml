@@ -152,4 +152,27 @@
   <PoluxKeeper_ImperialCivic_RejectRoofed>Entire compound footprint must be unroofed.</PoluxKeeper_ImperialCivic_RejectRoofed>
   <PoluxKeeper_ImperialCivic_RejectTerrain>Terrain cannot support the compound foundation and generator.</PoluxKeeper_ImperialCivic_RejectTerrain>
   <PoluxKeeper_ImperialCivic_RejectBlocked>Compound footprint is blocked by an existing building, blueprint, or frame.</PoluxKeeper_ImperialCivic_RejectBlocked>
+
+  <!-- Imperial Civic Reclamation (0.00% map pollution) -->
+  <PoluxKeeper_ImperialCivic_ReclaimDialogTitle>Imperial Civic Reclamation Notice</PoluxKeeper_ImperialCivic_ReclaimDialogTitle>
+  <PoluxKeeper_ImperialCivic_ReclaimDialogBody>Ground pollution on this map has reached 0.00% (0 polluted tiles).\n\nBecause the Imperial Civic Center was granted as a temporary ecological remediation incentive, the Office of Imperial Beautification and Waste Reallocation is reclaiming the facility and will dispatch an Imperial engineering crew to disassemble it completely.\n\nIf your colony wishes to retain permanent ownership of the Civic Center, you may purchase the Imperial title for {0} silver or the equivalent in gold ({1} gold).</PoluxKeeper_ImperialCivic_ReclaimDialogBody>
+  <PoluxKeeper_ImperialCivic_ReclaimTreasury>Available on this map: {0} silver, {1} gold</PoluxKeeper_ImperialCivic_ReclaimTreasury>
+  <PoluxKeeper_ImperialCivic_ReclaimPaySilver>Pay {0} Silver to keep Civic Center</PoluxKeeper_ImperialCivic_ReclaimPaySilver>
+  <PoluxKeeper_ImperialCivic_ReclaimPaySilverInsufficient>Pay {0} Silver to keep Civic Center (Have: {1})</PoluxKeeper_ImperialCivic_ReclaimPaySilverInsufficient>
+  <PoluxKeeper_ImperialCivic_ReclaimPayGold>Pay {0} Gold to keep Civic Center</PoluxKeeper_ImperialCivic_ReclaimPayGold>
+  <PoluxKeeper_ImperialCivic_ReclaimPayGoldInsufficient>Pay {0} Gold to keep Civic Center (Have: {1})</PoluxKeeper_ImperialCivic_ReclaimPayGoldInsufficient>
+  <PoluxKeeper_ImperialCivic_ReclaimPayCombined>Pay {0} Silver + {1} Gold to keep Civic Center</PoluxKeeper_ImperialCivic_ReclaimPayCombined>
+  <PoluxKeeper_ImperialCivic_ReclaimDecline>Allow the Empire to disassemble the Civic Center</PoluxKeeper_ImperialCivic_ReclaimDecline>
+  <PoluxKeeper_ImperialCivic_BuyoutPaidSilver>{0} silver</PoluxKeeper_ImperialCivic_BuyoutPaidSilver>
+  <PoluxKeeper_ImperialCivic_BuyoutPaidGold>{0} gold</PoluxKeeper_ImperialCivic_BuyoutPaidGold>
+  <PoluxKeeper_ImperialCivic_BuyoutPaidCombined>{0} silver and {1} gold</PoluxKeeper_ImperialCivic_BuyoutPaidCombined>
+  <PoluxKeeper_ImperialCivic_LetterBuyoutTitle>Civic Center Title Purchased</PoluxKeeper_ImperialCivic_LetterBuyoutTitle>
+  <PoluxKeeper_ImperialCivic_LetterBuyoutBody>The Empire has accepted your payment of {0} and transferred permanent ownership of the Civic Center to your colony. Imperial crews will not reclaim it.</PoluxKeeper_ImperialCivic_LetterBuyoutBody>
+  <PoluxKeeper_ImperialCivic_LetterReclaimStartTitle>Imperial Civic Reclamation Underway</PoluxKeeper_ImperialCivic_LetterReclaimStartTitle>
+  <PoluxKeeper_ImperialCivic_LetterReclaimStartBody>With ground pollution eliminated on this map, the Empire has dispatched an engineering crew to disassemble and reclaim the Civic Center completely.</PoluxKeeper_ImperialCivic_LetterReclaimStartBody>
+  <PoluxKeeper_ImperialCivic_DisassemblyCrewArrived>An Imperial reclamation crew ({0} engineers) has arrived to disassemble the Civic Center.</PoluxKeeper_ImperialCivic_DisassemblyCrewArrived>
+  <PoluxKeeper_ImperialCivic_DisassemblyPhase>Disassembling phase: {0}</PoluxKeeper_ImperialCivic_DisassemblyPhase>
+  <PoluxKeeper_ImperialCivic_DisassemblyProgress>Disassembly progress: {0}%</PoluxKeeper_ImperialCivic_DisassemblyProgress>
+  <PoluxKeeper_ImperialCivic_LetterDisassembledTitle>Imperial Civic Center Disassembled</PoluxKeeper_ImperialCivic_LetterDisassembledTitle>
+  <PoluxKeeper_ImperialCivic_LetterDisassembledBody>The Imperial engineering crew has finished disassembling the Civic Center and is now departing the area.</PoluxKeeper_ImperialCivic_LetterDisassembledBody>
 </LanguageData>
