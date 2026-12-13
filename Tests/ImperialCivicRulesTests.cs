@@ -43,6 +43,171 @@ static class ImperialCivicRulesTests
             }
         }
 
+        // 4. Civic Center HUD reachability rules
+        const int area250 = 250 * 250; // 62,500
+        const int threshold250 = 2605;
+
+        Check(ImperialCivicRules.IsCivicCenterWithinReach(
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                charterAwarded: false,
+                hasReceivingFacility: false,
+                hasDispatchFacility: false,
+                pollutedCells: 31251,
+                mapArea: area250,
+                shippedPacks: 0,
+                inTransitPacks: 0,
+                bufferedPacks: 0,
+                spawnedPacksOnMap: 0,
+                thresholdPacks: threshold250),
+            ">50% polluted player settlement without terminal has Civic Center within reach");
+
+        Check(!ImperialCivicRules.IsCivicCenterWithinReach(
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                charterAwarded: false,
+                hasReceivingFacility: false,
+                hasDispatchFacility: false,
+                pollutedCells: 31250,
+                mapArea: area250,
+                shippedPacks: 0,
+                inTransitPacks: 0,
+                bufferedPacks: 0,
+                spawnedPacksOnMap: 0,
+                thresholdPacks: threshold250),
+            "<=50% polluted map without terminal cannot request dispatch, so not within reach");
+
+        Check(ImperialCivicRules.IsCivicCenterWithinReach(
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                charterAwarded: false,
+                hasReceivingFacility: false,
+                hasDispatchFacility: true,
+                pollutedCells: 10000, // 1,667 packs from ground
+                mapArea: area250,
+                shippedPacks: 1000,
+                inTransitPacks: 0,
+                bufferedPacks: 0,
+                spawnedPacksOnMap: 0,
+                thresholdPacks: threshold250),
+            "Map with terminal below 50% stays within reach when shipped + remaining ground >= threshold");
+
+        Check(!ImperialCivicRules.IsCivicCenterWithinReach(
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                charterAwarded: false,
+                hasReceivingFacility: false,
+                hasDispatchFacility: true,
+                pollutedCells: 6000, // 1,000 packs from ground
+                mapArea: area250,
+                shippedPacks: 1000,
+                inTransitPacks: 0,
+                bufferedPacks: 0,
+                spawnedPacksOnMap: 0,
+                thresholdPacks: threshold250),
+            "Map with terminal is no longer within reach when shipped + remaining packs < threshold");
+
+        Check(ImperialCivicRules.IsCivicCenterWithinReach(
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                charterAwarded: false,
+                hasReceivingFacility: false,
+                hasDispatchFacility: true,
+                pollutedCells: 0,
+                mapArea: area250,
+                shippedPacks: 2400,
+                inTransitPacks: 205,
+                bufferedPacks: 0,
+                spawnedPacksOnMap: 0,
+                thresholdPacks: threshold250),
+            "0% polluted map stays within reach while final shipment is in transit");
+
+        Check(ImperialCivicRules.IsCivicCenterWithinReach(
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                charterAwarded: false,
+                hasReceivingFacility: false,
+                hasDispatchFacility: true,
+                pollutedCells: 0,
+                mapArea: area250,
+                shippedPacks: 2000,
+                inTransitPacks: 0,
+                bufferedPacks: 400,
+                spawnedPacksOnMap: 205,
+                thresholdPacks: threshold250),
+            "Buffered + spawned wastepacks count toward reachability");
+
+        Check(!ImperialCivicRules.IsCivicCenterWithinReach(
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                charterAwarded: true,
+                hasReceivingFacility: false,
+                hasDispatchFacility: true,
+                pollutedCells: 50000,
+                mapArea: area250,
+                shippedPacks: threshold250,
+                inTransitPacks: 0,
+                bufferedPacks: 0,
+                spawnedPacksOnMap: 0,
+                thresholdPacks: threshold250),
+            "Already-awarded charter hides Civic HUD readout");
+
+        Check(!ImperialCivicRules.IsCivicCenterWithinReach(
+                serviceOperational: true,
+                isPlayerSettlement: true,
+                charterAwarded: false,
+                hasReceivingFacility: true,
+                hasDispatchFacility: false,
+                pollutedCells: 50000,
+                mapArea: area250,
+                shippedPacks: 0,
+                inTransitPacks: 0,
+                bufferedPacks: 0,
+                spawnedPacksOnMap: 0,
+                thresholdPacks: threshold250),
+            "Receiving hub map never shows Civic HUD readout");
+
+        Check(!ImperialCivicRules.IsCivicCenterWithinReach(
+                serviceOperational: false,
+                isPlayerSettlement: true,
+                charterAwarded: false,
+                hasReceivingFacility: false,
+                hasDispatchFacility: true,
+                pollutedCells: 50000,
+                mapArea: area250,
+                shippedPacks: 1000,
+                inTransitPacks: 0,
+                bufferedPacks: 0,
+                spawnedPacksOnMap: 0,
+                thresholdPacks: threshold250),
+            "Non-operational Imperial service hides Civic HUD readout");
+
+        Check(!ImperialCivicRules.IsCivicCenterWithinReach(
+                serviceOperational: true,
+                isPlayerSettlement: false,
+                charterAwarded: false,
+                hasReceivingFacility: false,
+                hasDispatchFacility: false,
+                pollutedCells: 50000,
+                mapArea: area250,
+                shippedPacks: 0,
+                inTransitPacks: 0,
+                bufferedPacks: 0,
+                spawnedPacksOnMap: 0,
+                thresholdPacks: threshold250),
+            "Non-settlement map hides Civic HUD readout");
+
+        // 5. Ledger ActivePacksFrom counts only active shipments from the given origin
+        var ledger = new ImperialShipmentLedger();
+        var s1 = ledger.TryReserveAndCreateShipment(10, 2, 300, 0, 2000, 2000, 100, 500);
+        var s2 = ledger.TryReserveAndCreateShipment(10, 2, 250, 0, 2000, 2000, 100, 600);
+        var s3 = ledger.TryReserveAndCreateShipment(11, 2, 400, 0, 2000, 2000, 100, 700);
+        Check(s1 != null && s2 != null && s3 != null, "Shipments created");
+        Check(ledger.ActivePacksFrom(10) == 550, "Origin 10 has 550 active packs in transit");
+        Check(ledger.ActivePacksFrom(11) == 400, "Origin 11 has 400 active packs in transit");
+        ledger.TryMarkDelivered(s1.ShipmentId);
+        Check(ledger.ActivePacksFrom(10) == 250, "Delivered shipment no longer counted in ActivePacksFrom");
+
         Console.WriteLine("All Imperial Civic Grant rules & layout assertions passed.");
     }
 

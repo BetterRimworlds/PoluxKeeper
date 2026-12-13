@@ -161,6 +161,55 @@ public static class ImperialCivicRules
             return ImperialCivicConstants.MaxDiningSeats;
         return half;
     }
+
+    /// <summary>
+    /// Determines whether the Imperial Civic Center milestone is currently within reach
+    /// for a settlement map, so the Pollution HUD can show its progress.
+    /// </summary>
+    public static bool IsCivicCenterWithinReach(
+        bool serviceOperational,
+        bool isPlayerSettlement,
+        bool charterAwarded,
+        bool hasReceivingFacility,
+        bool hasDispatchFacility,
+        int pollutedCells,
+        int mapArea,
+        int shippedPacks,
+        int inTransitPacks,
+        int bufferedPacks,
+        int spawnedPacksOnMap,
+        int thresholdPacks,
+        int cellsPerWastepack = ImperialCivicConstants.DefaultCellsPerWastepack)
+    {
+        if (!serviceOperational || !isPlayerSettlement || charterAwarded || hasReceivingFacility)
+            return false;
+
+        if (mapArea <= 0 || thresholdPacks <= 0)
+            return false;
+
+        // Without a Dispatch Terminal (or marker/blueprint) on this map, the player can
+        // only request one while ground pollution is strictly above 50%.
+        if (!hasDispatchFacility && !ImperialEligibility.IsStrictlyOverHalfPolluted(pollutedCells, mapArea))
+            return false;
+
+        int cellsPerPack = cellsPerWastepack > 0
+            ? cellsPerWastepack
+            : ImperialCivicConstants.DefaultCellsPerWastepack;
+
+        long remainingPolluted = pollutedCells > 0 ? pollutedCells : 0L;
+        long packsFromGround = remainingPolluted > 0L
+            ? (remainingPolluted + cellsPerPack - 1L) / cellsPerPack
+            : 0L;
+
+        long potentialPacks =
+            Math.Max(0, shippedPacks) +
+            Math.Max(0, inTransitPacks) +
+            Math.Max(0, bufferedPacks) +
+            Math.Max(0, spawnedPacksOnMap) +
+            packsFromGround;
+
+        return potentialPacks >= thresholdPacks;
+    }
 }
 
 public static class ImperialCivicLayoutPlanner
