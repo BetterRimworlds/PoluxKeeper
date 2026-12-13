@@ -1188,7 +1188,13 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             if (!cell.InBounds(Map))
                 continue;
             if (!engineer.CanReach(cell, PathEndMode.Touch, Danger.Some))
-                continue;
+            {
+                if (s.phase != CivicBuildPhase.Roof ||
+                    !TryFindRoofApproachCell(engineer, cell, out _))
+                {
+                    continue;
+                }
+            }
 
             int distSq = (cell - engineer.Position).LengthHorizontalSquared;
             if (s.claimedBy == engineer)
@@ -1218,6 +1224,30 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         steps[bestIdx].claimExpireTick = now + ClaimDurationTicks;
         stepIndex = bestIdx;
         return true;
+    }
+
+    public bool TryFindRoofApproachCell(Pawn engineer, IntVec3 roofCell, out IntVec3 approachCell)
+    {
+        approachCell = IntVec3.Invalid;
+        if (Map == null || engineer == null)
+            return false;
+
+        int bestDistSq = int.MaxValue;
+        for (int i = 0; i < GenAdj.AdjacentCells.Length; i++)
+        {
+            IntVec3 adj = roofCell + GenAdj.AdjacentCells[i];
+            if (!adj.InBounds(Map) || !adj.Standable(Map))
+                continue;
+            if (!engineer.CanReach(adj, PathEndMode.OnCell, Danger.Some))
+                continue;
+            int distSq = (adj - engineer.Position).LengthHorizontalSquared;
+            if (distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                approachCell = adj;
+            }
+        }
+        return approachCell.IsValid;
     }
 
     public void ReleaseStepClaim(int stepIndex, Pawn engineer)
@@ -2037,7 +2067,14 @@ public sealed class JobGiver_ImperialCivicConstruct : ThinkNode_JobGiver
             return null;
 
         IntVec3 cell = site.StepCell(step);
-        Job buildJob = JobMaker.MakeJob(buildStepDef, site, cell);
+        LocalTargetInfo approachTarget = LocalTargetInfo.Invalid;
+        if (step.phase == CivicBuildPhase.Roof &&
+            !pawn.CanReach(cell, PathEndMode.Touch, Danger.Some) &&
+            site.TryFindRoofApproachCell(pawn, cell, out IntVec3 approachCell))
+        {
+            approachTarget = approachCell;
+        }
+        Job buildJob = JobMaker.MakeJob(buildStepDef, site, cell, approachTarget);
         buildJob.count = stepIndex;
         return buildJob;
     }
@@ -2429,7 +2466,9 @@ public sealed class JobDriver_ImperialCivicBuildStep : JobDriver
 
         AddFinishAction(_ => Site?.ReleaseStepClaim(StepIndex, pawn));
 
-        yield return Toils_Goto.GotoCell(CellInd, PathEndMode.Touch);
+        yield return job.targetC.IsValid
+            ? Toils_Goto.GotoCell(TargetIndex.C, PathEndMode.OnCell)
+            : Toils_Goto.GotoCell(CellInd, PathEndMode.Touch);
 
         Toil build = ToilMaker.MakeToil("ImperialCivicBuildStep");
         build.initAction = () =>
