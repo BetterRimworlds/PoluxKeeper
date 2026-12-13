@@ -75,7 +75,6 @@ public sealed class PollutionHudMapComponent : MapComponent
                 float ratio = (float)polluted / total;
                 cachedLabel = "PoluxKeeper_PollutionHudReadout".Translate(
                     polluted.ToString("N0"),
-                    total.ToString("N0"),
                     (ratio * 100f).ToString("0.00")).ToString();
                 cachedSize = Text.CalcSize(cachedLabel);
                 cachedColor = ColorForRatio(ratio);
