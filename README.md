@@ -402,23 +402,10 @@ the installation, commission it, and depart the map.
 
 ### Passenger shuttles
 
-At either commissioned facility, use **Call passenger shuttle**. A separate shuttle
-lands nearby and is selected automatically. Calling again selects the shuttle already
-on the map. On the shuttle, use **Set to load** to choose free colonists and
-tame animals with an **Allowed area** selector. Pen animals, wild animals, and
-cargo are not passengers. Once everyone has boarded, use **Launch passenger shuttle**
-and choose any other loaded, player-owned map with a commissioned Dispatch Terminal
-or Receiving Beacon. The facilities can be the same type or different types. Both
-ends need clear, unroofed space for a 5×3 shuttle. There is no passenger mass limit.
-The shuttle lands at the destination and unloads automatically. The vessel
-descends onto the pad when called and lifts off when launched or dismissed. Use
-**Dismiss empty shuttle** to free up its landing space when you don't need a
-return flight.
-
-Passenger flights are Empire-funded and do not need a freight route, a wastepack
-batch, or room in the receiving zone. If the destination becomes unavailable
-mid-flight, the shuttle holds and retries. Select it on the world map to choose
-an emergency landing at another loaded, player-owned map.
+The Imperial passenger shuttle service now lives in the separate
+[ImperialShuttle](https://github.com/BetterRimworlds/BetterRimworlds.ImperialShuttle)
+mod. PoluxKeeper continues to provide the Dispatch Terminal and Receiving Beacon
+facilities that the shuttle uses as destinations.
 
 ## Cleanup record
 
@@ -559,18 +546,5 @@ updating the assembly.
    so an inbound flight enters **Holding** without losing or duplicating packs, and test
    making the Empire hostile to confirm service suspends safely without destroying
    commissioned buildings.
-7. At a Receiving Beacon, use **Call passenger shuttle** and verify a separate vessel
-   lands and is selected. Call again and verify it selects the same vessel. On the
-   shuttle, use **Set to load** with a colonist and a tame area-managed animal
-   (e.g. a husky). Verify both board, while a pen animal (e.g. a muffalo), prisoners,
-   and loose cargo are absent from the manifest. Send them in both directions with
-   an empty waste buffer, then try a trip with only the animal.
-8. Save/reload with passengers boarded and again in flight. Block the landing area
-   or remove the destination facility. Verify the shuttle keeps its passengers,
-   then land them by reopening the landing area or choosing an emergency landing.
-9. Verify terminal-to-terminal and beacon-to-beacon flights, as well as trips
-   between unlike facilities. Try a passenger manifest above the old 2,000 kg
-   limit; it should be accepted and launch normally. Maps without a commissioned
-   facility, unloaded maps, and other factions' maps should not be offered.
 
 Part of the [Better Rimworlds](https://github.com/BetterRimworlds) collection.
