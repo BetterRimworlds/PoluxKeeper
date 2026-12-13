@@ -10,9 +10,13 @@
  *
  */
 
+using System;
+using System.Collections.Generic;
+using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
 using Verse;
+using Verse.Sound;
 
 namespace BetterRimworlds.PoluxKeeper;
 
@@ -23,13 +27,20 @@ public sealed class PollutionHudMapComponent : MapComponent
     private static readonly Color RedColor = new Color(1.00f, 0.22f, 0.22f);
     private static readonly Color DarkRedColor = new Color(0.72f, 0.08f, 0.08f);
 
+    private readonly List<int> pollutedSpotScratch = new List<int>(PollutionHudCycleRules.MaxCycleSpots + 1);
+    private readonly Action cycleAction;
+
     private int cachedPolluted = -1;
     private int cachedTotal = -1;
     private string cachedLabel = string.Empty;
     private Vector2 cachedSize;
     private Color cachedColor = VerdantGreen;
+    private int lastVisitedSpotCellIndex = -1;
 
-    public PollutionHudMapComponent(Map map) : base(map) { }
+    public PollutionHudMapComponent(Map map) : base(map)
+    {
+        cycleAction = CycleNextPollutionSpot;
+    }
 
     internal static bool WantsHud()
     {
@@ -86,7 +97,58 @@ public sealed class PollutionHudMapComponent : MapComponent
             Text.WordWrap = oldWordWrap;
         }
 
-        PollutionHudWindow.Present(cachedLabel, cachedColor, cachedSize);
+        bool canCycle = PollutionHudCycleRules.CanCycle(polluted);
+        if (!canCycle)
+            lastVisitedSpotCellIndex = -1;
+
+        PollutionHudWindow.Present(cachedLabel, cachedColor, cachedSize, canCycle ? cycleAction : null);
+    }
+
+    private void CycleNextPollutionSpot()
+    {
+        if (map?.pollutionGrid == null || Find.CurrentMap != map)
+            return;
+
+        int totalPollution = map.pollutionGrid.TotalPollution;
+        if (!PollutionHudCycleRules.CanCycle(totalPollution))
+        {
+            lastVisitedSpotCellIndex = -1;
+            return;
+        }
+
+        pollutedSpotScratch.Clear();
+        CellIndices cellIndices = map.cellIndices;
+        PollutionGrid pollutionGrid = map.pollutionGrid;
+        int area = map.Area;
+        for (int i = 0; i < area; i++)
+        {
+            if (!pollutionGrid.IsPolluted(cellIndices.IndexToCell(i)))
+                continue;
+
+            pollutedSpotScratch.Add(i);
+            if (pollutedSpotScratch.Count > PollutionHudCycleRules.MaxCycleSpots)
+            {
+                lastVisitedSpotCellIndex = -1;
+                return;
+            }
+
+            if (pollutedSpotScratch.Count == totalPollution)
+                break;
+        }
+
+        if (!PollutionHudCycleRules.TryGetNextCellIndex(
+                pollutedSpotScratch,
+                lastVisitedSpotCellIndex,
+                out int nextCellIndex))
+        {
+            lastVisitedSpotCellIndex = -1;
+            return;
+        }
+
+        lastVisitedSpotCellIndex = nextCellIndex;
+        IntVec3 targetCell = cellIndices.IndexToCell(nextCellIndex);
+        SoundDefOf.Click.PlayOneShotOnCamera();
+        CameraJumper.TryJump(targetCell, map);
     }
 
     internal static Color ColorForRatio(float ratio)

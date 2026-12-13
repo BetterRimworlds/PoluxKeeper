@@ -1844,6 +1844,7 @@ Console.WriteLine("All auto-pollution-cleanup assertions passed.");
 FertilizerPipelineTests.Run();
 PoluxTeamworkRulesTests.Run();
 SaturationStormRulesTests.Run();
+PollutionHudCycleRulesTests.Run();
 
 sealed class TestAutoCleanScanner : IAutoCleanSquareScanner
 {

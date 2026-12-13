@@ -10,6 +10,7 @@
  *
  */
 
+using System;
 using UnityEngine;
 using Verse;
 
@@ -22,6 +23,7 @@ public sealed class PollutionHudWindow : Window
     private const float HorizontalPadding = 10f;
     private const float VerticalPadding = 4f;
     private const float DragSlopSqr = 0.25f;
+    private const float ClickDragSlopSqr = 16f;
 
     private static readonly Color BackdropColor = new Color(0f, 0f, 0f, 0.58f);
 
@@ -31,7 +33,12 @@ public sealed class PollutionHudWindow : Window
     private Color color = Color.white;
     private float width = 1f;
     private float height = 1f;
+    private Action onClick;
     private bool positionDirty;
+    private bool mouseDownInside;
+    private bool draggedThisPress;
+    private Vector2 mouseDownWindowPos;
+    private Vector2 mouseDownUiPos;
 
     public PollutionHudWindow()
     {
@@ -54,12 +61,12 @@ public sealed class PollutionHudWindow : Window
 
     protected override float Margin => 0f;
 
-    public static void Present(string label, Color color, Vector2 textSize)
+    public static void Present(string label, Color color, Vector2 textSize, Action onClick = null)
     {
         if (instance == null)
             instance = new PollutionHudWindow();
 
-        instance.Sync(label, color, textSize);
+        instance.Sync(label, color, textSize, onClick);
         if (!instance.IsOpen)
             Find.WindowStack.Add(instance);
     }
@@ -68,6 +75,14 @@ public sealed class PollutionHudWindow : Window
     {
         if (instance != null && instance.IsOpen)
             instance.Close(false);
+    }
+
+    public override void PostClose()
+    {
+        base.PostClose();
+        mouseDownInside = false;
+        draggedThisPress = false;
+        onClick = null;
     }
 
     public override void WindowUpdate()
@@ -82,25 +97,61 @@ public sealed class PollutionHudWindow : Window
         windowRect.width = Mathf.Max(1f, width);
         windowRect.height = Mathf.Max(1f, height);
         windowRect = Clamp(windowRect).Rounded();
+
+        Event current = Event.current;
+        if (current.type == EventType.MouseDown &&
+            current.button == 0 &&
+            !windowRect.Contains(UI.MousePositionOnUIInverted))
+        {
+            mouseDownInside = false;
+            draggedThisPress = false;
+        }
+
         Vector2 before = windowRect.position;
         base.WindowOnGUI();
         if ((windowRect.position - before).sqrMagnitude > DragSlopSqr)
         {
             PoluxKeeper.Settings?.RememberPollutionHudAnchor(windowRect.position);
             positionDirty = true;
+            draggedThisPress = true;
         }
 
-        if (positionDirty &&
-            Event.current.rawType == EventType.MouseUp &&
-            Event.current.button == 0)
+        if (current.rawType == EventType.MouseUp && current.button == 0)
         {
-            positionDirty = false;
-            LoadedModManager.GetMod<PoluxKeeper>().WriteSettings();
+            if (positionDirty)
+            {
+                positionDirty = false;
+                LoadedModManager.GetMod<PoluxKeeper>().WriteSettings();
+            }
+
+            if (mouseDownInside)
+                TryCompleteClick(windowRect.Contains(UI.MousePositionOnUIInverted));
         }
     }
 
     public override void DoWindowContents(Rect inRect)
     {
+        Event current = Event.current;
+        if (current.button == 0)
+        {
+            if (current.type == EventType.MouseDown && Mouse.IsOver(inRect))
+            {
+                mouseDownInside = true;
+                draggedThisPress = false;
+                mouseDownWindowPos = windowRect.position;
+                mouseDownUiPos = UI.MousePositionOnUIInverted;
+            }
+            else if (mouseDownInside && current.type == EventType.MouseDrag)
+            {
+                if ((UI.MousePositionOnUIInverted - mouseDownUiPos).sqrMagnitude > ClickDragSlopSqr)
+                    draggedThisPress = true;
+            }
+            else if (mouseDownInside && current.type == EventType.MouseUp)
+            {
+                TryCompleteClick(Mouse.IsOver(inRect));
+            }
+        }
+
         GameFont oldFont = Text.Font;
         TextAnchor oldAnchor = Text.Anchor;
         bool oldWordWrap = Text.WordWrap;
@@ -112,6 +163,8 @@ public sealed class PollutionHudWindow : Window
             Text.WordWrap = false;
             Widgets.DrawBoxSolid(inRect, BackdropColor);
             Widgets.DrawHighlightIfMouseover(inRect);
+            if (onClick != null && Mouse.IsOver(inRect))
+                TooltipHandler.TipRegion(inRect, "PoluxKeeper_PollutionHudCycleTooltip".Translate());
             GUI.color = color;
             Widgets.Label(inRect, label);
         }
@@ -122,6 +175,19 @@ public sealed class PollutionHudWindow : Window
             Text.WordWrap = oldWordWrap;
             GUI.color = oldColor;
         }
+    }
+
+    private void TryCompleteClick(bool isOver)
+    {
+        Vector2 uiPos = UI.MousePositionOnUIInverted;
+        bool moved = draggedThisPress ||
+            (windowRect.position - mouseDownWindowPos).sqrMagnitude > DragSlopSqr ||
+            (uiPos - mouseDownUiPos).sqrMagnitude > ClickDragSlopSqr;
+        mouseDownInside = false;
+        draggedThisPress = false;
+
+        if (!moved && isOver)
+            onClick?.Invoke();
     }
 
     protected override void SetInitialSizeAndPosition()
@@ -144,12 +210,13 @@ public sealed class PollutionHudWindow : Window
         windowRect = Clamp(new Rect(x, y, boxWidth, boxHeight)).Rounded();
     }
 
-    private void Sync(string newLabel, Color newColor, Vector2 textSize)
+    private void Sync(string newLabel, Color newColor, Vector2 textSize, Action newOnClick)
     {
         label = newLabel ?? string.Empty;
         color = newColor;
         width = textSize.x + HorizontalPadding * 2f;
         height = textSize.y + VerticalPadding * 2f;
+        onClick = newOnClick;
     }
 
     private static Rect Clamp(Rect rect)
