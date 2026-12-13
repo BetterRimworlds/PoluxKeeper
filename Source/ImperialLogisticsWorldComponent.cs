@@ -683,7 +683,6 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
             return false;
 
         Thing charter = ThingMaker.MakeThing(charterDef);
-        charter.SetFaction(Faction.OfPlayer);
 
         Faction empire = ImperialLogisticsUtility.GetEmpireFaction();
         DropPodUtility.DropThingsNear(
