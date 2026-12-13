@@ -208,6 +208,28 @@ static class ImperialCivicRulesTests
         ledger.TryMarkDelivered(s1.ShipmentId);
         Check(ledger.ActivePacksFrom(10) == 250, "Delivered shipment no longer counted in ActivePacksFrom");
 
+        // 6. Engineer daylight schedule & QoL rules
+        Check(!ImperialCivicRules.IsDaylightForWork(0.0f), "Pitch dark is not daylight for work");
+        Check(!ImperialCivicRules.IsDaylightForWork(0.499f), "Below 50% light (plant growth threshold) stops work");
+        Check(ImperialCivicRules.IsDaylightForWork(0.50f), "50% light allows work");
+        Check(ImperialCivicRules.IsDaylightForWork(1.0f), "Full sunlight allows work");
+
+        Check(ImperialCivicRules.ShouldEngineerEat(0.8f, 0.25f, 0.30f), "Hungry engineer eats during daylight");
+        Check(!ImperialCivicRules.ShouldEngineerEat(0.8f, 0.50f, 0.30f), "Fed engineer keeps working during daylight");
+        Check(ImperialCivicRules.ShouldEngineerEat(0.2f, 0.60f, 0.30f), "Moderately hungry engineer eats during off-hours");
+        Check(!ImperialCivicRules.ShouldEngineerEat(0.2f, 0.70f, 0.30f), "Well-fed engineer does not eat during off-hours");
+
+        Check(!ImperialCivicRules.ShouldEngineerSleep(0.8f, 0.50f), "Engineer stays awake at 50% rest during daylight");
+        Check(ImperialCivicRules.ShouldEngineerSleep(0.8f, 0.25f), "Exhausted engineer sleeps during daylight");
+        Check(ImperialCivicRules.ShouldEngineerSleep(0.2f, 0.60f), "Engineer sleeps at night below 75% rest");
+        Check(!ImperialCivicRules.ShouldEngineerSleep(0.2f, 0.85f), "Well-rested engineer does not force-sleep at night");
+
+        Check(ImperialCivicRules.PickLuxuryBedrollStuffDefName(0) == "Synthread", "Index 0 -> Synthread");
+        Check(ImperialCivicRules.PickLuxuryBedrollStuffDefName(1) == "DevilstrandCloth", "Index 1 -> DevilstrandCloth");
+        Check(ImperialCivicRules.PickLuxuryBedrollStuffDefName(2) == "Hyperweave", "Index 2 -> Hyperweave");
+        Check(ImperialCivicRules.PickLuxuryBedrollStuffDefName(3) == "Synthread", "Index 3 wraps to Synthread");
+        Check(ImperialCivicRules.PickLuxuryBedrollStuffDefName(-1) == "Hyperweave", "Negative index wraps cleanly");
+
         Console.WriteLine("All Imperial Civic Grant rules & layout assertions passed.");
     }
 

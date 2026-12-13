@@ -37,4 +37,11 @@
     <suspendable>false</suspendable>
   </JobDef>
 
+  <JobDef MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialCivicDeployBedroll</defName>
+    <driverClass>BetterRimworlds.PoluxKeeper.JobDriver_ImperialCivicDeployBedroll</driverClass>
+    <reportString>setting up bedroll.</reportString>
+    <suspendable>false</suspendable>
+  </JobDef>
+
 </Defs>

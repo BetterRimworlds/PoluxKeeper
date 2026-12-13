@@ -28,6 +28,19 @@ public static class ImperialCivicConstants
     public const int MaxResupplyAttempts = 6;
     public const int MaxCrewDispatches = 4;
 
+    // Engineer daily schedule & QoL thresholds.
+    public const float MinWorkSkyGlow = 0.5f;
+    public const float OffHoursEatThreshold = 0.65f;
+    public const float DaySleepRestThreshold = 0.30f;
+    public const float NightSleepRestThreshold = 0.75f;
+
+    public static readonly string[] LuxuryBedrollStuffDefNames =
+    {
+        "Synthread",
+        "DevilstrandCloth",
+        "Hyperweave"
+    };
+
     // Vanilla WorkToBuild values (used as fallback & for pure unit tests).
     public const float WorkMetalTile = 800f;
     public const float WorkHiddenConduit = 280f;
@@ -209,6 +222,52 @@ public static class ImperialCivicRules
             packsFromGround;
 
         return potentialPacks >= thresholdPacks;
+    }
+
+    /// <summary>
+    /// Imperial engineers only work when outdoor sky glow meets or exceeds the
+    /// plant-growth light threshold (50% light).
+    /// </summary>
+    public static bool IsDaylightForWork(float skyGlow)
+    {
+        return skyGlow >= ImperialCivicConstants.MinWorkSkyGlow;
+    }
+
+    /// <summary>
+    /// Determines whether an Imperial engineer should seek a meal from the colony.
+    /// During daylight they eat when hungry; during off-hours they also eat before
+    /// bedding down if moderately hungry.
+    /// </summary>
+    public static bool ShouldEngineerEat(float skyGlow, float foodLevelPercentage, float wantEatThreshold)
+    {
+        float threshold = IsDaylightForWork(skyGlow)
+            ? wantEatThreshold
+            : Math.Max(wantEatThreshold, ImperialCivicConstants.OffHoursEatThreshold);
+        return foodLevelPercentage < threshold;
+    }
+
+    /// <summary>
+    /// Determines whether an Imperial engineer should sleep in their bedroll.
+    /// During daylight they only sleep if tired; at night/dusk they sleep whenever
+    /// rest is below the fall-asleep threshold.
+    /// </summary>
+    public static bool ShouldEngineerSleep(float skyGlow, float restLevel)
+    {
+        if (restLevel < ImperialCivicConstants.DaySleepRestThreshold)
+            return true;
+        return !IsDaylightForWork(skyGlow) && restLevel < ImperialCivicConstants.NightSleepRestThreshold;
+    }
+
+    /// <summary>
+    /// Picks one of the Imperial luxury bedroll fabrics (Synthread, Devilstrand, Hyperweave).
+    /// </summary>
+    public static string PickLuxuryBedrollStuffDefName(int index)
+    {
+        string[] fabrics = ImperialCivicConstants.LuxuryBedrollStuffDefNames;
+        int i = index % fabrics.Length;
+        if (i < 0)
+            i += fabrics.Length;
+        return fabrics[i];
     }
 }
 
