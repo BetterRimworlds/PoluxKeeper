@@ -122,7 +122,7 @@
   <PoluxKeeper_ImperialCivic_InspectAwarded>Imperial Civic Grant: Civic Charter Awarded</PoluxKeeper_ImperialCivic_InspectAwarded>
   <PoluxKeeper_ImperialCivic_CharterInspect>Sized for this colony: {0} Mess Hall dining chairs plus Library, Game Room, and Movie Room.</PoluxKeeper_ImperialCivic_CharterInspect>
   <PoluxKeeper_ImperialCivic_PlaceGizmo>Place Civic Center</PoluxKeeper_ImperialCivic_PlaceGizmo>
-  <PoluxKeeper_ImperialCivic_PlaceGizmoDesc>Choose the exact location and 4-way rotation (Q/E/R) for the Empire-funded Civic Center (Mess Hall, Library, Game Room, and Movie Room). Once your colonists clear all plants, stone chunks, and items from the marked area, Imperial supplies, 4 engineers, and a Master Craftsman will arrive to build it.</PoluxKeeper_ImperialCivic_PlaceGizmoDesc>
+  <PoluxKeeper_ImperialCivic_PlaceGizmoDesc>Choose the exact location and 4-way rotation (Q/E/R) for the Empire-funded Civic Center (Mess Hall, Library, Game Room, and Movie Room). Once your colonists clear all plants, stone chunks, and items from the marked area, Imperial supplies, 4 engineers, and 6 Master Craftsmen will arrive to build it.</PoluxKeeper_ImperialCivic_PlaceGizmoDesc>
   <PoluxKeeper_ImperialCivic_CancelGizmo>Cancel &amp; refund charter</PoluxKeeper_ImperialCivic_CancelGizmo>
   <PoluxKeeper_ImperialCivic_CancelGizmoDesc>Cancel construction, remove unconsumed Imperial supplies, and refund the Civic Charter item at this location so you can place it elsewhere.</PoluxKeeper_ImperialCivic_CancelGizmoDesc>
   <PoluxKeeper_ImperialCivic_CancelConfirm>Imperial civic construction is already underway. Cancel construction, remove unconsumed Imperial supplies, and refund the Civic Charter at this location?</PoluxKeeper_ImperialCivic_CancelConfirm>
@@ -134,10 +134,10 @@
   <PoluxKeeper_ImperialCivic_SiteClearPlants>{0} plants</PoluxKeeper_ImperialCivic_SiteClearPlants>
   <PoluxKeeper_ImperialCivic_SiteClearItems>{0} stone chunks/items</PoluxKeeper_ImperialCivic_SiteClearItems>
   <PoluxKeeper_ImperialCivic_SiteClearStructures>{0} structures</PoluxKeeper_ImperialCivic_SiteClearStructures>
-  <PoluxKeeper_ImperialCivic_SitePlaced>Imperial Civic Grant site established. Supplies, 4 engineers, and a Master Craftsman are inbound.</PoluxKeeper_ImperialCivic_SitePlaced>
+  <PoluxKeeper_ImperialCivic_SitePlaced>Imperial Civic Grant site established. Supplies, 4 engineers, and 6 Master Craftsmen are inbound.</PoluxKeeper_ImperialCivic_SitePlaced>
   <PoluxKeeper_ImperialCivic_SitePlacedNeedsClear>Imperial Civic Grant site marked. Colonists must clear all plants, stone chunks, and items from the site before Imperial engineers will arrive.</PoluxKeeper_ImperialCivic_SitePlacedNeedsClear>
-  <PoluxKeeper_ImperialCivic_SiteCleared>Imperial Civic Grant site cleared! Supplies, 4 engineers, and a Master Craftsman are now inbound.</PoluxKeeper_ImperialCivic_SiteCleared>
-  <PoluxKeeper_ImperialCivic_CrewArrived>An Imperial civic engineering crew ({0} workers, including a Master Craftsman) has arrived to build your Mess Hall and Rec Room.</PoluxKeeper_ImperialCivic_CrewArrived>
+  <PoluxKeeper_ImperialCivic_SiteCleared>Imperial Civic Grant site cleared! Supplies, 4 engineers, and 6 Master Craftsmen are now inbound.</PoluxKeeper_ImperialCivic_SiteCleared>
+  <PoluxKeeper_ImperialCivic_CrewArrived>An Imperial civic engineering crew ({0} workers, including Level 20 Master Craftsmen) has arrived to build your Civic Center.</PoluxKeeper_ImperialCivic_CrewArrived>
   <PoluxKeeper_ImperialCivic_SiteCancelled>Imperial civic construction cancelled. The Civic Charter has been refunded at the site.</PoluxKeeper_ImperialCivic_SiteCancelled>
   <PoluxKeeper_ImperialCivic_LetterGrantTitle>Imperial Civic Grant: Civic Center</PoluxKeeper_ImperialCivic_LetterGrantTitle>
   <PoluxKeeper_ImperialCivic_DialogGrantTitle>CONGRATULATIONS!!</PoluxKeeper_ImperialCivic_DialogGrantTitle>
