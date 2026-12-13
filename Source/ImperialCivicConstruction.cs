@@ -397,6 +397,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
     private ThingOwner<Thing> materialContainer;
     private List<Thing> trackedImperialSupplies = new List<Thing>();
     private List<Pawn> assignedEngineers = new List<Pawn>();
+    private List<Building_Bed> deployedBedrolls = new List<Building_Bed>();
 
     private List<IntVec3> cachedOutlineCells;
     private HashSet<IntVec3> cachedFootprintSet;
@@ -517,6 +518,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         Scribe_Deep.Look(ref materialContainer, "materialContainer", this);
         Scribe_Collections.Look(ref trackedImperialSupplies, "trackedImperialSupplies", LookMode.Reference);
         Scribe_Collections.Look(ref assignedEngineers, "assignedEngineers", LookMode.Reference);
+        Scribe_Collections.Look(ref deployedBedrolls, "deployedBedrolls", LookMode.Reference);
 
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
@@ -524,8 +526,10 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             materialContainer ??= new ThingOwner<Thing>(this, oneStackOnly: false, LookMode.Deep);
             trackedImperialSupplies ??= new List<Thing>();
             assignedEngineers ??= new List<Pawn>();
+            deployedBedrolls ??= new List<Building_Bed>();
             trackedImperialSupplies.RemoveAll(t => t == null || t.Destroyed);
             assignedEngineers.RemoveAll(p => p == null || p.Destroyed);
+            deployedBedrolls.RemoveAll(b => b == null || b.Destroyed);
             cachedOutlineCells = null;
             cachedFootprintSet = null;
         }
@@ -737,7 +741,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 allowDowned: false,
                 canGeneratePawnRelations: false,
                 mustBeCapableOfViolence: false,
-                allowFood: true,
+                allowFood: false,
                 allowAddictions: false);
             Pawn p = PawnGenerator.GeneratePawn(req);
             if (p != null)
@@ -748,6 +752,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                     if (construction != null && construction.Level < ImperialCivicConstants.MinEngineerConstructionLevel)
                         construction.Level = ImperialCivicConstants.MinEngineerConstructionLevel;
                 }
+                GiveLuxuriousImperialBedroll(p, empire);
                 crew.Add(p);
                 assignedEngineers.Add(p);
             }
@@ -779,6 +784,171 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             historical: false);
 
         return true;
+    }
+
+    private static void GiveLuxuriousImperialBedroll(Pawn engineer, Faction empire)
+    {
+        if (engineer?.inventory?.innerContainer == null || ThingDefOf.Bedroll == null)
+            return;
+
+        string stuffDefName = ImperialCivicRules.PickLuxuryBedrollStuffDefName(
+            Rand.Range(0, ImperialCivicConstants.LuxuryBedrollStuffDefNames.Length));
+        ThingDef stuff = DefDatabase<ThingDef>.GetNamedSilentFail(stuffDefName) ?? ThingDefOf.Cloth;
+        if (stuff == null)
+            return;
+
+        Thing bedroll = ThingMaker.MakeThing(ThingDefOf.Bedroll, stuff);
+        if (bedroll == null)
+            return;
+
+        if (empire != null)
+            bedroll.SetFaction(empire);
+
+        CompQuality compQuality = bedroll.TryGetComp<CompQuality>();
+        if (compQuality != null)
+        {
+            QualityCategory q = Rand.Bool ? QualityCategory.Masterwork : QualityCategory.Excellent;
+            compQuality.SetQuality(q, ArtGenerationContext.Outsider);
+        }
+
+        MinifiedThing minified = bedroll.MakeMinified();
+        if (minified != null)
+        {
+            if (!engineer.inventory.innerContainer.TryAdd(minified))
+                minified.Destroy(DestroyMode.Vanish);
+        }
+        else
+        {
+            bedroll.Destroy(DestroyMode.Vanish);
+        }
+    }
+
+    public void RegisterDeployedBedroll(Building_Bed bed)
+    {
+        if (bed == null || bed.Destroyed)
+            return;
+        deployedBedrolls ??= new List<Building_Bed>();
+        if (!deployedBedrolls.Contains(bed))
+            deployedBedrolls.Add(bed);
+    }
+
+    public bool TryFindBedrollCampSpot(Pawn engineer, out IntVec3 cell, out Rot4 rot)
+    {
+        cell = IntVec3.Invalid;
+        rot = Rot4.South;
+        if (Map == null || engineer == null || ThingDefOf.Bedroll == null)
+            return false;
+
+        EnsureFootprintCache();
+        IntVec2 bedSize = ThingDefOf.Bedroll.size;
+        int maxCells = GenRadial.NumCellsInRadius(30f);
+
+        for (int i = 1; i < maxCells; i++)
+        {
+            IntVec3 c = Position + GenRadial.RadialPattern[i];
+            if (!c.InBounds(Map) || c.Fogged(Map))
+                continue;
+            if (cachedFootprintSet != null && cachedFootprintSet.Contains(c))
+                continue;
+
+            Rot4 candidateRot = (i & 1) == 0 ? Rot4.South : Rot4.East;
+            if (!IsValidBedrollPlacement(engineer, c, candidateRot, bedSize))
+            {
+                candidateRot = candidateRot == Rot4.South ? Rot4.East : Rot4.South;
+                if (!IsValidBedrollPlacement(engineer, c, candidateRot, bedSize))
+                    continue;
+            }
+
+            cell = c;
+            rot = candidateRot;
+            return true;
+        }
+        return false;
+    }
+
+    private bool IsValidBedrollPlacement(Pawn engineer, IntVec3 origin, Rot4 rot, IntVec2 bedSize)
+    {
+        CellRect rect = GenAdj.OccupiedRect(origin, rot, bedSize);
+        foreach (IntVec3 c in rect)
+        {
+            if (!c.InBounds(Map) || c.Fogged(Map) || !c.Standable(Map))
+                return false;
+            if (cachedFootprintSet != null && cachedFootprintSet.Contains(c))
+                return false;
+            if (c.IsInPrisonCell(Map))
+                return false;
+            Room room = c.GetRoom(Map);
+            if (room != null && !room.PsychologicallyOutdoors && room.Role == RoomRoleDefOf.Bedroom)
+                return false;
+            if (c.GetFirstBuilding(Map) != null ||
+                c.GetFirstThing<Blueprint>(Map) != null ||
+                c.GetFirstThing<Frame>(Map) != null ||
+                c.ContainsStaticFire(Map))
+            {
+                return false;
+            }
+            if (!engineer.CanReserveAndReach(c, PathEndMode.OnCell, Danger.Some))
+                return false;
+        }
+        return true;
+    }
+
+    public void PackOrCleanupDeployedBedrolls()
+    {
+        if (deployedBedrolls == null)
+            return;
+
+        for (int i = 0; i < deployedBedrolls.Count; i++)
+        {
+            Building_Bed bed = deployedBedrolls[i];
+            if (bed == null || bed.Destroyed || !bed.Spawned)
+                continue;
+
+            Pawn receiver = FindEngineerWithoutInventoryBedroll();
+            if (receiver != null)
+            {
+                MinifiedThing minified = bed.MakeMinified();
+                if (minified != null)
+                {
+                    if (!receiver.inventory.innerContainer.TryAdd(minified))
+                        minified.Destroy(DestroyMode.Vanish);
+                    continue;
+                }
+            }
+
+            bed.Destroy(DestroyMode.Vanish);
+        }
+        deployedBedrolls.Clear();
+    }
+
+    private Pawn FindEngineerWithoutInventoryBedroll()
+    {
+        if (assignedEngineers == null)
+            return null;
+        for (int i = 0; i < assignedEngineers.Count; i++)
+        {
+            Pawn p = assignedEngineers[i];
+            if (p == null || p.Destroyed || p.Dead || p.Downed || !p.Spawned || p.Map != Map)
+                continue;
+            if (p.inventory?.innerContainer == null)
+                continue;
+            if (FindMinifiedBedrollInInventory(p) == null)
+                return p;
+        }
+        return null;
+    }
+
+    public static MinifiedThing FindMinifiedBedrollInInventory(Pawn pawn)
+    {
+        ThingOwner<Thing> container = pawn?.inventory?.innerContainer;
+        if (container == null)
+            return null;
+        for (int i = 0; i < container.Count; i++)
+        {
+            if (container[i] is MinifiedThing m && m.InnerThing is Building_Bed)
+                return m;
+        }
+        return null;
     }
 
     public Thing FindTrackedMaterialToHaul(Pawn engineer)
@@ -1235,6 +1405,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         state = ImperialConstructionState.Commissioned;
         materialContainer.ClearAndDestroyContents(DestroyMode.Vanish);
         CleanupUnusedImperialSupplies();
+        PackOrCleanupDeployedBedrolls();
 
         Find.LetterStack.ReceiveLetter(
             "PoluxKeeper_ImperialCivic_LetterCompleteTitle".Translate(),
@@ -1256,6 +1427,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         state = ImperialConstructionState.Cancelled;
         materialContainer.ClearAndDestroyContents(DestroyMode.Vanish);
         CleanupUnusedImperialSupplies();
+        PackOrCleanupDeployedBedrolls();
 
         if (map != null)
         {
@@ -1283,6 +1455,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             state = ImperialConstructionState.Cancelled;
             materialContainer?.ClearAndDestroyContents(DestroyMode.Vanish);
             CleanupUnusedImperialSupplies();
+            PackOrCleanupDeployedBedrolls();
         }
         base.Destroy(mode);
     }
@@ -1304,6 +1477,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
     {
         trackedImperialSupplies.RemoveAll(t => t == null || t.Destroyed);
         assignedEngineers.RemoveAll(p => p == null || p.Destroyed);
+        deployedBedrolls?.RemoveAll(b => b == null || b.Destroyed);
     }
 
     private int CountTrackedSupply(ThingDef def)
@@ -1468,6 +1642,7 @@ public sealed class LordJob_ImperialCivicConstruction : LordJob
         graph.AddToil(exitToil);
 
         var doneTransition = new Transition(constructToil, exitToil);
+        doneTransition.AddPreAction(new TransitionAction_Custom(() => site?.PackOrCleanupDeployedBedrolls()));
         doneTransition.AddTrigger(new Trigger_Custom(_ =>
             site == null ||
             site.Destroyed ||
@@ -1527,6 +1702,12 @@ public sealed class JobGiver_ImperialCivicConstruct : ThinkNode_JobGiver
             return null;
         }
 
+        if (pawn.Map.skyManager != null &&
+            !ImperialCivicRules.IsDaylightForWork(pawn.Map.skyManager.CurSkyGlow))
+        {
+            return null;
+        }
+
         if (!site.AllMaterialsDelivered)
         {
             Thing supply = site.FindTrackedMaterialToHaul(pawn);
@@ -1559,6 +1740,322 @@ public sealed class JobGiver_ImperialCivicConstruct : ThinkNode_JobGiver
     }
 }
 
+public sealed class JobGiver_ImperialCivicGetFood : ThinkNode_JobGiver
+{
+    protected override Job TryGiveJob(Pawn pawn)
+    {
+        if (pawn?.Map == null || pawn.needs?.food == null)
+            return null;
+
+        Need_Food food = pawn.needs.food;
+        float skyGlow = pawn.Map.skyManager?.CurSkyGlow ?? 1f;
+        if (!ImperialCivicRules.ShouldEngineerEat(
+                skyGlow, food.CurLevelPercentage, pawn.RaceProps.FoodLevelPercentageWantEat))
+        {
+            return null;
+        }
+
+        bool desperate = food.CurCategory == HungerCategory.Starving;
+        Hediff malnutrition = pawn.health?.hediffSet?.GetFirstHediffOfDef(HediffDefOf.Malnutrition);
+        bool allowCorpse = malnutrition != null && malnutrition.Severity > 0.4f;
+
+        Thing foodSource = null;
+        ThingDef foodDef = null;
+        bool found = FoodUtility.TryFindBestFoodSourceFor(
+            pawn, pawn, desperate, out foodSource, out foodDef,
+            canRefillDispenser: false,
+            canUseInventory: true,
+            canUsePackAnimalInventory: false,
+            allowForbidden: false,
+            allowCorpse: allowCorpse,
+            allowSociallyImproper: false,
+            allowHarvest: false,
+            forceScanWholeMap: true);
+
+        if (!found || foodSource == null || foodDef == null)
+        {
+            // Fallback for colonies that rely exclusively on a player Nutrient Paste Dispenser.
+            Building_NutrientPasteDispenser dispenser = FindReachableColonyDispenser(pawn);
+            if (dispenser == null)
+                return null;
+            foodSource = dispenser;
+            foodDef = dispenser.DispensableDef;
+        }
+
+        if (foodSource is Pawn || foodSource is Plant)
+            return null;
+
+        if (!Toils_Ingest.TryFindChairOrSpot(pawn, foodSource, out _))
+            return null;
+
+        float nutrition = FoodUtility.GetNutrition(pawn, foodSource, foodDef);
+        if (nutrition <= 0f)
+            return null;
+
+        Job job = JobMaker.MakeJob(JobDefOf.Ingest, foodSource);
+        job.count = FoodUtility.WillIngestStackCountOf(pawn, foodDef, nutrition);
+        return job;
+    }
+
+    private static Building_NutrientPasteDispenser FindReachableColonyDispenser(Pawn pawn)
+    {
+        if (pawn?.Map == null || ThingDefOf.MealNutrientPaste == null)
+            return null;
+        if (!pawn.WillEat(ThingDefOf.MealNutrientPaste, pawn, careIfNotAcceptableForTitle: true))
+            return null;
+
+        List<Thing> dispensers = pawn.Map.listerThings.ThingsInGroup(ThingRequestGroup.FoodDispenser);
+        Building_NutrientPasteDispenser best = null;
+        int bestDistSq = int.MaxValue;
+        for (int i = 0; i < dispensers.Count; i++)
+        {
+            if (dispensers[i] is not Building_NutrientPasteDispenser disp)
+                continue;
+            if (!disp.Spawned || disp.Destroyed || disp.Faction != Faction.OfPlayer)
+                continue;
+            if (!disp.CanDispenseNow || disp.IsForbidden(Faction.OfPlayer))
+                continue;
+            if (!disp.InteractionCell.Standable(pawn.Map) || !disp.IsSociallyProper(pawn))
+                continue;
+            if (!pawn.CanReach(disp.InteractionCell, PathEndMode.OnCell, Danger.Some))
+                continue;
+
+            int distSq = (disp.Position - pawn.Position).LengthHorizontalSquared;
+            if (distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                best = disp;
+            }
+        }
+        return best;
+    }
+}
+
+public sealed class JobGiver_ImperialCivicSleep : ThinkNode_JobGiver
+{
+    protected override Job TryGiveJob(Pawn pawn)
+    {
+        if (pawn?.Map == null || pawn.needs?.rest == null)
+            return null;
+        if (Find.TickManager.TicksGame < pawn.mindState.canSleepTick)
+            return null;
+        if (!RestUtility.CanFallAsleep(pawn) || RestUtility.DisturbancePreventsLyingDown(pawn))
+            return null;
+
+        float skyGlow = pawn.Map.skyManager?.CurSkyGlow ?? 1f;
+        if (!ImperialCivicRules.ShouldEngineerSleep(skyGlow, pawn.needs.rest.CurLevel))
+            return null;
+
+        // 1. Sleep in an already-deployed Imperial bedroll if available.
+        Building_Bed existingBed = RestUtility.FindBedFor(pawn);
+        if (existingBed != null)
+            return JobMaker.MakeJob(JobDefOf.LayDown, existingBed);
+
+        // 2. Otherwise, unroll the luxurious bedroll from inventory near the site.
+        var site = pawn.mindState?.duty?.focus.Thing as Building_ImperialCivicSite;
+        MinifiedThing invBedroll = Building_ImperialCivicSite.FindMinifiedBedrollInInventory(pawn);
+        JobDef deployDef = ImperialLogisticsUtility.CivicDeployBedrollJobDef;
+        if (site != null && invBedroll != null && deployDef != null &&
+            site.TryFindBedrollCampSpot(pawn, out IntVec3 campCell, out Rot4 campRot))
+        {
+            Job deployJob = JobMaker.MakeJob(deployDef, campCell, site);
+            deployJob.count = campRot.AsInt;
+            return deployJob;
+        }
+
+        // 3. Fallback: sleep on the ground near current position if bedroll was lost.
+        if (CellFinder.TryRandomClosewalkCellNear(
+                pawn.Position, pawn.Map, 6, out IntVec3 spot,
+                c => !c.IsForbidden(pawn) && !c.GetTerrain(pawn.Map).avoidWander && pawn.CanReserve(c)))
+        {
+            return JobMaker.MakeJob(JobDefOf.LayDown, spot);
+        }
+
+        return null;
+    }
+}
+
+public sealed class JobGiver_ImperialCivicRelax : ThinkNode_JobGiver
+{
+    private const int RelaxExpiryTicks = 1200;
+    private static JobDef socialRelaxJobDef;
+
+    protected override Job TryGiveJob(Pawn pawn)
+    {
+        if (pawn?.Map == null)
+            return null;
+
+        JobDef relaxDef = socialRelaxJobDef ??= DefDatabase<JobDef>.GetNamedSilentFail("SocialRelax");
+        if (relaxDef == null)
+            return null;
+
+        float skyGlow = pawn.Map.skyManager?.CurSkyGlow ?? 1f;
+        if (ImperialCivicRules.IsDaylightForWork(skyGlow))
+            return null;
+
+        List<CompGatherSpot> spots = pawn.Map.gatherSpotLister?.activeSpots;
+        if (spots == null || spots.Count == 0)
+            return null;
+
+        Thing bestSpot = null;
+        Thing bestChair = null;
+        int bestDistSq = int.MaxValue;
+
+        for (int i = 0; i < spots.Count; i++)
+        {
+            Thing parent = spots[i]?.parent;
+            if (parent == null || parent.Destroyed || !parent.Spawned)
+                continue;
+            if (parent.Fogged() || parent.HostileTo(pawn) || parent.IsForbidden(Faction.OfPlayer))
+                continue;
+            if (!parent.IsSociallyProper(pawn) || !parent.IsPoliticallyProper(pawn))
+                continue;
+            if (!pawn.CanReach(parent, PathEndMode.Touch, Danger.None))
+                continue;
+
+            Thing chair = FindChairForGatherSpot(parent, pawn);
+            if (chair == null)
+                continue;
+
+            int distSq = (parent.Position - pawn.Position).LengthHorizontalSquared;
+            // Prefer dining tables so Imperial engineers sit at the colony's tables.
+            if (parent.def.surfaceType == SurfaceType.Eat)
+                distSq /= 2;
+
+            if (distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                bestSpot = parent;
+                bestChair = chair;
+            }
+        }
+
+        if (bestSpot == null || bestChair == null)
+            return null;
+
+        Job job = JobMaker.MakeJob(relaxDef, bestSpot, bestChair);
+        job.doUntilGatheringEnded = true;
+        job.expiryInterval = RelaxExpiryTicks;
+        job.checkOverrideOnExpire = true;
+        return job;
+    }
+
+    private static Thing FindChairForGatherSpot(Thing gatherSpot, Pawn pawn)
+    {
+        Map map = gatherSpot.Map;
+        if (map == null)
+            return null;
+
+        if (gatherSpot.def.surfaceType == SurfaceType.Eat)
+        {
+            foreach (IntVec3 adj in GenAdj.CellsAdjacentCardinal(gatherSpot))
+            {
+                if (!adj.InBounds(map))
+                    continue;
+                Building edifice = adj.GetEdifice(map);
+                if (IsUsableChair(edifice, pawn))
+                    return edifice;
+            }
+            return null;
+        }
+
+        int numCells = GenRadial.NumCellsInRadius(3.9f);
+        for (int i = 1; i < numCells; i++)
+        {
+            IntVec3 c = gatherSpot.Position + GenRadial.RadialPattern[i];
+            if (!c.InBounds(map))
+                continue;
+            Building edifice = c.GetEdifice(map);
+            if (IsUsableChair(edifice, pawn))
+                return edifice;
+        }
+        return null;
+    }
+
+    private static bool IsUsableChair(Building chair, Pawn pawn)
+    {
+        if (chair == null || chair.Destroyed || !chair.Spawned)
+            return false;
+        if (chair.def.building == null || !chair.def.building.isSittable)
+            return false;
+        if (chair.HostileTo(pawn) || chair.IsBurning() || chair.IsForbidden(Faction.OfPlayer))
+            return false;
+        if (!chair.IsSociallyProper(pawn) || !pawn.CanReserve(chair))
+            return false;
+        if (!Toils_Ingest.TryFindFreeSittingSpotOnThing(chair, pawn, out IntVec3 spot))
+            return false;
+        return pawn.CanReach(spot, PathEndMode.OnCell, Danger.None);
+    }
+}
+
+public sealed class JobDriver_ImperialCivicDeployBedroll : JobDriver
+{
+    private const TargetIndex CellInd = TargetIndex.A;
+    private const TargetIndex SiteInd = TargetIndex.B;
+    private const int DeployDurationTicks = 45;
+
+    private Building_ImperialCivicSite Site =>
+        job.targetB.Thing as Building_ImperialCivicSite;
+
+    private Rot4 BedRot => new Rot4(job.count);
+
+    public override bool TryMakePreToilReservations(bool errorOnFailed)
+    {
+        if (ThingDefOf.Bedroll == null)
+            return false;
+        CellRect rect = GenAdj.OccupiedRect(job.targetA.Cell, BedRot, ThingDefOf.Bedroll.size);
+        foreach (IntVec3 c in rect)
+        {
+            if (!pawn.Reserve(c, job, 1, -1, null, errorOnFailed))
+                return false;
+        }
+        return true;
+    }
+
+    protected override IEnumerable<Toil> MakeNewToils()
+    {
+        this.FailOn(() => Building_ImperialCivicSite.FindMinifiedBedrollInInventory(pawn) == null);
+
+        yield return Toils_Goto.GotoCell(CellInd, PathEndMode.Touch);
+
+        Toil unroll = Toils_General.Wait(DeployDurationTicks, CellInd)
+            .WithProgressBarToilDelay(CellInd);
+        unroll.handlingFacing = true;
+        yield return unroll;
+
+        Toil spawn = ToilMaker.MakeToil("SpawnImperialBedroll");
+        spawn.initAction = () =>
+        {
+            MinifiedThing minified = Building_ImperialCivicSite.FindMinifiedBedrollInInventory(pawn);
+            if (minified == null || minified.InnerThing is not Building_Bed bed)
+            {
+                EndJobWith(JobCondition.Incompletable);
+                return;
+            }
+
+            IntVec3 cell = job.targetA.Cell;
+            Rot4 rot = BedRot;
+            if (!cell.InBounds(Map))
+            {
+                EndJobWith(JobCondition.Incompletable);
+                return;
+            }
+
+            minified.InnerThing = null;
+            pawn.inventory.innerContainer.Remove(minified);
+            minified.Destroy(DestroyMode.Vanish);
+
+            if (pawn.Faction != null)
+                bed.SetFaction(pawn.Faction);
+
+            GenSpawn.Spawn(bed, cell, Map, rot, WipeMode.Vanish);
+            Site?.RegisterDeployedBedroll(bed);
+        };
+        spawn.defaultCompleteMode = ToilCompleteMode.Instant;
+        yield return spawn;
+    }
+}
+
 public sealed class JobDriver_ImperialCivicHaul : JobDriver
 {
     private const TargetIndex SupplyInd = TargetIndex.A;
@@ -1578,7 +2075,10 @@ public sealed class JobDriver_ImperialCivicHaul : JobDriver
         this.FailOnDestroyedOrNull(SiteInd);
         this.FailOn(() => Site == null || Site.State != ImperialConstructionState.UnderConstruction);
 
-        yield return Toils_Goto.GotoThing(SupplyInd, PathEndMode.ClosestTouch);
+        Toil gotoSupply = Toils_Goto.GotoThing(SupplyInd, PathEndMode.ClosestTouch);
+        gotoSupply.FailOn(() =>
+            Map?.skyManager != null && !ImperialCivicRules.IsDaylightForWork(Map.skyManager.CurSkyGlow));
+        yield return gotoSupply;
         yield return Toils_Haul.StartCarryThing(SupplyInd, putRemainderInQueue: false, subtractNumTakenFromJobCount: true);
         yield return Toils_Goto.GotoThing(SiteInd, PathEndMode.Touch);
 
@@ -1617,6 +2117,8 @@ public sealed class JobDriver_ImperialCivicBuildStep : JobDriver
         {
             Building_ImperialCivicSite s = Site;
             if (s == null || s.State != ImperialConstructionState.UnderConstruction || !s.AllMaterialsDelivered)
+                return true;
+            if (Map?.skyManager != null && !ImperialCivicRules.IsDaylightForWork(Map.skyManager.CurSkyGlow))
                 return true;
             CivicBuildStepState st = s.GetStep(StepIndex);
             return st == null || st.completed;

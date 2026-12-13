@@ -17,7 +17,11 @@
     <defName>PoluxKeeper_ImperialCivicConstruct</defName>
     <thinkNode Class="ThinkNode_Priority">
       <subNodes>
+        <li Class="JobGiver_SeekSafeTemperature" />
+        <li Class="BetterRimworlds.PoluxKeeper.JobGiver_ImperialCivicGetFood" />
+        <li Class="BetterRimworlds.PoluxKeeper.JobGiver_ImperialCivicSleep" />
         <li Class="BetterRimworlds.PoluxKeeper.JobGiver_ImperialCivicConstruct" />
+        <li Class="BetterRimworlds.PoluxKeeper.JobGiver_ImperialCivicRelax" />
         <li Class="JobGiver_WanderNearDutyLocation">
           <wanderRadius>12</wanderRadius>
         </li>
