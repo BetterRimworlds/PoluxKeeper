@@ -700,14 +700,48 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
         record.charterDropped = true;
 
         int threshold = GetCivicThresholdForMap(map);
+        TaggedString grantBody = "PoluxKeeper_ImperialCivic_LetterGrantBody".Translate(
+            origin.LabelCap, record.cumulativeShippedPacks, threshold);
+        LookTargets lookTargets = new LookTargets(dropSpot, map);
+
         Find.LetterStack.ReceiveLetter(
             "PoluxKeeper_ImperialCivic_LetterGrantTitle".Translate(),
-            "PoluxKeeper_ImperialCivic_LetterGrantBody".Translate(
-                origin.LabelCap, record.cumulativeShippedPacks, threshold),
+            grantBody,
             LetterDefOf.PositiveEvent,
-            new LookTargets(dropSpot, map));
+            lookTargets);
+
+        PresentCivicGrantAnnouncement(grantBody, dropSpot, map);
 
         return true;
+    }
+
+    private static void PresentCivicGrantAnnouncement(TaggedString body, IntVec3 dropSpot, Map map)
+    {
+        Find.TickManager?.Pause();
+        if (Find.WindowStack == null)
+            return;
+
+        var dialog = new Dialog_MessageBox(
+            text: body,
+            buttonAText: "PoluxKeeper_ImperialCivic_DialogAccept".Translate(),
+            buttonAAction: null,
+            buttonBText: "PoluxKeeper_ImperialCivic_DialogJump".Translate(),
+            buttonBAction: () =>
+            {
+                if (map != null && dropSpot.IsValid && dropSpot.InBounds(map))
+                {
+                    CameraJumper.TryJump(dropSpot, map);
+                }
+            },
+            title: "PoluxKeeper_ImperialCivic_DialogGrantTitle".Translate())
+        {
+            forcePause = true,
+            absorbInputAroundWindow = true,
+            closeOnClickedOutside = false,
+            interactionDelay = 0.75f
+        };
+
+        Find.WindowStack.Add(dialog);
     }
 
     private static void AwardSurvivalMealsForDelivery(
