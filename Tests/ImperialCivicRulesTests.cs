@@ -12,34 +12,34 @@ static class ImperialCivicRulesTests
 
     public static void Run()
     {
-        // 1. 5-Tier Milestone threshold math (15% / 22% / 30% / 40% / 50%, capped at 250x250)
+        // 1. 5-Tier Milestone threshold math (15% / 22% / 30% / 50% / 66%, capped at 250x250)
         Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.MessHall) == 1563, "250x250 Tier 1 = 1,563");
         Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.PowerAndLighting) == 2292, "250x250 Tier 2 = 2,292");
         Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.Library) == 3125, "250x250 Tier 3 = 3,125");
-        Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.GameRoom) == 4167, "250x250 Tier 4 = 4,167");
-        Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.MovieRoom) == 5209, "250x250 Tier 5 = 5,209");
+        Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.GameRoom) == 5209, "250x250 Tier 4 = 5,209");
+        Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.MovieRoom) == 6875, "250x250 Tier 5 = 6,875");
 
         Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.MessHall) == 1000, "200x200 Tier 1 = 1,000");
         Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.PowerAndLighting) == 1467, "200x200 Tier 2 = 1,467");
         Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.Library) == 2000, "200x200 Tier 3 = 2,000");
-        Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.GameRoom) == 2667, "200x200 Tier 4 = 2,667");
-        Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.MovieRoom) == 3334, "200x200 Tier 5 = 3,334");
+        Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.GameRoom) == 3334, "200x200 Tier 4 = 3,334");
+        Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.MovieRoom) == 4400, "200x200 Tier 5 = 4,400");
 
         Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.MessHall) == 563, "150x150 Tier 1 = 563");
         Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.PowerAndLighting) == 825, "150x150 Tier 2 = 825");
         Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.Library) == 1125, "150x150 Tier 3 = 1,125");
-        Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.GameRoom) == 1500, "150x150 Tier 4 = 1,500");
-        Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.MovieRoom) == 1875, "150x150 Tier 5 = 1,875");
+        Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.GameRoom) == 1875, "150x150 Tier 4 = 1,875");
+        Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.MovieRoom) == 2475, "150x150 Tier 5 = 2,475");
 
         Check(ImperialCivicRules.ComputeMilestoneThreshold(275 * 275) == 1563, "275x275 Tier 1 caps at 1,563");
-        Check(ImperialCivicRules.ComputeTierThreshold(325 * 325, CivicTier.MovieRoom) == 5209, "325x325 Tier 5 caps at 5,209");
+        Check(ImperialCivicRules.ComputeTierThreshold(325 * 325, CivicTier.MovieRoom) == 6875, "325x325 Tier 5 caps at 6,875");
 
         Check(ImperialCivicRules.ComputeUnlockedTier(1562, 250 * 250) == CivicTier.None, "1562 -> None");
         Check(ImperialCivicRules.ComputeUnlockedTier(1563, 250 * 250) == CivicTier.MessHall, "1563 -> Tier 1");
         Check(ImperialCivicRules.ComputeUnlockedTier(2292, 250 * 250) == CivicTier.PowerAndLighting, "2292 -> Tier 2");
         Check(ImperialCivicRules.ComputeUnlockedTier(3125, 250 * 250) == CivicTier.Library, "3125 -> Tier 3");
-        Check(ImperialCivicRules.ComputeUnlockedTier(4167, 250 * 250) == CivicTier.GameRoom, "4167 -> Tier 4");
-        Check(ImperialCivicRules.ComputeUnlockedTier(5209, 250 * 250) == CivicTier.MovieRoom, "5209 -> Tier 5");
+        Check(ImperialCivicRules.ComputeUnlockedTier(5209, 250 * 250) == CivicTier.GameRoom, "5209 -> Tier 4");
+        Check(ImperialCivicRules.ComputeUnlockedTier(6875, 250 * 250) == CivicTier.MovieRoom, "6875 -> Tier 5");
         Check(ImperialCivicRules.GetNextTier(CivicTier.None) == CivicTier.MessHall, "Next(None) -> MessHall");
         Check(ImperialCivicRules.GetNextTier(CivicTier.GameRoom) == CivicTier.MovieRoom, "Next(GameRoom) -> MovieRoom");
         Check(ImperialCivicRules.GetNextTier(CivicTier.MovieRoom) == CivicTier.None, "Next(MovieRoom) -> None");
