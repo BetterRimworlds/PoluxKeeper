@@ -18,12 +18,6 @@ namespace BetterRimworlds.PoluxKeeper;
 
 public sealed class PollutionHudMapComponent : MapComponent
 {
-    private const float RightMargin = 0f;
-    private const float TopMargin = 0f;
-    private const float HorizontalPadding = 10f;
-    private const float VerticalPadding = 4f;
-
-    private static readonly Color BackdropColor = new Color(0f, 0f, 0f, 0.58f);
     private static readonly Color VerdantGreen = new Color(0.20f, 0.95f, 0.35f);
     private static readonly Color OrangeColor = new Color(1.00f, 0.60f, 0.10f);
     private static readonly Color RedColor = new Color(1.00f, 0.22f, 0.22f);
@@ -37,36 +31,41 @@ public sealed class PollutionHudMapComponent : MapComponent
 
     public PollutionHudMapComponent(Map map) : base(map) { }
 
-    public override void MapComponentOnGUI()
+    internal static bool WantsHud()
     {
-        if (Event.current.type != EventType.Repaint ||
+        if (Current.ProgramState != ProgramState.Playing ||
             !ModsConfig.BiotechActive ||
             PoluxKeeper.Settings == null ||
             !PoluxKeeper.Settings.showPollutionHud ||
-            Find.CurrentMap != map ||
             WorldRendererUtility.WorldRendered ||
-            Find.ScreenshotModeHandler?.Active == true ||
-            map?.pollutionGrid == null)
+            Find.ScreenshotModeHandler?.Active == true)
         {
+            return false;
+        }
+
+        Map current = Find.CurrentMap;
+        if (current?.pollutionGrid == null || current.Area <= 0)
+            return false;
+
+        return current.pollutionGrid.TotalPollution > 0;
+    }
+
+    public override void MapComponentOnGUI()
+    {
+        if (!WantsHud() || Find.CurrentMap != map)
+        {
+            if (Find.CurrentMap == map)
+                PollutionHudWindow.Dismiss();
             return;
         }
 
         int total = map.Area;
-        if (total <= 0)
-            return;
-
         int polluted = map.pollutionGrid.TotalPollution;
-        if (polluted <= 0)
-            return;
-
         GameFont oldFont = Text.Font;
-        TextAnchor oldAnchor = Text.Anchor;
         bool oldWordWrap = Text.WordWrap;
-        Color oldColor = GUI.color;
         try
         {
             Text.Font = GameFont.Medium;
-            Text.Anchor = TextAnchor.MiddleRight;
             Text.WordWrap = false;
 
             if (polluted != cachedPolluted || total != cachedTotal)
@@ -81,31 +80,14 @@ public sealed class PollutionHudMapComponent : MapComponent
                 cachedSize = Text.CalcSize(cachedLabel);
                 cachedColor = ColorForRatio(ratio);
             }
-
-            float boxWidth = cachedSize.x + HorizontalPadding * 2f;
-            float boxHeight = cachedSize.y + VerticalPadding * 2f;
-            Rect boxRect = new Rect(
-                UI.screenWidth - RightMargin - boxWidth,
-                TopMargin,
-                boxWidth,
-                boxHeight);
-            Rect labelRect = new Rect(
-                boxRect.x + HorizontalPadding,
-                boxRect.y + VerticalPadding,
-                cachedSize.x,
-                cachedSize.y);
-
-            Widgets.DrawBoxSolid(boxRect, BackdropColor);
-            GUI.color = cachedColor;
-            Widgets.Label(labelRect, cachedLabel);
         }
         finally
         {
             Text.Font = oldFont;
-            Text.Anchor = oldAnchor;
             Text.WordWrap = oldWordWrap;
-            GUI.color = oldColor;
         }
+
+        PollutionHudWindow.Present(cachedLabel, cachedColor, cachedSize);
     }
 
     internal static Color ColorForRatio(float ratio)

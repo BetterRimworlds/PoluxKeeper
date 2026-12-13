@@ -18,6 +18,9 @@ public class Settings : ModSettings
 {
     public bool showFarZoomMarkers = false;
     public bool showPollutionHud = true;
+    public bool pollutionHudPositionSet;
+    public float pollutionHudAnchorX;
+    public float pollutionHudAnchorY;
     public bool showTerraformerTendrils = true;
     public bool enableBiomeTransition = true;
     public bool clearPollutionAreaInPoluxRadius = true;
@@ -31,6 +34,11 @@ public class Settings : ModSettings
     {
         Scribe_Values.Look(ref showFarZoomMarkers, "brw.BetterRimworlds.PoluxKeeper.showFarZoomMarkers", false);
         Scribe_Values.Look(ref showPollutionHud, "brw.BetterRimworlds.PoluxKeeper.showPollutionHud", true);
+        Scribe_Values.Look(ref pollutionHudPositionSet, "brw.BetterRimworlds.PoluxKeeper.pollutionHudPositionSet", false);
+        Scribe_Values.Look(ref pollutionHudAnchorX, "brw.BetterRimworlds.PoluxKeeper.pollutionHudAnchorX", 0f);
+        Scribe_Values.Look(ref pollutionHudAnchorY, "brw.BetterRimworlds.PoluxKeeper.pollutionHudAnchorY", 0f);
+        if (float.IsNaN(pollutionHudAnchorX) || float.IsNaN(pollutionHudAnchorY))
+            pollutionHudPositionSet = false;
         Scribe_Values.Look(ref showTerraformerTendrils, "brw.BetterRimworlds.PoluxKeeper.showTerraformerTendrils", true);
         Scribe_Values.Look(ref enableBiomeTransition, "brw.BetterRimworlds.PoluxKeeper.enableBiomeTransition", true);
         Scribe_Values.Look(ref clearPollutionAreaInPoluxRadius, "brw.BetterRimworlds.PoluxKeeper.clearPollutionAreaInPoluxRadius", true);
@@ -78,5 +86,21 @@ public class Settings : ModSettings
 
         listing_Standard.End();
 
+    }
+
+    public bool TryGetPollutionHudAnchor(out Vector2 anchor)
+    {
+        anchor = new Vector2(pollutionHudAnchorX, pollutionHudAnchorY);
+        return pollutionHudPositionSet;
+    }
+
+    public void RememberPollutionHudAnchor(Vector2 topLeft)
+    {
+        if (UI.screenWidth <= 0 || UI.screenHeight <= 0)
+            return;
+
+        pollutionHudPositionSet = true;
+        pollutionHudAnchorX = topLeft.x / UI.screenWidth;
+        pollutionHudAnchorY = topLeft.y / UI.screenHeight;
     }
 }
