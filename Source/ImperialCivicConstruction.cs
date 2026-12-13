@@ -646,6 +646,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 return;
             }
 
+            RelocateOutdoorBedrollsToInventoryIfIndoorAvailable();
+
             if (!AllMaterialsDelivered && now >= nextActionTick)
             {
                 int needSteel = Mathf.Max(0, MissingSteel - CountTrackedSupply(ThingDefOf.Steel));
@@ -953,8 +955,21 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         EnsureFootprintCache();
         IntVec2 bedSize = ThingDefOf.Bedroll.size;
-        int maxCells = GenRadial.NumCellsInRadius(30f);
 
+        // Build sets of Civic Center floor cells and cells reserved for walls/doors/furniture
+        // so bedrolls sit cleanly on open interior walkways and never collide with construction.
+        CollectCivicBedrollCells(out List<IntVec3> floorCells, out HashSet<IntVec3> floorSet, out HashSet<IntVec3> reservedSet);
+
+        // Pass 1: Roofed open interior floor tiles of the Civic Center (warm & dry).
+        if (TryFindBedrollSpotOnCivicFloor(engineer, floorCells, floorSet, reservedSet, bedSize, requireRoofed: true, out cell, out rot))
+            return true;
+
+        // Pass 2: Open interior floor tiles of the Civic Center (even before roofing completes).
+        if (TryFindBedrollSpotOnCivicFloor(engineer, floorCells, floorSet, reservedSet, bedSize, requireRoofed: false, out cell, out rot))
+            return true;
+
+        // Pass 3: Fallback outside the compound footprint if no open interior floor cells exist.
+        int maxCells = GenRadial.NumCellsInRadius(30f);
         for (int i = 1; i < maxCells; i++)
         {
             IntVec3 c = Position + GenRadial.RadialPattern[i];
@@ -964,10 +979,10 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 continue;
 
             Rot4 candidateRot = (i & 1) == 0 ? Rot4.South : Rot4.East;
-            if (!IsValidBedrollPlacement(engineer, c, candidateRot, bedSize))
+            if (!IsValidBedrollPlacement(engineer, c, candidateRot, bedSize, allowInsideFootprint: false))
             {
                 candidateRot = candidateRot == Rot4.South ? Rot4.East : Rot4.South;
-                if (!IsValidBedrollPlacement(engineer, c, candidateRot, bedSize))
+                if (!IsValidBedrollPlacement(engineer, c, candidateRot, bedSize, allowInsideFootprint: false))
                     continue;
             }
 
@@ -978,20 +993,130 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         return false;
     }
 
-    private bool IsValidBedrollPlacement(Pawn engineer, IntVec3 origin, Rot4 rot, IntVec2 bedSize)
+    private void CollectCivicBedrollCells(
+        out List<IntVec3> floorCells,
+        out HashSet<IntVec3> floorSet,
+        out HashSet<IntVec3> reservedSet)
+    {
+        floorCells = new List<IntVec3>();
+        floorSet = new HashSet<IntVec3>();
+        reservedSet = new HashSet<IntVec3>();
+        if (steps == null || Map == null)
+            return;
+
+        for (int i = 0; i < steps.Count; i++)
+        {
+            CivicBuildStepState s = steps[i];
+            if (s == null)
+                continue;
+
+            if (s.phase == CivicBuildPhase.Floor)
+            {
+                IntVec3 c = StepCell(s);
+                if (c.InBounds(Map) && floorSet.Add(c))
+                    floorCells.Add(c);
+            }
+            else if (s.phase == CivicBuildPhase.Structure || s.phase == CivicBuildPhase.Furniture)
+            {
+                List<(int Dx, int Dz)> occ = ImperialCivicLayoutPlanner.GetOccupiedCells(s.ToBlueprintStep());
+                for (int j = 0; j < occ.Count; j++)
+                {
+                    IntVec3 c = Position + new IntVec3(occ[j].Dx, 0, occ[j].Dz);
+                    if (c.InBounds(Map))
+                        reservedSet.Add(c);
+                }
+            }
+        }
+    }
+
+    private bool TryFindBedrollSpotOnCivicFloor(
+        Pawn engineer,
+        List<IntVec3> floorCells,
+        HashSet<IntVec3> floorSet,
+        HashSet<IntVec3> reservedSet,
+        IntVec2 bedSize,
+        bool requireRoofed,
+        out IntVec3 bestCell,
+        out Rot4 bestRot)
+    {
+        bestCell = IntVec3.Invalid;
+        bestRot = Rot4.South;
+        if (floorCells.Count == 0)
+            return false;
+
+        int bestDistSq = int.MaxValue;
+        for (int i = 0; i < floorCells.Count; i++)
+        {
+            IntVec3 c = floorCells[i];
+            if (reservedSet.Contains(c))
+                continue;
+            if (requireRoofed && !c.Roofed(Map))
+                continue;
+
+            int distSq = (c - engineer.Position).LengthHorizontalSquared;
+            if (distSq >= bestDistSq)
+                continue;
+
+            Rot4 candidateRot = (i & 1) == 0 ? Rot4.South : Rot4.East;
+            bool ok = IsValidCivicFloorBedrollPlacement(engineer, c, candidateRot, bedSize, floorSet, reservedSet, requireRoofed);
+            if (!ok)
+            {
+                candidateRot = candidateRot == Rot4.South ? Rot4.East : Rot4.South;
+                ok = IsValidCivicFloorBedrollPlacement(engineer, c, candidateRot, bedSize, floorSet, reservedSet, requireRoofed);
+            }
+
+            if (ok)
+            {
+                bestDistSq = distSq;
+                bestCell = c;
+                bestRot = candidateRot;
+            }
+        }
+        return bestCell.IsValid;
+    }
+
+    private bool IsValidCivicFloorBedrollPlacement(
+        Pawn engineer,
+        IntVec3 origin,
+        Rot4 rot,
+        IntVec2 bedSize,
+        HashSet<IntVec3> floorSet,
+        HashSet<IntVec3> reservedSet,
+        bool requireRoofed)
+    {
+        CellRect rect = GenAdj.OccupiedRect(origin, rot, bedSize);
+        foreach (IntVec3 c in rect)
+        {
+            if (!floorSet.Contains(c) || reservedSet.Contains(c))
+                return false;
+            if (requireRoofed && !c.Roofed(Map))
+                return false;
+        }
+        return IsValidBedrollPlacement(engineer, origin, rot, bedSize, allowInsideFootprint: true);
+    }
+
+    private bool IsValidBedrollPlacement(
+        Pawn engineer,
+        IntVec3 origin,
+        Rot4 rot,
+        IntVec2 bedSize,
+        bool allowInsideFootprint)
     {
         CellRect rect = GenAdj.OccupiedRect(origin, rot, bedSize);
         foreach (IntVec3 c in rect)
         {
             if (!c.InBounds(Map) || c.Fogged(Map) || !c.Standable(Map))
                 return false;
-            if (cachedFootprintSet != null && cachedFootprintSet.Contains(c))
+            if (!allowInsideFootprint && cachedFootprintSet != null && cachedFootprintSet.Contains(c))
                 return false;
             if (c.IsInPrisonCell(Map))
                 return false;
-            Room room = c.GetRoom(Map);
-            if (room != null && !room.PsychologicallyOutdoors && room.Role == RoomRoleDefOf.Bedroom)
-                return false;
+            if (!allowInsideFootprint)
+            {
+                Room room = c.GetRoom(Map);
+                if (room != null && !room.PsychologicallyOutdoors && room.Role == RoomRoleDefOf.Bedroom)
+                    return false;
+            }
             if (c.GetFirstBuilding(Map) != null ||
                 c.GetFirstThing<Blueprint>(Map) != null ||
                 c.GetFirstThing<Frame>(Map) != null ||
@@ -1003,6 +1128,46 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 return false;
         }
         return true;
+    }
+
+    public void RelocateOutdoorBedrollsToInventoryIfIndoorAvailable()
+    {
+        if (Map == null || deployedBedrolls == null || deployedBedrolls.Count == 0)
+            return;
+
+        EnsureFootprintCache();
+        for (int i = deployedBedrolls.Count - 1; i >= 0; i--)
+        {
+            Building_Bed bed = deployedBedrolls[i];
+            if (bed == null || bed.Destroyed || !bed.Spawned)
+            {
+                deployedBedrolls.RemoveAt(i);
+                continue;
+            }
+            if (bed.AnyOccupants)
+                continue;
+
+            bool insideCivic = cachedFootprintSet != null && cachedFootprintSet.Contains(bed.Position);
+            if (insideCivic)
+                continue;
+
+            Pawn receiver = FindEngineerWithoutInventoryBedroll();
+            if (receiver == null)
+                break;
+
+            MinifiedThing minified = bed.MakeMinified();
+            if (minified != null)
+            {
+                if (receiver.inventory.innerContainer.TryAdd(minified))
+                {
+                    deployedBedrolls.RemoveAt(i);
+                }
+                else
+                {
+                    minified.Destroy(DestroyMode.Vanish);
+                }
+            }
+        }
     }
 
     public void PackOrCleanupDeployedBedrolls()
@@ -2209,13 +2374,15 @@ public sealed class JobGiver_ImperialCivicSleep : ThinkNode_JobGiver
         if (!ImperialCivicRules.ShouldEngineerSleep(skyGlow, pawn.needs.rest.CurLevel))
             return null;
 
+        var site = pawn.mindState?.duty?.focus.Thing as Building_ImperialCivicSite;
+        site?.RelocateOutdoorBedrollsToInventoryIfIndoorAvailable();
+
         // 1. Sleep in an already-deployed Imperial bedroll if available.
         Building_Bed existingBed = RestUtility.FindBedFor(pawn);
         if (existingBed != null)
             return JobMaker.MakeJob(JobDefOf.LayDown, existingBed);
 
-        // 2. Otherwise, unroll the luxurious bedroll from inventory near the site.
-        var site = pawn.mindState?.duty?.focus.Thing as Building_ImperialCivicSite;
+        // 2. Otherwise, unroll the luxurious bedroll from inventory on the Civic Center tiles.
         MinifiedThing invBedroll = Building_ImperialCivicSite.FindMinifiedBedrollInInventory(pawn);
         JobDef deployDef = ImperialLogisticsUtility.CivicDeployBedrollJobDef;
         if (site != null && invBedroll != null && deployDef != null &&
