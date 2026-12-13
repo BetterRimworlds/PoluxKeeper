@@ -474,19 +474,32 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         requiredComponents = plan.TotalComponents;
         masterCraftsman = null;
 
-        state = ImperialConstructionState.AwaitingSupplies;
         resupplyAttempts = 0;
         crewDispatches = 0;
         statusDetail = string.Empty;
-        nextActionTick = Find.TickManager.TicksGame + ImperialCivicConstants.InitialDispatchDelayTicks;
         cachedOutlineCells = null;
         cachedFootprintSet = null;
 
-        Messages.Message(
-            "PoluxKeeper_ImperialCivic_SitePlaced".Translate(),
-            this,
-            MessageTypeDefOf.NeutralEvent,
-            historical: false);
+        if (IsSiteClear())
+        {
+            state = ImperialConstructionState.AwaitingSupplies;
+            nextActionTick = Find.TickManager.TicksGame + ImperialCivicConstants.InitialDispatchDelayTicks;
+            Messages.Message(
+                "PoluxKeeper_ImperialCivic_SitePlaced".Translate(),
+                this,
+                MessageTypeDefOf.NeutralEvent,
+                historical: false);
+        }
+        else
+        {
+            state = ImperialConstructionState.AwaitingSiteClear;
+            nextActionTick = Find.TickManager.TicksGame;
+            Messages.Message(
+                "PoluxKeeper_ImperialCivic_SitePlacedNeedsClear".Translate(),
+                this,
+                MessageTypeDefOf.NeutralEvent,
+                historical: false);
+        }
     }
 
     private static float ResolveVanillaWorkToBuild(CivicBlueprintStep step)
@@ -581,7 +594,16 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         if (state == ImperialConstructionState.Blocked)
         {
-            state = ImperialConstructionState.UnderConstruction;
+            if (!HasConstructionStarted)
+            {
+                state = IsSiteClear()
+                    ? ImperialConstructionState.AwaitingSupplies
+                    : ImperialConstructionState.AwaitingSiteClear;
+            }
+            else
+            {
+                state = ImperialConstructionState.UnderConstruction;
+            }
             statusDetail = string.Empty;
         }
 
@@ -591,6 +613,21 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         if (state == ImperialConstructionState.Requested)
         {
             InitializeSite(colonistCount, originRotation);
+            return;
+        }
+
+        if (state == ImperialConstructionState.AwaitingSiteClear)
+        {
+            if (IsSiteClear())
+            {
+                state = ImperialConstructionState.AwaitingSupplies;
+                nextActionTick = now + ImperialCivicConstants.InitialDispatchDelayTicks;
+                Messages.Message(
+                    "PoluxKeeper_ImperialCivic_SiteCleared".Translate(),
+                    this,
+                    MessageTypeDefOf.PositiveEvent,
+                    historical: false);
+            }
             return;
         }
 
@@ -1295,6 +1332,76 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         }
     }
 
+    public void CountSiteObstructions(out int plants, out int items, out int structures)
+    {
+        plants = 0;
+        items = 0;
+        structures = 0;
+        if (!Spawned || Destroyed || Map == null)
+            return;
+
+        EnsureFootprintCache();
+        if (cachedOutlineCells == null)
+            return;
+
+        var counted = new HashSet<Thing>();
+        for (int i = 0; i < cachedOutlineCells.Count; i++)
+        {
+            IntVec3 c = cachedOutlineCells[i];
+            if (!c.InBounds(Map))
+                continue;
+            List<Thing> things = c.GetThingList(Map);
+            for (int j = 0; j < things.Count; j++)
+            {
+                Thing t = things[j];
+                if (t == null || t == this || t.Destroyed || !t.Spawned || !counted.Add(t))
+                    continue;
+
+                if (t is Plant)
+                {
+                    plants++;
+                }
+                else if (t.def.category == ThingCategory.Item && !IsTrackedImperialSupply(t))
+                {
+                    items++;
+                }
+                else if (t is Building || t is Blueprint || t is Frame)
+                {
+                    structures++;
+                }
+            }
+        }
+    }
+
+    public bool IsSiteClear()
+    {
+        CountSiteObstructions(out int plants, out int items, out int structures);
+        return ImperialCivicRules.IsSiteClearForImperialArrival(plants, items, structures);
+    }
+
+    public IEnumerable<Plant> GetPlantsBlockingFootprint()
+    {
+        if (!Spawned || Destroyed || Map == null || state != ImperialConstructionState.AwaitingSiteClear)
+            yield break;
+
+        EnsureFootprintCache();
+        if (cachedOutlineCells == null)
+            yield break;
+
+        for (int i = 0; i < cachedOutlineCells.Count; i++)
+        {
+            IntVec3 c = cachedOutlineCells[i];
+            if (!c.InBounds(Map))
+                continue;
+            List<Thing> things = c.GetThingList(Map);
+            for (int j = 0; j < things.Count; j++)
+            {
+                if (things[j] is Plant plant && !plant.Destroyed && plant.Spawned)
+                    yield return plant;
+            }
+        }
+    }
+
     public IEnumerable<Thing> GetItemsBlockingFootprint()
     {
         if (!Spawned || Destroyed || Map == null ||
@@ -1667,6 +1774,24 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         sb.AppendLine("PoluxKeeper_ImperialConst_State".Translate(state.ToString()));
 
+        if (state == ImperialConstructionState.AwaitingSiteClear)
+        {
+            sb.AppendLine("PoluxKeeper_ImperialCivic_SiteClearRequired".Translate());
+            CountSiteObstructions(out int plants, out int items, out int structures);
+            var parts = new List<string>(3);
+            if (plants > 0)
+                parts.Add("PoluxKeeper_ImperialCivic_SiteClearPlants".Translate(plants).ToString());
+            if (items > 0)
+                parts.Add("PoluxKeeper_ImperialCivic_SiteClearItems".Translate(items).ToString());
+            if (structures > 0)
+                parts.Add("PoluxKeeper_ImperialCivic_SiteClearStructures".Translate(structures).ToString());
+            if (parts.Count > 0)
+                sb.AppendLine("PoluxKeeper_ImperialCivic_SiteClearRemaining".Translate(string.Join(", ", parts)));
+            if (!string.IsNullOrEmpty(statusDetail))
+                sb.AppendLine(statusDetail);
+            return sb.ToString().TrimEnd();
+        }
+
         CivicBuildPhase? phase = GetActivePhase();
         if (phase.HasValue)
         {
@@ -1732,7 +1857,9 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                     resupplyAttempts = 0;
                     crewDispatches = 0;
                     statusDetail = string.Empty;
-                    state = ImperialConstructionState.AwaitingSupplies;
+                    state = !HasConstructionStarted && !IsSiteClear()
+                        ? ImperialConstructionState.AwaitingSiteClear
+                        : ImperialConstructionState.AwaitingSupplies;
                     nextActionTick = Find.TickManager.TicksGame + 60;
                 }
             };
@@ -2380,9 +2507,9 @@ public sealed class WorkGiver_ClearImperialCivicSite : WorkGiver_Scanner
     {
         if (pawn?.Map == null || t == null || t.Destroyed || !t.Spawned || !t.def.EverHaulable)
             return false;
-        if (t.IsForbidden(pawn) || !pawn.CanReserve(t, 1, -1, null, forced))
+        if (t.IsBurning() || t.IsForbidden(pawn))
             return false;
-        if (!HaulAIUtility.PawnCanAutomaticallyHaulFast(pawn, t, forced))
+        if (!pawn.CanReserveAndReach(t, PathEndMode.ClosestTouch, pawn.NormalMaxDanger(), 1, -1, null, forced))
             return false;
 
         Building_ImperialCivicSite site = FindOwningSite(pawn.Map, t);
@@ -2424,5 +2551,95 @@ public sealed class WorkGiver_ClearImperialCivicSite : WorkGiver_Scanner
         job.haulMode = HaulMode.ToCellNonStorage;
         job.ignoreDesignations = true;
         return job;
+    }
+}
+
+// Standard PlantCutting WorkGiver so colonists proactively cut all plants (trees, bushes, grass)
+// inside an Imperial Civic Grant footprint while awaiting site preparation.
+public sealed class WorkGiver_CutPlantsImperialCivicSite : WorkGiver_Scanner
+{
+    public override PathEndMode PathEndMode => PathEndMode.Touch;
+
+    public override bool ShouldSkip(Pawn pawn, bool forced = false)
+    {
+        if (pawn?.Map == null || !ImperialLogisticsUtility.FeatureAvailable)
+            return true;
+        ThingDef siteDef = ImperialLogisticsUtility.CivicSiteDef;
+        if (siteDef == null)
+            return true;
+
+        List<Thing> sites = pawn.Map.listerThings.ThingsOfDef(siteDef);
+        for (int i = 0; i < sites.Count; i++)
+        {
+            if (sites[i] is Building_ImperialCivicSite site &&
+                !site.Destroyed &&
+                site.Spawned &&
+                site.State == ImperialConstructionState.AwaitingSiteClear)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public override IEnumerable<Thing> PotentialWorkThingsGlobal(Pawn pawn)
+    {
+        Map map = pawn?.Map;
+        ThingDef siteDef = ImperialLogisticsUtility.CivicSiteDef;
+        if (map == null || siteDef == null)
+            yield break;
+
+        List<Thing> sites = map.listerThings.ThingsOfDef(siteDef);
+        for (int i = 0; i < sites.Count; i++)
+        {
+            if (sites[i] is Building_ImperialCivicSite site &&
+                !site.Destroyed &&
+                site.Spawned &&
+                site.State == ImperialConstructionState.AwaitingSiteClear)
+            {
+                foreach (Plant plant in site.GetPlantsBlockingFootprint())
+                    yield return plant;
+            }
+        }
+    }
+
+    private static Building_ImperialCivicSite FindAwaitingClearSite(Map map, Thing plant)
+    {
+        ThingDef siteDef = ImperialLogisticsUtility.CivicSiteDef;
+        if (map == null || plant == null || siteDef == null)
+            return null;
+
+        List<Thing> sites = map.listerThings.ThingsOfDef(siteDef);
+        for (int i = 0; i < sites.Count; i++)
+        {
+            if (sites[i] is Building_ImperialCivicSite site &&
+                !site.Destroyed &&
+                site.Spawned &&
+                site.State == ImperialConstructionState.AwaitingSiteClear &&
+                site.IsInsideCompoundFootprint(plant.Position))
+            {
+                return site;
+            }
+        }
+        return null;
+    }
+
+    public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)
+    {
+        if (pawn?.Map == null || t is not Plant plant || plant.Destroyed || !plant.Spawned)
+            return false;
+        if (plant.IsBurning() || plant.IsForbidden(pawn))
+            return false;
+        if (!pawn.CanReserveAndReach(plant, PathEndMode.Touch, pawn.NormalMaxDanger(), 1, -1, null, forced))
+            return false;
+
+        return FindAwaitingClearSite(pawn.Map, plant) != null;
+    }
+
+    public override Job JobOnThing(Pawn pawn, Thing t, bool forced = false)
+    {
+        if (t is not Plant plant || plant.Destroyed || !plant.Spawned)
+            return null;
+        return JobMaker.MakeJob(JobDefOf.CutPlant, plant);
     }
 }

@@ -283,6 +283,18 @@ public static class ImperialCivicRules
             i += fabrics.Length;
         return fabrics[i];
     }
+
+    /// <summary>
+    /// Returns true only when the marked Civic Center footprint has been completely
+    /// cleared of plants, stone chunks/items, and blocking structures by colonists.
+    /// </summary>
+    public static bool IsSiteClearForImperialArrival(
+        int blockingPlants,
+        int blockingItems,
+        int blockingStructures)
+    {
+        return blockingPlants <= 0 && blockingItems <= 0 && blockingStructures <= 0;
+    }
 }
 
 public static class ImperialCivicLayoutPlanner

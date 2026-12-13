@@ -29,7 +29,8 @@ public enum ImperialConstructionState
     Commissioned = 3,
     Blocked = 4,
     FailedRecoverable = 5,
-    Cancelled = 6
+    Cancelled = 6,
+    AwaitingSiteClear = 7
 }
 
 public enum ImperialTerminalState
