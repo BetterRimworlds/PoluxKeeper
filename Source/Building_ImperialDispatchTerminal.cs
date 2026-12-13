@@ -326,16 +326,21 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
                 sb.AppendLine("PoluxKeeper_ImperialTerminal_ActiveShipments".Translate(active));
 
             ImperialCivicProgressRecord civic = logistics.GetCivicProgress(origin.ID);
-            if (civic != null && civic.charterAwarded)
+            int shipped = civic != null ? civic.cumulativeShippedPacks : 0;
+            CivicTier unlockedTier = ImperialCivicRules.ComputeUnlockedTier(shipped, Map.Area);
+            CivicTier nextTier = ImperialCivicRules.GetNextTier(unlockedTier);
+            if (nextTier == CivicTier.None)
             {
-                sb.AppendLine("PoluxKeeper_ImperialCivic_InspectAwarded".Translate());
+                sb.AppendLine("PoluxKeeper_ImperialCivic_InspectAllTiersAwarded".Translate());
             }
             else
             {
-                int shipped = civic != null ? civic.cumulativeShippedPacks : 0;
-                int threshold = ImperialLogisticsWorldComponent.GetCivicThresholdForMap(Map);
-                sb.AppendLine("PoluxKeeper_ImperialCivic_InspectProgress".Translate(
-                    shipped.ToString("N0"), threshold.ToString("N0")));
+                int threshold = ImperialLogisticsWorldComponent.GetCivicThresholdForMap(Map, nextTier);
+                sb.AppendLine("PoluxKeeper_ImperialCivic_InspectTierProgress".Translate(
+                    (int)nextTier,
+                    ImperialCivicConstructionUtility.TierLabel(nextTier),
+                    shipped.ToString("N0"),
+                    threshold.ToString("N0")));
             }
         }
 

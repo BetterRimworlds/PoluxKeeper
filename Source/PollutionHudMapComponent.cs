@@ -110,9 +110,12 @@ public sealed class PollutionHudMapComponent : MapComponent
         bool isPlayerSettlement = origin != null && origin.Faction == Faction.OfPlayer && !origin.Destroyed;
         ImperialLogisticsWorldComponent logistics = isPlayerSettlement ? ImperialLogisticsUtility.WorldLogistics : null;
         ImperialCivicProgressRecord civic = logistics != null ? logistics.GetCivicProgress(origin.ID) : null;
-        bool charterAwarded = civic != null && civic.charterAwarded;
+        int shipped = civic != null ? civic.cumulativeShippedPacks : 0;
+        CivicTier unlockedTier = ImperialCivicRules.ComputeUnlockedTier(shipped, total);
+        CivicTier nextTier = ImperialCivicRules.GetNextTier(unlockedTier);
+        bool allTiersUnlocked = nextTier == CivicTier.None;
 
-        if (!serviceOperational || !isPlayerSettlement || charterAwarded)
+        if (!serviceOperational || !isPlayerSettlement || allTiersUnlocked)
         {
             cachedCivicWithinReach = false;
             return;
@@ -132,8 +135,7 @@ public sealed class PollutionHudMapComponent : MapComponent
             return;
         }
 
-        int threshold = ImperialLogisticsWorldComponent.GetCivicThresholdForMap(map);
-        int shipped = civic != null ? civic.cumulativeShippedPacks : 0;
+        int threshold = ImperialLogisticsWorldComponent.GetCivicThresholdForMap(map, nextTier);
         int inTransit = logistics != null ? logistics.Ledger.ActivePacksFrom(origin.ID) : 0;
         Building_ImperialDispatchTerminal terminal = hasDispatch
             ? ImperialLogisticsUtility.FindDispatchTerminalOnMap(map)
@@ -144,7 +146,7 @@ public sealed class PollutionHudMapComponent : MapComponent
         bool withinReach = ImperialCivicRules.IsCivicCenterWithinReach(
             serviceOperational,
             isPlayerSettlement,
-            charterAwarded,
+            allTiersUnlocked,
             hasReceiving,
             hasDispatch,
             polluted,
@@ -163,7 +165,7 @@ public sealed class PollutionHudMapComponent : MapComponent
                 withinReach = ImperialCivicRules.IsCivicCenterWithinReach(
                     serviceOperational,
                     isPlayerSettlement,
-                    charterAwarded,
+                    allTiersUnlocked,
                     hasReceiving,
                     hasDispatch,
                     polluted,

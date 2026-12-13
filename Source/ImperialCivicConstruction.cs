@@ -21,6 +21,28 @@ using Verse.Sound;
 
 namespace BetterRimworlds.PoluxKeeper;
 
+public static class ImperialCivicConstructionUtility
+{
+    public static string TierLabel(CivicTier tier)
+    {
+        switch (tier)
+        {
+            case CivicTier.MessHall:
+                return "PoluxKeeper_ImperialCivic_Tier1Name".Translate();
+            case CivicTier.PowerAndLighting:
+                return "PoluxKeeper_ImperialCivic_Tier2Name".Translate();
+            case CivicTier.Library:
+                return "PoluxKeeper_ImperialCivic_Tier3Name".Translate();
+            case CivicTier.GameRoom:
+                return "PoluxKeeper_ImperialCivic_Tier4Name".Translate();
+            case CivicTier.MovieRoom:
+                return "PoluxKeeper_ImperialCivic_Tier5Name".Translate();
+            default:
+                return tier.ToString();
+        }
+    }
+}
+
 public sealed class Thing_ImperialCivicCharter : ThingWithComps
 {
     public override string GetInspectString()
@@ -53,21 +75,34 @@ public sealed class Thing_ImperialCivicCharter : ThingWithComps
             defaultLabel = "PoluxKeeper_ImperialCivic_PlaceGizmo".Translate(),
             defaultDesc = "PoluxKeeper_ImperialCivic_PlaceGizmoDesc".Translate(),
             icon = TexCommand.Install,
-            action = () =>
-            {
-                EligibilityRejectionReason status = ImperialLogisticsUtility.CheckOperationalServiceStatus();
-                if (status != EligibilityRejectionReason.None)
-                {
-                    Messages.Message(
-                        ImperialLogisticsUtility.RejectionReasonText(status, Map),
-                        this,
-                        MessageTypeDefOf.RejectInput,
-                        historical: false);
-                    return;
-                }
-                Find.DesignatorManager.Select(new Designator_PlaceImperialCivicCompound(this));
-            }
+            action = () => StartPlacementDesignator(buildAllTiersAtOnce: false)
         };
+
+        if (DebugSettings.godMode)
+        {
+            yield return new Command_Action
+            {
+                defaultLabel = "PoluxKeeper_ImperialCivic_PlaceAllGizmo".Translate(),
+                defaultDesc = "PoluxKeeper_ImperialCivic_PlaceAllGizmoDesc".Translate(),
+                icon = TexCommand.Install,
+                action = () => StartPlacementDesignator(buildAllTiersAtOnce: true)
+            };
+        }
+    }
+
+    private void StartPlacementDesignator(bool buildAllTiersAtOnce)
+    {
+        EligibilityRejectionReason status = ImperialLogisticsUtility.CheckOperationalServiceStatus();
+        if (status != EligibilityRejectionReason.None)
+        {
+            Messages.Message(
+                ImperialLogisticsUtility.RejectionReasonText(status, Map),
+                this,
+                MessageTypeDefOf.RejectInput,
+                historical: false);
+            return;
+        }
+        Find.DesignatorManager.Select(new Designator_PlaceImperialCivicCompound(this, buildAllTiersAtOnce));
     }
 }
 
@@ -79,33 +114,56 @@ public sealed class Designator_PlaceImperialCivicCompound : Designator
     private static readonly Color OutlineInvalidColor = new Color(1f, 0.25f, 0.25f, 0.85f);
 
     private readonly Thing_ImperialCivicCharter charter;
+    private readonly bool buildAllTiersAtOnce;
     private Rot4 placingRot = Rot4.North;
     private float middleMouseDownTime;
 
     private CivicCompoundPlan cachedPlan;
     private int cachedColonistCount = -1;
     private int cachedRotInt = -1;
+    private CivicTier cachedTargetTier = CivicTier.None;
     private readonly List<IntVec3> tmpFootprintCells = new List<IntVec3>();
     private readonly HashSet<(int, int)> tmpHeavySet = new HashSet<(int, int)>();
 
-    public Designator_PlaceImperialCivicCompound(Thing_ImperialCivicCharter charterItem)
+    public Designator_PlaceImperialCivicCompound(
+        Thing_ImperialCivicCharter charterItem,
+        bool buildAllTiersAtOnce = false)
     {
         charter = charterItem;
-        defaultLabel = "PoluxKeeper_ImperialCivic_PlaceGizmo".Translate();
-        defaultDesc = "PoluxKeeper_ImperialCivic_PlaceGizmoDesc".Translate();
+        this.buildAllTiersAtOnce = buildAllTiersAtOnce;
+        defaultLabel = buildAllTiersAtOnce
+            ? "PoluxKeeper_ImperialCivic_PlaceAllGizmo".Translate()
+            : "PoluxKeeper_ImperialCivic_PlaceGizmo".Translate();
+        defaultDesc = buildAllTiersAtOnce
+            ? "PoluxKeeper_ImperialCivic_PlaceAllGizmoDesc".Translate()
+            : "PoluxKeeper_ImperialCivic_PlaceGizmoDesc".Translate();
         icon = TexCommand.Install;
         soundSucceeded = SoundDefOf.Designate_PlaceBuilding;
+    }
+
+    private CivicTier ResolveTargetTier()
+    {
+        if (buildAllTiersAtOnce)
+            return CivicTier.MovieRoom;
+
+        CivicTier unlocked = ImperialLogisticsUtility.WorldLogistics?.GetCivicUnlockedTierForMap(Map) ?? CivicTier.None;
+        return unlocked >= CivicTier.MessHall ? unlocked : CivicTier.MessHall;
     }
 
     private CivicCompoundPlan GetPreviewPlan()
     {
         int colonists = Map?.mapPawns?.FreeColonistsCount ?? 0;
         int rotInt = placingRot.AsInt;
-        if (cachedPlan == null || cachedColonistCount != colonists || cachedRotInt != rotInt)
+        CivicTier targetTier = ResolveTargetTier();
+        if (cachedPlan == null ||
+            cachedColonistCount != colonists ||
+            cachedRotInt != rotInt ||
+            cachedTargetTier != targetTier)
         {
             cachedColonistCount = colonists;
             cachedRotInt = rotInt;
-            cachedPlan = ImperialCivicLayoutPlanner.BuildPlan(colonists, rotInt);
+            cachedTargetTier = targetTier;
+            cachedPlan = ImperialCivicLayoutPlanner.BuildPlan(colonists, rotInt, CivicTier.MessHall, targetTier);
             tmpHeavySet.Clear();
             for (int i = 0; i < cachedPlan.HeavyAffordanceCells.Count; i++)
                 tmpHeavySet.Add(cachedPlan.HeavyAffordanceCells[i]);
@@ -288,13 +346,14 @@ public sealed class Designator_PlaceImperialCivicCompound : Designator
 
         Map targetMap = Map;
         int colonists = targetMap.mapPawns?.FreeColonistsCount ?? 0;
+        CivicTier targetTier = ResolveTargetTier();
 
         charter.Destroy(DestroyMode.Vanish);
 
         var site = (Building_ImperialCivicSite)ThingMaker.MakeThing(siteDef);
         site.SetFaction(Faction.OfPlayer);
         GenSpawn.Spawn(site, loc, targetMap, placingRot, WipeMode.Vanish);
-        site.InitializeSite(colonists, placingRot);
+        site.InitializeSite(colonists, placingRot, targetTier);
 
         Find.DesignatorManager.Deselect();
         Find.Selector.ClearSelection();
@@ -389,6 +448,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
     private ImperialConstructionState state = ImperialConstructionState.Requested;
     private int colonistCount;
     private Rot4 originRotation = Rot4.North;
+    private int builtUpToTier;
+    private int activeTargetTier = (int)CivicTier.MessHall;
     private int nextActionTick;
     private int resupplyAttempts;
     private int crewDispatches;
@@ -453,32 +514,16 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         ThingOwnerUtility.AppendThingHoldersFromThings(outChildren, GetDirectlyHeldThings());
     }
 
-    public void InitializeSite(int mapColonistCount, Rot4 rot)
+    public void InitializeSite(int mapColonistCount, Rot4 rot, CivicTier targetTier = CivicTier.MessHall)
     {
         colonistCount = mapColonistCount;
         originRotation = rot;
-        CivicCompoundPlan plan = ImperialCivicLayoutPlanner.BuildPlan(colonistCount, rot.AsInt);
+        builtUpToTier = 0;
+        activeTargetTier = Mathf.Clamp((int)targetTier, (int)CivicTier.MessHall, ImperialCivicConstants.MaxTier);
+        CivicCompoundPlan plan = ImperialCivicLayoutPlanner.BuildPlan(
+            colonistCount, rot.AsInt, CivicTier.MessHall, (CivicTier)activeTargetTier);
 
-        steps.Clear();
-        for (int i = 0; i < plan.Steps.Count; i++)
-        {
-            CivicBlueprintStep bp = plan.Steps[i];
-            float work = ResolveVanillaWorkToBuild(bp);
-            steps.Add(new CivicBuildStepState(bp, work));
-        }
-
-        requiredSteel = plan.TotalSteel;
-        requiredCloth = plan.TotalCloth;
-        requiredDevilstrand = plan.TotalDevilstrand;
-        requiredWood = plan.TotalWood;
-        requiredComponents = plan.TotalComponents;
-        masterCraftsman = null;
-
-        resupplyAttempts = 0;
-        crewDispatches = 0;
-        statusDetail = string.Empty;
-        cachedOutlineCells = null;
-        cachedFootprintSet = null;
+        LoadPlanSteps(plan);
 
         if (IsSiteClear())
         {
@@ -500,6 +545,73 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 MessageTypeDefOf.NeutralEvent,
                 historical: false);
         }
+    }
+
+    public void BeginTierExpansion(CivicTier newTargetTier)
+    {
+        int clampedTarget = Mathf.Clamp((int)newTargetTier, builtUpToTier + 1, ImperialCivicConstants.MaxTier);
+        if (clampedTarget <= builtUpToTier)
+            return;
+
+        CivicTier startTier = (CivicTier)(builtUpToTier + 1);
+        CivicTier endTier = (CivicTier)clampedTarget;
+        activeTargetTier = clampedTarget;
+
+        CivicCompoundPlan plan = ImperialCivicLayoutPlanner.BuildPlan(
+            colonistCount, originRotation.AsInt, startTier, endTier);
+
+        materialContainer?.ClearAndDestroyContents(DestroyMode.Vanish);
+        CleanupUnusedImperialSupplies();
+        assignedEngineers.Clear();
+        masterCraftsman = null;
+        LoadPlanSteps(plan);
+
+        int now = Find.TickManager.TicksGame;
+        if (IsSiteClear())
+        {
+            state = ImperialConstructionState.AwaitingSupplies;
+            nextActionTick = now + ImperialCivicConstants.InitialDispatchDelayTicks;
+        }
+        else
+        {
+            state = ImperialConstructionState.AwaitingSiteClear;
+            nextActionTick = now;
+        }
+
+        if (Map != null)
+        {
+            Find.LetterStack.ReceiveLetter(
+                "PoluxKeeper_ImperialCivic_LetterExpansionTitle".Translate(
+                    clampedTarget, ImperialCivicConstructionUtility.TierLabel(endTier)),
+                "PoluxKeeper_ImperialCivic_LetterExpansionBody".Translate(
+                    clampedTarget, ImperialCivicConstructionUtility.TierLabel(endTier)),
+                LetterDefOf.PositiveEvent,
+                new LookTargets(Position, Map));
+        }
+    }
+
+    private void LoadPlanSteps(CivicCompoundPlan plan)
+    {
+        steps.Clear();
+        for (int i = 0; i < plan.Steps.Count; i++)
+        {
+            CivicBlueprintStep bp = plan.Steps[i];
+            float work = ResolveVanillaWorkToBuild(bp);
+            steps.Add(new CivicBuildStepState(bp, work));
+        }
+
+        requiredSteel = plan.TotalSteel;
+        requiredCloth = plan.TotalCloth;
+        requiredDevilstrand = plan.TotalDevilstrand;
+        requiredWood = plan.TotalWood;
+        requiredComponents = plan.TotalComponents;
+        masterCraftsman = null;
+
+        resupplyAttempts = 0;
+        crewDispatches = 0;
+        statusDetail = string.Empty;
+        cachedOutlineCells = null;
+        cachedFootprintSet = null;
     }
 
     private static float ResolveVanillaWorkToBuild(CivicBlueprintStep step)
@@ -538,6 +650,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         Scribe_Values.Look(ref state, "state", ImperialConstructionState.Requested);
         Scribe_Values.Look(ref colonistCount, "colonistCount", 0);
         Scribe_Values.Look(ref originRotation, "originRotation", Rot4.North);
+        Scribe_Values.Look(ref builtUpToTier, "builtUpToTier", 0);
+        Scribe_Values.Look(ref activeTargetTier, "activeTargetTier", (int)CivicTier.MovieRoom);
         Scribe_Values.Look(ref nextActionTick, "nextActionTick", 0);
         Scribe_Values.Look(ref resupplyAttempts, "resupplyAttempts", 0);
         Scribe_Values.Look(ref crewDispatches, "crewDispatches", 0);
@@ -577,10 +691,23 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         if (!Spawned || Destroyed || Map == null)
             return;
 
-        if (state == ImperialConstructionState.Commissioned ||
-            state == ImperialConstructionState.Cancelled ||
+        if (state == ImperialConstructionState.Cancelled ||
             state == ImperialConstructionState.FailedRecoverable)
         {
+            return;
+        }
+
+        if (state == ImperialConstructionState.Commissioned)
+        {
+            if (builtUpToTier < ImperialCivicConstants.MaxTier &&
+                ImperialLogisticsUtility.CheckOperationalServiceStatus() == EligibilityRejectionReason.None)
+            {
+                CivicTier unlocked = ImperialLogisticsUtility.WorldLogistics?.GetCivicUnlockedTierForMap(Map) ?? CivicTier.None;
+                if ((int)unlocked > builtUpToTier)
+                {
+                    BeginTierExpansion(unlocked);
+                }
+            }
             return;
         }
 
@@ -807,7 +934,10 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             return false;
 
         int regularCount = masterCraftsmanOnly ? 0 : ImperialCivicConstants.EngineerCount;
-        int masterCount = Mathf.Max(0, ImperialCivicConstants.MasterCraftsmanCount - CountActiveMasterCraftsmen());
+        bool needsMasters = HasPendingMasterCraftsmanSteps();
+        int masterCount = needsMasters
+            ? Mathf.Max(0, ImperialCivicConstants.MasterCraftsmanCount - CountActiveMasterCraftsmen())
+            : 0;
         var crew = new List<Pawn>(regularCount + masterCount);
 
         for (int i = 0; i < regularCount; i++)
@@ -1542,6 +1672,50 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         }
     }
 
+    private List<IntVec3> GetActiveClearCells()
+    {
+        if (builtUpToTier <= 0 || steps == null || steps.Count == 0)
+        {
+            EnsureFootprintCache();
+            return cachedOutlineCells;
+        }
+
+        var cells = new List<IntVec3>();
+        var seen = new HashSet<IntVec3>();
+        for (int i = 0; i < steps.Count; i++)
+        {
+            CivicBuildStepState s = steps[i];
+            if (s == null || s.completed)
+                continue;
+            List<(int Dx, int Dz)> occ = ImperialCivicLayoutPlanner.GetOccupiedCells(s.ToBlueprintStep());
+            for (int j = 0; j < occ.Count; j++)
+            {
+                IntVec3 c = Position + new IntVec3(occ[j].Dx, 0, occ[j].Dz);
+                if (c.InBounds(Map) && seen.Add(c))
+                    cells.Add(c);
+            }
+        }
+        return cells;
+    }
+
+    private bool IsPlannedDoorReplacementCell(IntVec3 c)
+    {
+        if (builtUpToTier <= 0 || steps == null)
+            return false;
+        for (int i = 0; i < steps.Count; i++)
+        {
+            CivicBuildStepState s = steps[i];
+            if (s != null && !s.completed &&
+                s.phase == CivicBuildPhase.Structure &&
+                s.defName == ImperialCivicLayoutPlanner.DefDoor &&
+                StepCell(s) == c)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void CountSiteObstructions(out int plants, out int items, out int structures)
     {
         plants = 0;
@@ -1550,16 +1724,17 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         if (!Spawned || Destroyed || Map == null)
             return;
 
-        EnsureFootprintCache();
-        if (cachedOutlineCells == null)
+        List<IntVec3> cellsToCheck = GetActiveClearCells();
+        if (cellsToCheck == null)
             return;
 
         var counted = new HashSet<Thing>();
-        for (int i = 0; i < cachedOutlineCells.Count; i++)
+        for (int i = 0; i < cellsToCheck.Count; i++)
         {
-            IntVec3 c = cachedOutlineCells[i];
+            IntVec3 c = cellsToCheck[i];
             if (!c.InBounds(Map))
                 continue;
+            bool allowExistingWall = IsPlannedDoorReplacementCell(c);
             List<Thing> things = c.GetThingList(Map);
             for (int j = 0; j < things.Count; j++)
             {
@@ -1577,6 +1752,13 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 }
                 else if (t is Building || t is Blueprint || t is Frame)
                 {
+                    if (builtUpToTier > 0 && t.def != null &&
+                        (t.def.defName == ImperialCivicLayoutPlanner.DefHiddenConduit ||
+                         (allowExistingWall && t.def.defName == ImperialCivicLayoutPlanner.DefWall) ||
+                         (t is Building_Bed bed && deployedBedrolls != null && deployedBedrolls.Contains(bed))))
+                    {
+                        continue;
+                    }
                     structures++;
                 }
             }
@@ -1594,13 +1776,13 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         if (!Spawned || Destroyed || Map == null || state != ImperialConstructionState.AwaitingSiteClear)
             yield break;
 
-        EnsureFootprintCache();
-        if (cachedOutlineCells == null)
+        List<IntVec3> cellsToCheck = GetActiveClearCells();
+        if (cellsToCheck == null)
             yield break;
 
-        for (int i = 0; i < cachedOutlineCells.Count; i++)
+        for (int i = 0; i < cellsToCheck.Count; i++)
         {
-            IntVec3 c = cachedOutlineCells[i];
+            IntVec3 c = cellsToCheck[i];
             if (!c.InBounds(Map))
                 continue;
             List<Thing> things = c.GetThingList(Map);
@@ -1621,13 +1803,13 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             yield break;
         }
 
-        EnsureFootprintCache();
-        if (cachedOutlineCells == null)
+        List<IntVec3> cellsToCheck = GetActiveClearCells();
+        if (cellsToCheck == null)
             yield break;
 
-        for (int i = 0; i < cachedOutlineCells.Count; i++)
+        for (int i = 0; i < cellsToCheck.Count; i++)
         {
-            IntVec3 c = cachedOutlineCells[i];
+            IntVec3 c = cellsToCheck[i];
             if (!c.InBounds(Map))
                 continue;
             List<Thing> things = c.GetThingList(Map);
@@ -1845,18 +2027,40 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         Map map = Map;
         IntVec3 pos = Position;
 
+        builtUpToTier = Mathf.Max(builtUpToTier, activeTargetTier);
         state = ImperialConstructionState.Commissioned;
         materialContainer.ClearAndDestroyContents(DestroyMode.Vanish);
         CleanupUnusedImperialSupplies();
         PackOrCleanupDeployedBedrolls();
 
-        Find.LetterStack.ReceiveLetter(
-            "PoluxKeeper_ImperialCivic_LetterCompleteTitle".Translate(),
-            "PoluxKeeper_ImperialCivic_LetterCompleteBody".Translate(),
-            LetterDefOf.PositiveEvent,
-            new LookTargets(pos, map));
+        if (builtUpToTier >= ImperialCivicConstants.MaxTier)
+        {
+            Find.LetterStack.ReceiveLetter(
+                "PoluxKeeper_ImperialCivic_LetterCompleteTitle".Translate(),
+                "PoluxKeeper_ImperialCivic_LetterCompleteBody".Translate(),
+                LetterDefOf.PositiveEvent,
+                new LookTargets(pos, map));
 
-        Destroy(DestroyMode.Vanish);
+            Destroy(DestroyMode.Vanish);
+        }
+        else
+        {
+            CivicTier completedTier = (CivicTier)builtUpToTier;
+            CivicTier nextTier = ImperialCivicRules.GetNextTier(completedTier);
+            int nextThreshold = ImperialLogisticsWorldComponent.GetCivicThresholdForMap(map, nextTier);
+
+            Find.LetterStack.ReceiveLetter(
+                "PoluxKeeper_ImperialCivic_LetterTierCompleteTitle".Translate(
+                    builtUpToTier, ImperialCivicConstructionUtility.TierLabel(completedTier)),
+                "PoluxKeeper_ImperialCivic_LetterTierCompleteBody".Translate(
+                    builtUpToTier,
+                    ImperialCivicConstructionUtility.TierLabel(completedTier),
+                    (int)nextTier,
+                    ImperialCivicConstructionUtility.TierLabel(nextTier),
+                    nextThreshold.ToString("N0")),
+                LetterDefOf.PositiveEvent,
+                new LookTargets(pos, map));
+        }
     }
 
     public void CancelAndRefundCharter()
@@ -2025,6 +2229,26 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         sb.AppendLine("PoluxKeeper_ImperialConst_State".Translate(state.ToString()));
 
+        if (state == ImperialConstructionState.Commissioned && builtUpToTier < ImperialCivicConstants.MaxTier)
+        {
+            CivicTier nextTier = ImperialCivicRules.GetNextTier((CivicTier)builtUpToTier);
+            int nextThreshold = Map != null
+                ? ImperialLogisticsWorldComponent.GetCivicThresholdForMap(Map, nextTier)
+                : 0;
+            sb.AppendLine("PoluxKeeper_ImperialCivic_SiteTierComplete".Translate(
+                builtUpToTier, ImperialCivicConstants.MaxTier));
+            sb.AppendLine("PoluxKeeper_ImperialCivic_SiteNextTier".Translate(
+                (int)nextTier,
+                ImperialCivicConstructionUtility.TierLabel(nextTier),
+                nextThreshold.ToString("N0")));
+            return sb.ToString().TrimEnd();
+        }
+
+        sb.AppendLine("PoluxKeeper_ImperialCivic_SiteActiveTier".Translate(
+            activeTargetTier,
+            ImperialCivicConstants.MaxTier,
+            ImperialCivicConstructionUtility.TierLabel((CivicTier)activeTargetTier)));
+
         if (state == ImperialConstructionState.AwaitingSiteClear)
         {
             sb.AppendLine("PoluxKeeper_ImperialCivic_SiteClearRequired".Translate());
@@ -2116,26 +2340,42 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             };
         }
 
-        yield return new Command_Action
+        if (DebugSettings.godMode &&
+            state == ImperialConstructionState.Commissioned &&
+            builtUpToTier < ImperialCivicConstants.MaxTier)
         {
-            defaultLabel = "PoluxKeeper_ImperialCivic_CancelGizmo".Translate(),
-            defaultDesc = "PoluxKeeper_ImperialCivic_CancelGizmoDesc".Translate(),
-            icon = TexCommand.ClearPrioritizedWork,
-            action = () =>
+            yield return new Command_Action
             {
-                if (HasConstructionStarted)
+                defaultLabel = "PoluxKeeper_ImperialCivic_ExpandAllGizmo".Translate(),
+                defaultDesc = "PoluxKeeper_ImperialCivic_ExpandAllGizmoDesc".Translate(),
+                icon = TexCommand.Install,
+                action = () => BeginTierExpansion(CivicTier.MovieRoom)
+            };
+        }
+
+        if (builtUpToTier == 0)
+        {
+            yield return new Command_Action
+            {
+                defaultLabel = "PoluxKeeper_ImperialCivic_CancelGizmo".Translate(),
+                defaultDesc = "PoluxKeeper_ImperialCivic_CancelGizmoDesc".Translate(),
+                icon = TexCommand.ClearPrioritizedWork,
+                action = () =>
                 {
-                    Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                        "PoluxKeeper_ImperialCivic_CancelConfirm".Translate(),
-                        CancelAndRefundCharter,
-                        destructive: true));
+                    if (HasConstructionStarted)
+                    {
+                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                            "PoluxKeeper_ImperialCivic_CancelConfirm".Translate(),
+                            CancelAndRefundCharter,
+                            destructive: true));
+                    }
+                    else
+                    {
+                        CancelAndRefundCharter();
+                    }
                 }
-                else
-                {
-                    CancelAndRefundCharter();
-                }
-            }
-        };
+            };
+        }
     }
 }
 

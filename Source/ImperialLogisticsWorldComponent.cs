@@ -601,11 +601,24 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
         return null;
     }
 
-    public static int GetCivicThresholdForMap(Map map)
+    public static int GetCivicThresholdForMap(Map map, CivicTier tier = CivicTier.MessHall)
     {
         int mapArea = map != null ? map.Area : 0;
-        return ImperialCivicRules.ComputeMilestoneThreshold(
-            mapArea, ImperialCivicConstants.DefaultCellsPerWastepack);
+        return ImperialCivicRules.ComputeTierThreshold(
+            mapArea, tier, ImperialCivicConstants.DefaultCellsPerWastepack);
+    }
+
+    public CivicTier GetCivicUnlockedTierForMap(Map map)
+    {
+        if (map == null)
+            return CivicTier.None;
+        Settlement origin = ImperialLogisticsUtility.SettlementForMap(map);
+        if (origin == null)
+            return CivicTier.None;
+        ImperialCivicProgressRecord record = GetCivicProgress(origin.ID);
+        int shipped = record != null ? record.cumulativeShippedPacks : 0;
+        return ImperialCivicRules.ComputeUnlockedTier(
+            shipped, map.Area, ImperialCivicConstants.DefaultCellsPerWastepack);
     }
 
     private ImperialCivicProgressRecord GetOrCreateCivicProgress(int settlementId)
