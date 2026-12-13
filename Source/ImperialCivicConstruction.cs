@@ -674,7 +674,9 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             }
 
             bool needCrew = !HasActiveEngineer();
-            bool needMasterReplacement = !needCrew && HasPendingMasterCraftsmanSteps() && !HasActiveMasterCraftsman();
+            bool needMasterReplacement = !needCrew &&
+                HasPendingMasterCraftsmanSteps() &&
+                CountActiveMasterCraftsmen() < ImperialCivicConstants.MasterCraftsmanCount;
             if ((needCrew || needMasterReplacement) && now >= nextActionTick)
             {
                 if (crewDispatches < ImperialCivicConstants.MaxCrewDispatches)
@@ -803,8 +805,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             return false;
 
         int regularCount = masterCraftsmanOnly ? 0 : ImperialCivicConstants.EngineerCount;
-        bool includeMaster = masterCraftsmanOnly || !HasActiveMasterCraftsman();
-        var crew = new List<Pawn>(regularCount + (includeMaster ? 1 : 0));
+        int masterCount = Mathf.Max(0, ImperialCivicConstants.MasterCraftsmanCount - CountActiveMasterCraftsmen());
+        var crew = new List<Pawn>(regularCount + masterCount);
 
         for (int i = 0; i < regularCount; i++)
         {
@@ -816,12 +818,13 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             }
         }
 
-        if (includeMaster)
+        for (int i = 0; i < masterCount; i++)
         {
             Pawn master = GenerateImperialWorker(kind, empire, isMasterCraftsman: true);
             if (master != null)
             {
-                masterCraftsman = master;
+                if (masterCraftsman == null || masterCraftsman.Destroyed || masterCraftsman.Dead)
+                    masterCraftsman = master;
                 crew.Add(master);
                 assignedEngineers.Add(master);
             }
@@ -1173,6 +1176,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         int bestIdx = -1;
         int bestDistSq = int.MaxValue;
         bool bestIsMasterPriority = false;
+        bool bestIsHeavyWork = false;
 
         for (int i = 0; i < steps.Count; i++)
         {
@@ -1204,16 +1208,27 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             }
 
             bool isPriority = isMaster && s.requiresMasterCraftsman;
+            bool isHeavyWork = s.workTotal >= 20000f;
             if (isPriority && !bestIsMasterPriority)
             {
                 bestIsMasterPriority = true;
+                bestIsHeavyWork = isHeavyWork;
                 bestDistSq = distSq;
                 bestIdx = i;
             }
-            else if (isPriority == bestIsMasterPriority && distSq < bestDistSq)
+            else if (isPriority == bestIsMasterPriority)
             {
-                bestDistSq = distSq;
-                bestIdx = i;
+                if (isHeavyWork && !bestIsHeavyWork)
+                {
+                    bestIsHeavyWork = true;
+                    bestDistSq = distSq;
+                    bestIdx = i;
+                }
+                else if (isHeavyWork == bestIsHeavyWork && distSq < bestDistSq)
+                {
+                    bestDistSq = distSq;
+                    bestIdx = i;
+                }
             }
         }
 
@@ -1780,28 +1795,36 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             >= ImperialCivicConstants.MasterCraftsmanConstructionLevel;
     }
 
-    private bool HasActiveMasterCraftsman()
+    private int CountActiveMasterCraftsmen()
     {
+        int count = 0;
+        var seen = new HashSet<Pawn>();
         if (masterCraftsman != null &&
             !masterCraftsman.Destroyed &&
             masterCraftsman.Spawned &&
             masterCraftsman.Map == Map &&
             !masterCraftsman.Dead &&
-            !masterCraftsman.Downed)
+            !masterCraftsman.Downed &&
+            seen.Add(masterCraftsman))
         {
-            return true;
+            count++;
         }
 
         for (int i = 0; i < assignedEngineers.Count; i++)
         {
             Pawn p = assignedEngineers[i];
             if (p != null && !p.Destroyed && p.Spawned && p.Map == Map && !p.Dead && !p.Downed &&
-                IsMasterCraftsman(p))
+                IsMasterCraftsman(p) && seen.Add(p))
             {
-                return true;
+                count++;
             }
         }
-        return false;
+        return count;
+    }
+
+    private bool HasActiveMasterCraftsman()
+    {
+        return CountActiveMasterCraftsmen() > 0;
     }
 
     private bool HasPendingMasterCraftsmanSteps()

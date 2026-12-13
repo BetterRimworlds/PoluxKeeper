@@ -22,6 +22,7 @@ public static class ImperialCivicConstants
     public const int MinDiningSeats = 4;
     public const int MaxDiningSeats = 24;
     public const int EngineerCount = 4;
+    public const int MasterCraftsmanCount = 6;
     public const int MinEngineerConstructionLevel = 10;
     public const int MasterCraftsmanConstructionLevel = 20;
     public const int InitialDispatchDelayTicks = 120;
@@ -452,7 +453,8 @@ public static class ImperialCivicLayoutPlanner
             int woodCost,
             int componentCost,
             float workAmount,
-            bool isRoofedCell)
+            bool isRoofedCell,
+            bool requiresMasterCraftsman = false)
         {
             // Transform the 4 corners to obtain the exact rotated occupied bounding box.
             int rMinX = int.MaxValue;
@@ -475,7 +477,8 @@ public static class ImperialCivicLayoutPlanner
             var (cx, cz) = ComputeRimWorldCenterForRect(rMinX, rMinZ, sizeX, sizeZ, finalRot);
             AddStep(plan, new CivicBlueprintStep(
                 cx, cz, phase, defName, stuffDefName, finalRot,
-                sizeX, sizeZ, steelCost, clothCost, woodCost, componentCost, workAmount, isRoofedCell));
+                sizeX, sizeZ, steelCost, clothCost, woodCost, componentCost, workAmount, isRoofedCell,
+                requiresMasterCraftsman: requiresMasterCraftsman));
         }
 
         // -----------------------------------------------------------------
@@ -799,7 +802,8 @@ public static class ImperialCivicLayoutPlanner
             steelCost: ImperialCivicConstants.MegascreenSteelCost,
             clothCost: 0, woodCost: 0,
             componentCost: ImperialCivicConstants.MegascreenComponentCost,
-            workAmount: ImperialCivicConstants.WorkMegascreenTelevision, isRoofedCell: true);
+            workAmount: ImperialCivicConstants.WorkMegascreenTelevision, isRoofedCell: true,
+            requiresMasterCraftsman: true);
 
         int[] movieRowZs = { 14, 12 };
         for (int r = 0; r < movieRowZs.Length; r++)
