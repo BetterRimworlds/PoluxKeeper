@@ -118,11 +118,29 @@
   <PoluxKeeper_ImperialMsg_MealReward>The Empire rewarded {0} packaged survival meals for delivering {1} wastepacks to {2}.</PoluxKeeper_ImperialMsg_MealReward>
 
   <!-- Imperial Civic Grant: Civic Center -->
+  <PoluxKeeper_ImperialCivic_Tier1Name>Mess Hall</PoluxKeeper_ImperialCivic_Tier1Name>
+  <PoluxKeeper_ImperialCivic_Tier2Name>Toxifier &amp; Lighting</PoluxKeeper_ImperialCivic_Tier2Name>
+  <PoluxKeeper_ImperialCivic_Tier3Name>Library</PoluxKeeper_ImperialCivic_Tier3Name>
+  <PoluxKeeper_ImperialCivic_Tier4Name>Game Room</PoluxKeeper_ImperialCivic_Tier4Name>
+  <PoluxKeeper_ImperialCivic_Tier5Name>Movie Room</PoluxKeeper_ImperialCivic_Tier5Name>
   <PoluxKeeper_ImperialCivic_InspectProgress>Imperial Civic Grant: {0} / {1} wastepacks shipped</PoluxKeeper_ImperialCivic_InspectProgress>
   <PoluxKeeper_ImperialCivic_InspectAwarded>Imperial Civic Grant: Civic Charter Awarded</PoluxKeeper_ImperialCivic_InspectAwarded>
-  <PoluxKeeper_ImperialCivic_CharterInspect>Sized for this colony: {0} Mess Hall dining chairs plus Library, Game Room, and Movie Room.</PoluxKeeper_ImperialCivic_CharterInspect>
+  <PoluxKeeper_ImperialCivic_InspectTierProgress>Civic Center Tier {0} ({1}): {2} / {3} wastepacks shipped</PoluxKeeper_ImperialCivic_InspectTierProgress>
+  <PoluxKeeper_ImperialCivic_InspectAllTiersAwarded>Civic Center: All 5 tiers unlocked</PoluxKeeper_ImperialCivic_InspectAllTiersAwarded>
+  <PoluxKeeper_ImperialCivic_CharterInspect>Sized for this colony: {0} Mess Hall dining chairs (expands in 5 tiers: Mess Hall, Power &amp; Lighting, Library, Game Room, Movie Room).</PoluxKeeper_ImperialCivic_CharterInspect>
   <PoluxKeeper_ImperialCivic_PlaceGizmo>Place Civic Center</PoluxKeeper_ImperialCivic_PlaceGizmo>
-  <PoluxKeeper_ImperialCivic_PlaceGizmoDesc>Choose the exact location and 4-way rotation (Q/E/R) for the Empire-funded Civic Center (Mess Hall, Library, Game Room, and Movie Room). Once your colonists clear all plants, stone chunks, and items from the marked area, Imperial supplies, 4 engineers, and 6 Master Craftsmen will arrive to build it.</PoluxKeeper_ImperialCivic_PlaceGizmoDesc>
+  <PoluxKeeper_ImperialCivic_PlaceGizmoDesc>Choose the exact location and 4-way rotation (Q/E/R) for the Empire-funded Civic Center. Reserves the full 4-room footprint and builds all currently unlocked tiers (starting with Tier 1: Mess Hall).</PoluxKeeper_ImperialCivic_PlaceGizmoDesc>
+  <PoluxKeeper_ImperialCivic_PlaceAllGizmo>Place Civic Center (All Tiers - Dev)</PoluxKeeper_ImperialCivic_PlaceAllGizmo>
+  <PoluxKeeper_ImperialCivic_PlaceAllGizmoDesc>[God Mode] Place and construct all 5 Civic Center tiers (Mess Hall, Toxifier &amp; Lighting, Library, Game Room, and Movie Room) at once.</PoluxKeeper_ImperialCivic_PlaceAllGizmoDesc>
+  <PoluxKeeper_ImperialCivic_ExpandAllGizmo>Expand All Remaining Tiers (Dev)</PoluxKeeper_ImperialCivic_ExpandAllGizmo>
+  <PoluxKeeper_ImperialCivic_ExpandAllGizmoDesc>[God Mode] Immediately dispatch Imperial crews to construct all remaining Civic Center tiers at once.</PoluxKeeper_ImperialCivic_ExpandAllGizmoDesc>
+  <PoluxKeeper_ImperialCivic_SiteActiveTier>Building through Tier {0}/{1}: {2}</PoluxKeeper_ImperialCivic_SiteActiveTier>
+  <PoluxKeeper_ImperialCivic_SiteTierComplete>Civic Center Tier {0}/{1} complete.</PoluxKeeper_ImperialCivic_SiteTierComplete>
+  <PoluxKeeper_ImperialCivic_SiteNextTier>Next expansion: Tier {0} ({1}) at {2} wastepacks shipped.</PoluxKeeper_ImperialCivic_SiteNextTier>
+  <PoluxKeeper_ImperialCivic_LetterExpansionTitle>Civic Center Expansion: Tier {0} ({1})</PoluxKeeper_ImperialCivic_LetterExpansionTitle>
+  <PoluxKeeper_ImperialCivic_LetterExpansionBody>Your settlement has reached the pollution-removal milestone for Civic Center Tier {0} ({1})! An Imperial engineering crew and supplies are being dispatched to expand your Civic Center.</PoluxKeeper_ImperialCivic_LetterExpansionBody>
+  <PoluxKeeper_ImperialCivic_LetterTierCompleteTitle>Civic Center Tier {0} Complete ({1})</PoluxKeeper_ImperialCivic_LetterTierCompleteTitle>
+  <PoluxKeeper_ImperialCivic_LetterTierCompleteBody>The Imperial engineering crew has finished Civic Center Tier {0} ({1}) and is now departing.\n\nKeep shipping toxic wastepacks to unlock Tier {2} ({3}) at {4} cumulative wastepacks shipped.</PoluxKeeper_ImperialCivic_LetterTierCompleteBody>
   <PoluxKeeper_ImperialCivic_CancelGizmo>Cancel &amp; refund charter</PoluxKeeper_ImperialCivic_CancelGizmo>
   <PoluxKeeper_ImperialCivic_CancelGizmoDesc>Cancel construction, remove unconsumed Imperial supplies, and refund the Civic Charter item at this location so you can place it elsewhere.</PoluxKeeper_ImperialCivic_CancelGizmoDesc>
   <PoluxKeeper_ImperialCivic_CancelConfirm>Imperial civic construction is already underway. Cancel construction, remove unconsumed Imperial supplies, and refund the Civic Charter at this location?</PoluxKeeper_ImperialCivic_CancelConfirm>

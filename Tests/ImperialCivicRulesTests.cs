@@ -12,17 +12,37 @@ static class ImperialCivicRulesTests
 
     public static void Run()
     {
-        // 1. Milestone threshold math
-        Check(ImperialCivicRules.ComputeMilestoneThreshold(150 * 150) == 938,
-            "150x150 map requires 938 wastepacks");
-        Check(ImperialCivicRules.ComputeMilestoneThreshold(200 * 200) == 1667,
-            "200x200 map requires 1,667 wastepacks");
-        Check(ImperialCivicRules.ComputeMilestoneThreshold(250 * 250) == 2605,
-            "250x250 map requires 2,605 wastepacks");
-        Check(ImperialCivicRules.ComputeMilestoneThreshold(275 * 275) == 2605,
-            "275x275 map caps at 2,605 wastepacks");
-        Check(ImperialCivicRules.ComputeMilestoneThreshold(325 * 325) == 2605,
-            "325x325 map caps at 2,605 wastepacks");
+        // 1. 5-Tier Milestone threshold math (15% / 22% / 30% / 40% / 50%, capped at 250x250)
+        Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.MessHall) == 1563, "250x250 Tier 1 = 1,563");
+        Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.PowerAndLighting) == 2292, "250x250 Tier 2 = 2,292");
+        Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.Library) == 3125, "250x250 Tier 3 = 3,125");
+        Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.GameRoom) == 4167, "250x250 Tier 4 = 4,167");
+        Check(ImperialCivicRules.ComputeTierThreshold(250 * 250, CivicTier.MovieRoom) == 5209, "250x250 Tier 5 = 5,209");
+
+        Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.MessHall) == 1000, "200x200 Tier 1 = 1,000");
+        Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.PowerAndLighting) == 1467, "200x200 Tier 2 = 1,467");
+        Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.Library) == 2000, "200x200 Tier 3 = 2,000");
+        Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.GameRoom) == 2667, "200x200 Tier 4 = 2,667");
+        Check(ImperialCivicRules.ComputeTierThreshold(200 * 200, CivicTier.MovieRoom) == 3334, "200x200 Tier 5 = 3,334");
+
+        Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.MessHall) == 563, "150x150 Tier 1 = 563");
+        Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.PowerAndLighting) == 825, "150x150 Tier 2 = 825");
+        Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.Library) == 1125, "150x150 Tier 3 = 1,125");
+        Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.GameRoom) == 1500, "150x150 Tier 4 = 1,500");
+        Check(ImperialCivicRules.ComputeTierThreshold(150 * 150, CivicTier.MovieRoom) == 1875, "150x150 Tier 5 = 1,875");
+
+        Check(ImperialCivicRules.ComputeMilestoneThreshold(275 * 275) == 1563, "275x275 Tier 1 caps at 1,563");
+        Check(ImperialCivicRules.ComputeTierThreshold(325 * 325, CivicTier.MovieRoom) == 5209, "325x325 Tier 5 caps at 5,209");
+
+        Check(ImperialCivicRules.ComputeUnlockedTier(1562, 250 * 250) == CivicTier.None, "1562 -> None");
+        Check(ImperialCivicRules.ComputeUnlockedTier(1563, 250 * 250) == CivicTier.MessHall, "1563 -> Tier 1");
+        Check(ImperialCivicRules.ComputeUnlockedTier(2292, 250 * 250) == CivicTier.PowerAndLighting, "2292 -> Tier 2");
+        Check(ImperialCivicRules.ComputeUnlockedTier(3125, 250 * 250) == CivicTier.Library, "3125 -> Tier 3");
+        Check(ImperialCivicRules.ComputeUnlockedTier(4167, 250 * 250) == CivicTier.GameRoom, "4167 -> Tier 4");
+        Check(ImperialCivicRules.ComputeUnlockedTier(5209, 250 * 250) == CivicTier.MovieRoom, "5209 -> Tier 5");
+        Check(ImperialCivicRules.GetNextTier(CivicTier.None) == CivicTier.MessHall, "Next(None) -> MessHall");
+        Check(ImperialCivicRules.GetNextTier(CivicTier.GameRoom) == CivicTier.MovieRoom, "Next(GameRoom) -> MovieRoom");
+        Check(ImperialCivicRules.GetNextTier(CivicTier.MovieRoom) == CivicTier.None, "Next(MovieRoom) -> None");
 
         // 2. Dining seat calculation (rounded up to full table capacity: 4, 8, 16, or 24)
         Check(ImperialCivicRules.ComputeTargetDiningSeats(1) == 4, "1 colonist -> 4 seats");
@@ -37,19 +57,20 @@ static class ImperialCivicRulesTests
         Check(ImperialCivicRules.ComputeTargetDiningSeats(33) == 24, "33 colonists -> 24 seats");
         Check(ImperialCivicRules.ComputeTargetDiningSeats(100) == 24, "100 colonists -> 24 seats");
 
-        // 3. Compound layout invariants across all table sizes & all 4 rotations
+        // 3. Compound layout invariants across all table sizes & all 4 rotations (full + tiered)
         int[] colonistSamples = { 4, 10, 16, 20, 32, 48 };
         foreach (int colonists in colonistSamples)
         {
             for (int rot = 0; rot < 4; rot++)
             {
                 VerifyPlan(colonists, rot);
+                VerifyTieredSequence(colonists, rot);
             }
         }
 
         // 4. Civic Center HUD reachability rules
         const int area250 = 250 * 250; // 62,500
-        const int threshold250 = 2605;
+        const int threshold250 = 1563;
 
         Check(ImperialCivicRules.IsCivicCenterWithinReach(
                 serviceOperational: true,
@@ -104,7 +125,7 @@ static class ImperialCivicRulesTests
                 hasDispatchFacility: true,
                 pollutedCells: 6000, // 1,000 packs from ground
                 mapArea: area250,
-                shippedPacks: 1000,
+                shippedPacks: 500,
                 inTransitPacks: 0,
                 bufferedPacks: 0,
                 spawnedPacksOnMap: 0,
@@ -119,8 +140,8 @@ static class ImperialCivicRulesTests
                 hasDispatchFacility: true,
                 pollutedCells: 0,
                 mapArea: area250,
-                shippedPacks: 2400,
-                inTransitPacks: 205,
+                shippedPacks: 1400,
+                inTransitPacks: 163,
                 bufferedPacks: 0,
                 spawnedPacksOnMap: 0,
                 thresholdPacks: threshold250),
@@ -134,10 +155,10 @@ static class ImperialCivicRulesTests
                 hasDispatchFacility: true,
                 pollutedCells: 0,
                 mapArea: area250,
-                shippedPacks: 2000,
+                shippedPacks: 1000,
                 inTransitPacks: 0,
                 bufferedPacks: 400,
-                spawnedPacksOnMap: 205,
+                spawnedPacksOnMap: 163,
                 thresholdPacks: threshold250),
             "Buffered + spawned wastepacks count toward reachability");
 
@@ -532,5 +553,92 @@ static class ImperialCivicRulesTests
             }
         }
         Check(visited.Count == conduitCells.Count, $"HiddenConduit spine must be fully connected {tag}");
+    }
+
+    private static void VerifyTieredSequence(int colonists, int rot)
+    {
+        string tag = $"(tiered colonists={colonists}, rot={rot})";
+        var cumulativeConduits = new HashSet<(int, int)>();
+        var toxCells = new List<(int, int)>();
+
+        for (int t = (int)CivicTier.MessHall; t <= ImperialCivicConstants.MaxTier; t++)
+        {
+            CivicTier tier = (CivicTier)t;
+            CivicCompoundPlan delta = ImperialCivicLayoutPlanner.BuildPlan(colonists, rot, tier, tier);
+            Check(delta.Steps.Count > 0, $"Tier {tier} delta must have steps {tag}");
+
+            int masterSteps = 0;
+            int doorSteps = 0;
+            int conduitSteps = 0;
+            foreach (CivicBlueprintStep step in delta.Steps)
+            {
+                Check(step.Tier == tier, $"Step in Tier {tier} delta had unexpected tier {step.Tier} {tag}");
+                if (step.RequiresMasterCraftsman)
+                    masterSteps++;
+                if (step.Phase == CivicBuildPhase.Structure && step.DefName == ImperialCivicLayoutPlanner.DefDoor)
+                    doorSteps++;
+                if (step.Phase == CivicBuildPhase.Conduit)
+                {
+                    conduitSteps++;
+                    foreach (var c in ImperialCivicLayoutPlanner.GetOccupiedCells(step))
+                        Check(cumulativeConduits.Add(c), $"Duplicate conduit cell {c} across tiers at Tier {tier} {tag}");
+                }
+                if (step.DefName == ImperialCivicLayoutPlanner.DefToxifierGenerator)
+                    toxCells.AddRange(ImperialCivicLayoutPlanner.GetOccupiedCells(step));
+            }
+
+            switch (tier)
+            {
+                case CivicTier.MessHall:
+                    Check(conduitSteps == 0, $"Tier 1 Mess Hall should have 0 conduits {tag}");
+                    Check(masterSteps == 0, $"Tier 1 Mess Hall should have 0 Master Craftsman steps {tag}");
+                    Check(doorSteps == 1, $"Tier 1 Mess Hall should have 1 exterior door {tag}");
+                    break;
+                case CivicTier.PowerAndLighting:
+                    Check(conduitSteps > 0, $"Tier 2 Power & Lighting must add conduits {tag}");
+                    Check(toxCells.Count == 4, $"Tier 2 Power & Lighting must place 2x2 ToxifierGenerator {tag}");
+                    Check(masterSteps == 0, $"Tier 2 Power & Lighting should have 0 Master Craftsman steps {tag}");
+                    break;
+                case CivicTier.Library:
+                    Check(doorSteps == 1, $"Tier 3 Library should add 1 shared door into Mess Hall {tag}");
+                    Check(masterSteps == 2, $"Tier 3 Library should have 2 Master Craftsman armchairs {tag}");
+                    break;
+                case CivicTier.GameRoom:
+                    Check(doorSteps == 2, $"Tier 4 Game Room should add 2 doors (shared + exterior) {tag}");
+                    Check(masterSteps == 8, $"Tier 4 Game Room should have 8 Master Craftsman armchairs {tag}");
+                    break;
+                case CivicTier.MovieRoom:
+                    Check(doorSteps == 2, $"Tier 5 Movie Room should add 2 shared doors {tag}");
+                    Check(masterSteps == 11, $"Tier 5 Movie Room should have 11 Master Craftsman steps (TV + 10 armchairs) {tag}");
+                    break;
+            }
+
+            if (t >= (int)CivicTier.PowerAndLighting)
+            {
+                // Verify cumulative conduit network is always 1 connected component touching ToxifierGenerator
+                var visited = new HashSet<(int, int)>();
+                var queue = new Queue<(int, int)>();
+                using (var e = cumulativeConduits.GetEnumerator())
+                {
+                    if (e.MoveNext())
+                    {
+                        visited.Add(e.Current);
+                        queue.Enqueue(e.Current);
+                    }
+                }
+                while (queue.Count > 0)
+                {
+                    var (cx, cz) = queue.Dequeue();
+                    var neighbors = new (int, int)[] { (cx + 1, cz), (cx - 1, cz), (cx, cz + 1), (cx, cz - 1) };
+                    foreach (var n in neighbors)
+                    {
+                        if (cumulativeConduits.Contains(n) && visited.Add(n))
+                            queue.Enqueue(n);
+                    }
+                }
+                Check(visited.Count == cumulativeConduits.Count,
+                    $"Cumulative conduit network must stay connected after Tier {tier} {tag}");
+            }
+        }
     }
 }
