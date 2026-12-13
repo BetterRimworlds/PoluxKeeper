@@ -15,6 +15,11 @@ if (args.Contains("ImperialCivicRulesTests"))
     ImperialCivicRulesTests.Run();
     return;
 }
+if (args.Contains("BiomeMealRewardRulesTests"))
+{
+    BiomeMealRewardRulesTests.Run();
+    return;
+}
 
 static void Equal(float expected, float actual, string label)
 {
@@ -551,6 +556,7 @@ Assert(ImperialShipmentRules.EstimateFlightTicks(200f) == 24000,
 
 Console.WriteLine("All imperial-logistics assertions passed.");
 ImperialCivicRulesTests.Run();
+BiomeMealRewardRulesTests.Run();
 
 // BiomeProgressionRules tests
 {
