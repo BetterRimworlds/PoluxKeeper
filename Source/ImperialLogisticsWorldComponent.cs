@@ -699,9 +699,8 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
 
         record.charterDropped = true;
 
-        int threshold = GetCivicThresholdForMap(map);
         TaggedString grantBody = "PoluxKeeper_ImperialCivic_LetterGrantBody".Translate(
-            origin.LabelCap, record.cumulativeShippedPacks, threshold);
+            origin.LabelCap, record.cumulativeShippedPacks);
         LookTargets lookTargets = new LookTargets(dropSpot, map);
 
         Find.LetterStack.ReceiveLetter(
@@ -710,12 +709,12 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
             LetterDefOf.PositiveEvent,
             lookTargets);
 
-        PresentCivicGrantAnnouncement(grantBody, dropSpot, map);
+        PresentCivicGrantAnnouncement(grantBody);
 
         return true;
     }
 
-    private static void PresentCivicGrantAnnouncement(TaggedString body, IntVec3 dropSpot, Map map)
+    private static void PresentCivicGrantAnnouncement(TaggedString body)
     {
         Find.TickManager?.Pause();
         if (Find.WindowStack == null)
@@ -725,14 +724,6 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
             text: body,
             buttonAText: "PoluxKeeper_ImperialCivic_DialogAccept".Translate(),
             buttonAAction: null,
-            buttonBText: "PoluxKeeper_ImperialCivic_DialogJump".Translate(),
-            buttonBAction: () =>
-            {
-                if (map != null && dropSpot.IsValid && dropSpot.InBounds(map))
-                {
-                    CameraJumper.TryJump(dropSpot, map);
-                }
-            },
             title: "PoluxKeeper_ImperialCivic_DialogGrantTitle".Translate())
         {
             forcePause = true,
