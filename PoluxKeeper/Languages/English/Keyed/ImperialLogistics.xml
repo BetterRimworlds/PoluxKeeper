@@ -100,12 +100,12 @@
   <PoluxKeeper_ImperialMsg_Rerouted>Holding Imperial freight ({0} wastepacks) rerouted to {1}.</PoluxKeeper_ImperialMsg_Rerouted>
   <PoluxKeeper_ImperialMsg_MealReward>The Empire rewarded {0} packaged survival meals for delivering {1} wastepacks to {2}.</PoluxKeeper_ImperialMsg_MealReward>
 
-  <!-- Imperial Civic Grant: Mess Hall & Rec Room -->
+  <!-- Imperial Civic Grant: Civic Center -->
   <PoluxKeeper_ImperialCivic_InspectProgress>Imperial Civic Grant: {0} / {1} wastepacks shipped</PoluxKeeper_ImperialCivic_InspectProgress>
   <PoluxKeeper_ImperialCivic_InspectAwarded>Imperial Civic Grant: Civic Charter Awarded</PoluxKeeper_ImperialCivic_InspectAwarded>
-  <PoluxKeeper_ImperialCivic_CharterInspect>Sized for this colony: {0} Mess Hall dining chairs plus Rec Room.</PoluxKeeper_ImperialCivic_CharterInspect>
-  <PoluxKeeper_ImperialCivic_PlaceGizmo>Place Mess Hall &amp; Rec Room</PoluxKeeper_ImperialCivic_PlaceGizmo>
-  <PoluxKeeper_ImperialCivic_PlaceGizmoDesc>Choose the exact location and 4-way rotation (Q/E/R) for the Empire-funded Mess Hall and Rec Room compound. Once your colonists clear all plants, stone chunks, and items from the marked area, Imperial supplies, 4 engineers, and a Master Craftsman will arrive to build it.</PoluxKeeper_ImperialCivic_PlaceGizmoDesc>
+  <PoluxKeeper_ImperialCivic_CharterInspect>Sized for this colony: {0} Mess Hall dining chairs plus Library, Game Room, and Movie Room.</PoluxKeeper_ImperialCivic_CharterInspect>
+  <PoluxKeeper_ImperialCivic_PlaceGizmo>Place Civic Center</PoluxKeeper_ImperialCivic_PlaceGizmo>
+  <PoluxKeeper_ImperialCivic_PlaceGizmoDesc>Choose the exact location and 4-way rotation (Q/E/R) for the Empire-funded Civic Center (Mess Hall, Library, Game Room, and Movie Room). Once your colonists clear all plants, stone chunks, and items from the marked area, Imperial supplies, 4 engineers, and a Master Craftsman will arrive to build it.</PoluxKeeper_ImperialCivic_PlaceGizmoDesc>
   <PoluxKeeper_ImperialCivic_CancelGizmo>Cancel &amp; refund charter</PoluxKeeper_ImperialCivic_CancelGizmo>
   <PoluxKeeper_ImperialCivic_CancelGizmoDesc>Cancel construction, remove unconsumed Imperial supplies, and refund the Civic Charter item at this location so you can place it elsewhere.</PoluxKeeper_ImperialCivic_CancelGizmoDesc>
   <PoluxKeeper_ImperialCivic_CancelConfirm>Imperial civic construction is already underway. Cancel construction, remove unconsumed Imperial supplies, and refund the Civic Charter at this location?</PoluxKeeper_ImperialCivic_CancelConfirm>

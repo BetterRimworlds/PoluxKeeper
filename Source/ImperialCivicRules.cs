@@ -58,6 +58,11 @@ public static class ImperialCivicConstants
     public const float WorkHorseshoesPin = 100f;
     public const float WorkWallLamp = 330f;
     public const float WorkToxifierGenerator = 8000f;
+    public const float WorkBookcase = 500f;
+    public const int BookcaseWoodCost = 20;
+    public const float WorkMegascreenTelevision = 80000f;
+    public const int MegascreenSteelCost = 260;
+    public const int MegascreenComponentCost = 22;
 }
 
 public enum CivicBuildPhase
@@ -313,10 +318,15 @@ public static class ImperialCivicLayoutPlanner
     public const string DefHorseshoesPin = "HorseshoesPin";
     public const string DefWallLamp = "WallLamp";
     public const string DefToxifierGenerator = "ToxifierGenerator";
+    public const string DefBookcase = "Bookcase";
+    public const string DefNovel = "Novel";
+    public const string DefMegascreenTelevision = "MegascreenTelevision";
     public const string StuffSteel = "Steel";
     public const string StuffDevilstrand = "DevilstrandCloth";
+    public const string StuffWoodLog = "WoodLog";
 
-    public const int BuildingHeight = 10; // z = 0..9 (interior z = 1..8)
+    public const int SouthWingHeight = 10;  // z = 0..9 (interior z = 1..8)
+    public const int BuildingHeight = 19;   // z = 0..18 (south interior z = 1..8, north interior z = 10..17)
 
     public static CivicCompoundPlan BuildPlan(int colonistCount, int rotationSteps90)
     {
@@ -328,15 +338,24 @@ public static class ImperialCivicLayoutPlanner
         int recOffset = dividingWallX + 1;            // 8, 13, 18
         int buildingWidth = dividingWallX + 13;       // 20, 25, 30
 
-        // Anchor the site marker on (recOffset, 2): always an open interior floor walkway cell
-        // near the center of the compound so 4-way rotation pivots cleanly in place and no
-        // building/furniture step ever spawns on top of the site marker cell (0, 0).
+        // North wing spans Library (6x8 interior) + Movie Room (11x8 interior).
+        // For 1-table compounds, northMinX == 0 so the complex is a clean 20x19 rectangle.
+        // For 2- and 3-table compounds, the Mess Hall extends west while the Library stays cozy (6x8).
+        int northMinX = dividingWallX - 7;            // 0, 5, 10
+        int libOffset = northMinX + 1;                // 1, 6, 11
+
+        // Anchor the site marker on (recOffset, 8): always an open interior floor walkway cell
+        // near the geometric center of the 4-room compound so 4-way rotation pivots cleanly in place
+        // and no building/furniture step ever spawns on top of the site marker cell (0, 0).
         int anchorX = recOffset;
-        int anchorZ = 2;
+        int anchorZ = 8;
 
         int messDoorX = dividingWallX / 2;            // 3, 6, 8
         int recDoorX = recOffset + 4;                 // 12, 17, 22
-        const int sharedDoorZ = 5;
+        int libDoorX = libOffset + 3;                 // 4, 9, 14 (never collides with Mess Hall north lamps at 3, 8, 13)
+        int movieDoorX = recOffset + 4;               // 12, 17, 22
+        const int southSharedDoorZ = 5;
+        const int northSharedDoorZ = 13;
 
         var plan = new CivicCompoundPlan
         {
@@ -360,18 +379,30 @@ public static class ImperialCivicLayoutPlanner
                 plan.HeavyAffordanceCells.Add((rx, rz));
         }
 
-        // Record entire building footprint + outdoor ToxifierGenerator footprint.
-        for (int z = 0; z < BuildingHeight; z++)
+        // Record south wing footprint (Mess Hall + Game Room: x = 0..buildingWidth-1, z = 0..9)
+        for (int z = 0; z < SouthWingHeight; z++)
         {
             for (int x = 0; x < buildingWidth; x++)
             {
-                bool isWallOrDoor = z == 0 || z == BuildingHeight - 1 ||
+                bool isWallOrDoor = z == 0 || z == SouthWingHeight - 1 ||
                                     x == 0 || x == buildingWidth - 1 ||
                                     x == dividingWallX;
                 RecordFootprint(x, z, requiresHeavy: isWallOrDoor);
             }
         }
-        for (int z = 10; z <= 11; z++)
+        // Record north wing footprint (Library + Movie Room: x = northMinX..buildingWidth-1, z = 10..18)
+        for (int z = SouthWingHeight; z < BuildingHeight; z++)
+        {
+            for (int x = northMinX; x < buildingWidth; x++)
+            {
+                bool isWallOrDoor = z == BuildingHeight - 1 ||
+                                    x == northMinX || x == buildingWidth - 1 ||
+                                    x == dividingWallX;
+                RecordFootprint(x, z, requiresHeavy: isWallOrDoor);
+            }
+        }
+        // Outdoor ToxifierGenerator flush against north wing exterior wall (z = 19..20)
+        for (int z = BuildingHeight; z <= BuildingHeight + 1; z++)
         {
             for (int x = recOffset + 1; x <= recOffset + 2; x++)
             {
@@ -450,11 +481,12 @@ public static class ImperialCivicLayoutPlanner
         // -----------------------------------------------------------------
         // Phase 0: Floors (MetalTile) across all interior + doorway cells
         // -----------------------------------------------------------------
+        // South wing interior (Mess Hall + Game Room)
         for (int z = 1; z <= 8; z++)
         {
             for (int x = 1; x <= buildingWidth - 2; x++)
             {
-                if (x == dividingWallX && z != sharedDoorZ)
+                if (x == dividingWallX && z != southSharedDoorZ)
                     continue;
                 AddSingleCellStep(
                     x, z, CivicBuildPhase.Floor, DefMetalTile, string.Empty,
@@ -462,18 +494,53 @@ public static class ImperialCivicLayoutPlanner
                     workAmount: ImperialCivicConstants.WorkMetalTile, isRoofedCell: true);
             }
         }
-        // Exterior doorways
+        // North wing interior (Library + Movie Room)
+        for (int z = 10; z <= 17; z++)
+        {
+            for (int x = northMinX + 1; x <= buildingWidth - 2; x++)
+            {
+                if (x == dividingWallX && z != northSharedDoorZ)
+                    continue;
+                AddSingleCellStep(
+                    x, z, CivicBuildPhase.Floor, DefMetalTile, string.Empty,
+                    0, false, steelCost: 7, clothCost: 0, woodCost: 0, componentCost: 0,
+                    workAmount: ImperialCivicConstants.WorkMetalTile, isRoofedCell: true);
+            }
+        }
+        // Exterior & middle-wall doorways
         AddSingleCellStep(
             messDoorX, 0, CivicBuildPhase.Floor, DefMetalTile, string.Empty,
             0, false, 7, 0, 0, 0, ImperialCivicConstants.WorkMetalTile, true);
         AddSingleCellStep(
             recDoorX, 0, CivicBuildPhase.Floor, DefMetalTile, string.Empty,
             0, false, 7, 0, 0, 0, ImperialCivicConstants.WorkMetalTile, true);
+        AddSingleCellStep(
+            libDoorX, 9, CivicBuildPhase.Floor, DefMetalTile, string.Empty,
+            0, false, 7, 0, 0, 0, ImperialCivicConstants.WorkMetalTile, true);
+        AddSingleCellStep(
+            movieDoorX, 9, CivicBuildPhase.Floor, DefMetalTile, string.Empty,
+            0, false, 7, 0, 0, 0, ImperialCivicConstants.WorkMetalTile, true);
 
         // -----------------------------------------------------------------
-        // Phase 1: HiddenConduit perimeter spine (north wall z=9, west wall x=0, south wall z=0)
-        // Connects outdoor ToxifierGenerator (z=10..11) to WallLamps on both north (z=8) and south (z=1) walls.
+        // Phase 1: HiddenConduit spine
+        // Connects outdoor ToxifierGenerator (z=19..20) along north wall (z=18),
+        // north-wing west wall (x=northMinX), middle wall (z=9), south-wing west wall (x=0),
+        // and south wall (z=0) to power MegascreenTelevision and all WallLamps.
         // -----------------------------------------------------------------
+        for (int x = northMinX; x <= buildingWidth - 2; x++)
+        {
+            AddSingleCellStep(
+                x, 18, CivicBuildPhase.Conduit, DefHiddenConduit, string.Empty,
+                0, false, steelCost: 2, clothCost: 0, woodCost: 0, componentCost: 0,
+                workAmount: ImperialCivicConstants.WorkHiddenConduit, isRoofedCell: true);
+        }
+        for (int z = 10; z <= 17; z++)
+        {
+            AddSingleCellStep(
+                northMinX, z, CivicBuildPhase.Conduit, DefHiddenConduit, string.Empty,
+                0, false, steelCost: 2, clothCost: 0, woodCost: 0, componentCost: 0,
+                workAmount: ImperialCivicConstants.WorkHiddenConduit, isRoofedCell: true);
+        }
         for (int x = 0; x <= buildingWidth - 2; x++)
         {
             AddSingleCellStep(
@@ -499,12 +566,28 @@ public static class ImperialCivicLayoutPlanner
         // -----------------------------------------------------------------
         // Phase 2: Steel Walls & Doors
         // -----------------------------------------------------------------
-        // North wall (z = 9)
-        for (int x = 0; x < buildingWidth; x++)
+        // North exterior wall (z = 18)
+        for (int x = northMinX; x < buildingWidth; x++)
         {
             AddSingleCellStep(
-                x, 9, CivicBuildPhase.Structure, DefWall, StuffSteel,
+                x, 18, CivicBuildPhase.Structure, DefWall, StuffSteel,
                 0, false, 5, 0, 0, 0, ImperialCivicConstants.WorkSteelWall, true);
+        }
+        // Middle wall & interior doors to Library and Movie Room (z = 9)
+        for (int x = 0; x < buildingWidth; x++)
+        {
+            if (x == libDoorX || x == movieDoorX)
+            {
+                AddSingleCellStep(
+                    x, 9, CivicBuildPhase.Structure, DefDoor, StuffSteel,
+                    0, true, 25, 0, 0, 0, ImperialCivicConstants.WorkSteelDoor, true);
+            }
+            else
+            {
+                AddSingleCellStep(
+                    x, 9, CivicBuildPhase.Structure, DefWall, StuffSteel,
+                    0, false, 5, 0, 0, 0, ImperialCivicConstants.WorkSteelWall, true);
+            }
         }
         // South wall & exterior doors (z = 0)
         for (int x = 0; x < buildingWidth; x++)
@@ -522,7 +605,7 @@ public static class ImperialCivicLayoutPlanner
                     0, false, 5, 0, 0, 0, ImperialCivicConstants.WorkSteelWall, true);
             }
         }
-        // West, East, and Dividing walls (z = 1..8)
+        // South wing West, East, and Dividing walls (z = 1..8)
         for (int z = 1; z <= 8; z++)
         {
             AddSingleCellStep(
@@ -532,7 +615,30 @@ public static class ImperialCivicLayoutPlanner
                 buildingWidth - 1, z, CivicBuildPhase.Structure, DefWall, StuffSteel,
                 0, false, 5, 0, 0, 0, ImperialCivicConstants.WorkSteelWall, true);
 
-            if (z == sharedDoorZ)
+            if (z == southSharedDoorZ)
+            {
+                AddSingleCellStep(
+                    dividingWallX, z, CivicBuildPhase.Structure, DefDoor, StuffSteel,
+                    1, true, 25, 0, 0, 0, ImperialCivicConstants.WorkSteelDoor, true);
+            }
+            else
+            {
+                AddSingleCellStep(
+                    dividingWallX, z, CivicBuildPhase.Structure, DefWall, StuffSteel,
+                    0, false, 5, 0, 0, 0, ImperialCivicConstants.WorkSteelWall, true);
+            }
+        }
+        // North wing West, East, and Dividing walls (z = 10..17)
+        for (int z = 10; z <= 17; z++)
+        {
+            AddSingleCellStep(
+                northMinX, z, CivicBuildPhase.Structure, DefWall, StuffSteel,
+                0, false, 5, 0, 0, 0, ImperialCivicConstants.WorkSteelWall, true);
+            AddSingleCellStep(
+                buildingWidth - 1, z, CivicBuildPhase.Structure, DefWall, StuffSteel,
+                0, false, 5, 0, 0, 0, ImperialCivicConstants.WorkSteelWall, true);
+
+            if (z == northSharedDoorZ)
             {
                 AddSingleCellStep(
                     dividingWallX, z, CivicBuildPhase.Structure, DefDoor, StuffSteel,
@@ -549,9 +655,18 @@ public static class ImperialCivicLayoutPlanner
         // -----------------------------------------------------------------
         // Phase 3: Constructed Roof (building footprint ONLY; never ToxifierGenerator)
         // -----------------------------------------------------------------
-        for (int z = 0; z < BuildingHeight; z++)
+        for (int z = 0; z < SouthWingHeight; z++)
         {
             for (int x = 0; x < buildingWidth; x++)
+            {
+                AddSingleCellStep(
+                    x, z, CivicBuildPhase.Roof, DefRoofConstructed, string.Empty,
+                    0, false, 0, 0, 0, 0, ImperialCivicConstants.WorkRoofCell, true);
+            }
+        }
+        for (int z = SouthWingHeight; z < BuildingHeight; z++)
+        {
+            for (int x = northMinX; x < buildingWidth; x++)
             {
                 AddSingleCellStep(
                     x, z, CivicBuildPhase.Roof, DefRoofConstructed, string.Empty,
@@ -611,13 +726,13 @@ public static class ImperialCivicLayoutPlanner
             }
         }
 
-        // Rec Room: BilliardsTable (2x3) at (recOffset+1..recOffset+2, 4..6)
+        // Game Room: BilliardsTable (2x3) at (recOffset+1..recOffset+2, 4..6)
         AddRectStep(
             recOffset + 1, 4, recOffset + 2, 6, CivicBuildPhase.Furniture, DefBilliardsTable, StuffSteel,
             0, true, 2, 3, steelCost: 80, clothCost: 80, woodCost: 30, componentCost: 0,
             workAmount: ImperialCivicConstants.WorkBilliardsTable, isRoofedCell: true);
 
-        // Rec Room: PokerTable (2x2) at (recOffset+5..recOffset+6, 4..5) + 8 Devilstrand Armchairs facing inward
+        // Game Room: PokerTable (2x2) at (recOffset+5..recOffset+6, 4..5) + 8 Devilstrand Armchairs facing inward
         // Built by the dispatched Imperial Master Craftsman (Construction 20).
         AddRectStep(
             recOffset + 5, 4, recOffset + 6, 5, CivicBuildPhase.Furniture, DefPokerTable, StuffSteel,
@@ -643,12 +758,66 @@ public static class ImperialCivicLayoutPlanner
                 requiresMasterCraftsman: true);
         }
 
-        // Rec Room: HorseshoesPin (1x1) at (recOffset+9, 7), stand strip at (recOffset+8..recOffset+10, 2)
+        // Game Room: HorseshoesPin (1x1) at (recOffset+9, 7), stand strip at (recOffset+8..recOffset+10, 2)
         AddSingleCellStep(
             recOffset + 9, 7, CivicBuildPhase.Furniture, DefHorseshoesPin, StuffSteel,
             0, false, 10, 0, 0, 0, ImperialCivicConstants.WorkHorseshoesPin, true);
 
-        // WallLamps attached to the inside of both north (z = 8, baseRot = 0) and south (z = 1, baseRot = 2) walls
+        // Library (North-West, 6x8 interior): 2 WoodLog Bookcases (each stocked with 10 pure fiction Novels)
+        // + 2 Master Craftsman Devilstrand Armchairs facing North toward the shelves.
+        AddRectStep(
+            libOffset, 17, libOffset + 1, 17, CivicBuildPhase.Furniture, DefBookcase, StuffWoodLog,
+            2, true, 2, 1, steelCost: 0, clothCost: 0, woodCost: ImperialCivicConstants.BookcaseWoodCost, componentCost: 0,
+            workAmount: ImperialCivicConstants.WorkBookcase, isRoofedCell: true);
+        AddRectStep(
+            libOffset + 4, 17, libOffset + 5, 17, CivicBuildPhase.Furniture, DefBookcase, StuffWoodLog,
+            2, true, 2, 1, steelCost: 0, clothCost: 0, woodCost: ImperialCivicConstants.BookcaseWoodCost, componentCost: 0,
+            workAmount: ImperialCivicConstants.WorkBookcase, isRoofedCell: true);
+
+        var libraryArmchairSlots = new (int x, int z, byte baseRot)[]
+        {
+            (libOffset + 1, 14, 0),
+            (libOffset + 4, 14, 0)
+        };
+        for (int i = 0; i < libraryArmchairSlots.Length; i++)
+        {
+            var slot = libraryArmchairSlots[i];
+            AddSingleCellStep(
+                slot.x, slot.z, CivicBuildPhase.Furniture, DefArmchair, StuffDevilstrand,
+                slot.baseRot, true,
+                steelCost: 0, clothCost: 0, woodCost: 0, componentCost: 0,
+                workAmount: ImperialCivicConstants.WorkArmchair, isRoofedCell: true,
+                devilstrandCost: ImperialCivicConstants.ArmchairDevilstrandCost,
+                requiresMasterCraftsman: true);
+        }
+
+        // Movie Room (North-East, 11x8 interior): MegascreenTelevision (3x1) facing South against north wall
+        // + 2 rows of 5 Master Craftsman Devilstrand Armchairs facing North inside the 2..7 watch zone.
+        AddRectStep(
+            recOffset + 4, 17, recOffset + 6, 17, CivicBuildPhase.Furniture, DefMegascreenTelevision, string.Empty,
+            2, true, 3, 1,
+            steelCost: ImperialCivicConstants.MegascreenSteelCost,
+            clothCost: 0, woodCost: 0,
+            componentCost: ImperialCivicConstants.MegascreenComponentCost,
+            workAmount: ImperialCivicConstants.WorkMegascreenTelevision, isRoofedCell: true);
+
+        int[] movieRowZs = { 14, 12 };
+        for (int r = 0; r < movieRowZs.Length; r++)
+        {
+            int rowZ = movieRowZs[r];
+            for (int x = recOffset + 3; x <= recOffset + 7; x++)
+            {
+                AddSingleCellStep(
+                    x, rowZ, CivicBuildPhase.Furniture, DefArmchair, StuffDevilstrand,
+                    0, true,
+                    steelCost: 0, clothCost: 0, woodCost: 0, componentCost: 0,
+                    workAmount: ImperialCivicConstants.WorkArmchair, isRoofedCell: true,
+                    devilstrandCost: ImperialCivicConstants.ArmchairDevilstrandCost,
+                    requiresMasterCraftsman: true);
+            }
+        }
+
+        // WallLamps: Mess Hall (z = 8 north, z = 1 south)
         for (int col = 0; col < tableColumns; col++)
         {
             int lampX = 3 + 5 * col;
@@ -662,6 +831,7 @@ public static class ImperialCivicLayoutPlanner
                 southLampX, 1, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
                 2, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
         }
+        // WallLamps: Game Room (z = 8 north, z = 1 south)
         AddSingleCellStep(
             recOffset + 2, 8, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
             0, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
@@ -675,9 +845,32 @@ public static class ImperialCivicLayoutPlanner
             recOffset + 8, 1, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
             2, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
 
-        // Self-contained power: ToxifierGenerator (2x2) outdoors flush against north wall (recOffset+1..recOffset+2, 10..11)
+        // WallLamps: Library (z = 17 north between bookcases, z = 10 south clear of libDoorX)
+        AddSingleCellStep(
+            libOffset + 2, 17, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
+            0, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
+        AddSingleCellStep(
+            libOffset + 1, 10, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
+            2, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
+
+        // WallLamps: Movie Room (z = 17 north flanking TV, z = 10 south clear of movieDoorX)
+        AddSingleCellStep(
+            recOffset + 2, 17, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
+            0, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
+        AddSingleCellStep(
+            recOffset + 8, 17, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
+            0, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
+        AddSingleCellStep(
+            recOffset + 2, 10, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
+            2, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
+        AddSingleCellStep(
+            recOffset + 8, 10, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
+            2, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
+
+        // Self-contained power: ToxifierGenerator (2x2) outdoors flush against north wall (recOffset+1..recOffset+2, 19..20)
         AddRectStep(
-            recOffset + 1, 10, recOffset + 2, 11, CivicBuildPhase.Furniture, DefToxifierGenerator, string.Empty,
+            recOffset + 1, BuildingHeight, recOffset + 2, BuildingHeight + 1,
+            CivicBuildPhase.Furniture, DefToxifierGenerator, string.Empty,
             0, false, 2, 2, steelCost: 125, clothCost: 0, woodCost: 0, componentCost: 3,
             workAmount: ImperialCivicConstants.WorkToxifierGenerator, isRoofedCell: false);
 
