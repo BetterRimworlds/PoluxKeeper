@@ -114,10 +114,23 @@
 	<PoluxKeeper_TerraformerNoTree>Inactive: no polux tree on this cell.</PoluxKeeper_TerraformerNoTree>
 	<PoluxKeeper_BiomeChangedLetterLabel>Biome transformed: {0}</PoluxKeeper_BiomeChangedLetterLabel>
 	<PoluxKeeper_BiomeChangedLetter>Polux terraforming has restored enough fertile ground ({2}% ground cover) to transform this colony's biome from {0} to {1}.\n\nWild plants, wildlife, and weather patterns will gradually shift to match the new biome, and the world map now reflects the restored terrain.</PoluxKeeper_BiomeChangedLetter>
+	<PoluxKeeper_BiomeChangedMealRewardNote>In recognition of this ecological milestone, drop-pod food stipends have been queued for this colony: {0} packaged survival meals and {1} lavish meals, delivered in scheduled waves when the skies are clear of toxic rain.</PoluxKeeper_BiomeChangedMealRewardNote>
+	<PoluxKeeper_BiomeMealDropWithRemaining>Biome restoration stipend delivered: {0} {1} arrived by drop pod ({2} remaining in queue).</PoluxKeeper_BiomeMealDropWithRemaining>
+	<PoluxKeeper_BiomeMealDropFinal>Final biome restoration stipend delivered: {0} {1} arrived by drop pod.</PoluxKeeper_BiomeMealDropFinal>
 	<PoluxKeeper_BiomeProgress>Biome restoration: {1}% / {2}% ground cover toward {0}</PoluxKeeper_BiomeProgress>
 	<PoluxKeeper_BiomeProgressBlockedByPollution>Biome restoration: {1}% / {2}% ground cover toward {0} (clean pollution below {4}%, currently {3}%)</PoluxKeeper_BiomeProgressBlockedByPollution>
 	<PoluxKeeper_WastepacksPerSurvivalMeal>Empire meal reward ratio</PoluxKeeper_WastepacksPerSurvivalMeal>
 	<PoluxKeeper_WastepacksPerSurvivalMealDesc>Number of wastepacks delivered via Imperial Shuttle required to earn 1 Packaged Survival Meal at the receiving beacon (0 disables meal rewards).</PoluxKeeper_WastepacksPerSurvivalMealDesc>
 	<PoluxKeeper_WastepacksPerSurvivalMeal_None>0 (No reward)</PoluxKeeper_WastepacksPerSurvivalMeal_None>
 	<PoluxKeeper_WastepacksPerSurvivalMeal_Option>{0} wastepacks</PoluxKeeper_WastepacksPerSurvivalMeal_Option>
+	<PoluxKeeper_EnableBiomeMealRewards>Biome upgrade drop-pod meal rewards</PoluxKeeper_EnableBiomeMealRewards>
+	<PoluxKeeper_EnableBiomeMealRewardsDesc>Queue scheduled drop-pod deliveries of packaged survival meals and lavish meals after a colony completes a biome transformation. Deliveries pause while toxic rain is active.</PoluxKeeper_EnableBiomeMealRewardsDesc>
+	<PoluxKeeper_BiomeSurvivalMealBatch>Survival meals per drop pod wave: {0}</PoluxKeeper_BiomeSurvivalMealBatch>
+	<PoluxKeeper_BiomeSurvivalMealBatchDesc>Number of packaged survival meals delivered per scheduled drop-pod wave (in packets of 50).</PoluxKeeper_BiomeSurvivalMealBatchDesc>
+	<PoluxKeeper_BiomeSurvivalMealCadenceDays>Survival meal drop cadence: every {0} days</PoluxKeeper_BiomeSurvivalMealCadenceDays>
+	<PoluxKeeper_BiomeSurvivalMealCadenceDaysDesc>Days between scheduled packaged survival meal drop-pod waves (5 to 60 days, in steps of 5).</PoluxKeeper_BiomeSurvivalMealCadenceDaysDesc>
+	<PoluxKeeper_BiomeLavishMealBatch>Lavish meals per drop pod wave: {0}</PoluxKeeper_BiomeLavishMealBatch>
+	<PoluxKeeper_BiomeLavishMealBatchDesc>Number of lavish meals delivered per scheduled drop-pod wave (in packets of 50).</PoluxKeeper_BiomeLavishMealBatchDesc>
+	<PoluxKeeper_BiomeLavishMealCadenceDays>Lavish meal drop cadence: every {0} days</PoluxKeeper_BiomeLavishMealCadenceDays>
+	<PoluxKeeper_BiomeLavishMealCadenceDaysDesc>Days between scheduled lavish meal drop-pod waves (5 to 60 days, in steps of 5).</PoluxKeeper_BiomeLavishMealCadenceDaysDesc>
 </LanguageData>

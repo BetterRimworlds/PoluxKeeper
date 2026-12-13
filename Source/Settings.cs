@@ -30,6 +30,14 @@ public class Settings : ModSettings
     public int autoCleanSquareSize = AutoPollutionCleanupRules.DefaultSquareSize;
     public int autoCleanCellsPerCleaner = AutoPollutionCleanupRules.DefaultMinCellsPerCleaner;
     public int wastepacksPerSurvivalMeal = 5;
+    public bool enableBiomeMealRewards = true;
+    public int biomeSurvivalMealBatch = BiomeMealRewardRules.DefaultSurvivalBatchMeals;
+    public int biomeSurvivalMealCadenceDays = BiomeMealRewardRules.DefaultSurvivalCadenceDays;
+    public int biomeLavishMealBatch = BiomeMealRewardRules.DefaultLavishBatchMeals;
+    public int biomeLavishMealCadenceDays = BiomeMealRewardRules.DefaultLavishCadenceDays;
+
+    private Vector2 settingsScrollPosition;
+    private float settingsContentHeight = 620f;
 
     private static readonly int[] WastepacksPerMealOptions = { 0, 3, 5, 10 };
 
@@ -51,9 +59,30 @@ public class Settings : ModSettings
         Scribe_Values.Look(ref autoCleanSquareSize, "brw.BetterRimworlds.PoluxKeeper.autoCleanSquareSize", AutoPollutionCleanupRules.DefaultSquareSize);
         Scribe_Values.Look(ref autoCleanCellsPerCleaner, "brw.BetterRimworlds.PoluxKeeper.autoCleanCellsPerCleaner", AutoPollutionCleanupRules.DefaultMinCellsPerCleaner);
         Scribe_Values.Look(ref wastepacksPerSurvivalMeal, "brw.BetterRimworlds.PoluxKeeper.wastepacksPerSurvivalMeal", 5);
+        Scribe_Values.Look(ref enableBiomeMealRewards, "brw.BetterRimworlds.PoluxKeeper.enableBiomeMealRewards", true);
+        Scribe_Values.Look(
+            ref biomeSurvivalMealBatch,
+            "brw.BetterRimworlds.PoluxKeeper.biomeSurvivalMealBatch",
+            BiomeMealRewardRules.DefaultSurvivalBatchMeals);
+        Scribe_Values.Look(
+            ref biomeSurvivalMealCadenceDays,
+            "brw.BetterRimworlds.PoluxKeeper.biomeSurvivalMealCadenceDays",
+            BiomeMealRewardRules.DefaultSurvivalCadenceDays);
+        Scribe_Values.Look(
+            ref biomeLavishMealBatch,
+            "brw.BetterRimworlds.PoluxKeeper.biomeLavishMealBatch",
+            BiomeMealRewardRules.DefaultLavishBatchMeals);
+        Scribe_Values.Look(
+            ref biomeLavishMealCadenceDays,
+            "brw.BetterRimworlds.PoluxKeeper.biomeLavishMealCadenceDays",
+            BiomeMealRewardRules.DefaultLavishCadenceDays);
         autoCleanSquareSize = AutoPollutionCleanupRules.ClampSquareSize(autoCleanSquareSize);
         autoCleanCellsPerCleaner = AutoPollutionCleanupRules.ClampMinCellsPerCleaner(autoCleanCellsPerCleaner);
         wastepacksPerSurvivalMeal = NormalizeWastepacksPerMeal(wastepacksPerSurvivalMeal);
+        biomeSurvivalMealBatch = BiomeMealRewardRules.SnapSurvivalBatch(biomeSurvivalMealBatch);
+        biomeSurvivalMealCadenceDays = BiomeMealRewardRules.SnapCadenceDays(biomeSurvivalMealCadenceDays);
+        biomeLavishMealBatch = BiomeMealRewardRules.SnapLavishBatch(biomeLavishMealBatch);
+        biomeLavishMealCadenceDays = BiomeMealRewardRules.SnapCadenceDays(biomeLavishMealCadenceDays);
     }
 
     private static int NormalizeWastepacksPerMeal(int value)
@@ -75,8 +104,11 @@ public class Settings : ModSettings
 
     public void DoSettingsWindowContents(Rect inRect)
     {
+        Rect viewRect = new Rect(0f, 0f, inRect.width - 16f, Mathf.Max(settingsContentHeight, inRect.height));
+        Widgets.BeginScrollView(inRect, ref settingsScrollPosition, viewRect);
+
         Listing_Standard listing_Standard = new Listing_Standard();
-        listing_Standard.Begin(inRect);
+        listing_Standard.Begin(viewRect);
 
         listing_Standard.CheckboxLabeled("PoluxKeeper_ShowMarkers".Translate(), ref showFarZoomMarkers);
         listing_Standard.CheckboxLabeled("PoluxKeeper_ShowPollutionHud".Translate(), ref showPollutionHud);
@@ -123,7 +155,54 @@ public class Settings : ModSettings
             Find.WindowStack.Add(new FloatMenu(options));
         }
 
+        listing_Standard.GapLine();
+        listing_Standard.CheckboxLabeled(
+            "PoluxKeeper_EnableBiomeMealRewards".Translate(),
+            ref enableBiomeMealRewards,
+            "PoluxKeeper_EnableBiomeMealRewardsDesc".Translate());
+
+        if (enableBiomeMealRewards)
+        {
+            listing_Standard.Label(
+                "PoluxKeeper_BiomeSurvivalMealBatch".Translate(biomeSurvivalMealBatch),
+                tooltip: "PoluxKeeper_BiomeSurvivalMealBatchDesc".Translate());
+            biomeSurvivalMealBatch = BiomeMealRewardRules.SnapSurvivalBatch(
+                Mathf.RoundToInt(listing_Standard.Slider(
+                    biomeSurvivalMealBatch,
+                    BiomeMealRewardRules.MinSurvivalBatchMeals,
+                    BiomeMealRewardRules.MaxSurvivalBatchMeals)));
+
+            listing_Standard.Label(
+                "PoluxKeeper_BiomeSurvivalMealCadenceDays".Translate(biomeSurvivalMealCadenceDays),
+                tooltip: "PoluxKeeper_BiomeSurvivalMealCadenceDaysDesc".Translate());
+            biomeSurvivalMealCadenceDays = BiomeMealRewardRules.SnapCadenceDays(
+                Mathf.RoundToInt(listing_Standard.Slider(
+                    biomeSurvivalMealCadenceDays,
+                    BiomeMealRewardRules.MinCadenceDays,
+                    BiomeMealRewardRules.MaxCadenceDays)));
+
+            listing_Standard.Label(
+                "PoluxKeeper_BiomeLavishMealBatch".Translate(biomeLavishMealBatch),
+                tooltip: "PoluxKeeper_BiomeLavishMealBatchDesc".Translate());
+            biomeLavishMealBatch = BiomeMealRewardRules.SnapLavishBatch(
+                Mathf.RoundToInt(listing_Standard.Slider(
+                    biomeLavishMealBatch,
+                    BiomeMealRewardRules.MinLavishBatchMeals,
+                    BiomeMealRewardRules.MaxLavishBatchMeals)));
+
+            listing_Standard.Label(
+                "PoluxKeeper_BiomeLavishMealCadenceDays".Translate(biomeLavishMealCadenceDays),
+                tooltip: "PoluxKeeper_BiomeLavishMealCadenceDaysDesc".Translate());
+            biomeLavishMealCadenceDays = BiomeMealRewardRules.SnapCadenceDays(
+                Mathf.RoundToInt(listing_Standard.Slider(
+                    biomeLavishMealCadenceDays,
+                    BiomeMealRewardRules.MinCadenceDays,
+                    BiomeMealRewardRules.MaxCadenceDays)));
+        }
+
+        settingsContentHeight = listing_Standard.CurHeight + 24f;
         listing_Standard.End();
+        Widgets.EndScrollView();
 
     }
 

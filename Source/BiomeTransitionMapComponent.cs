@@ -263,9 +263,26 @@ public sealed class BiomeTransitionMapComponent : MapComponent
         map.GetComponent<RestorationMapComponent>()?.RecordSnapshot();
 
         string groundPct = Mathf.RoundToInt((float)(lastGroundScore * 100.0)).ToString();
+        string letterBody = "PoluxKeeper_BiomeChangedLetter".Translate(oldBiome.label, targetBiome.label, groundPct);
+
+        if (PoluxKeeper.Settings?.enableBiomeMealRewards == true)
+        {
+            BiomeMealReward reward = BiomeMealRewardRules.RewardForTransition(
+                oldBiome.defName,
+                targetBiome.defName,
+                tile.temperature);
+            if (reward.TotalMeals > 0)
+            {
+                map.GetComponent<BiomeMealRewardMapComponent>()?.EnqueueReward(reward);
+                letterBody += "\n\n" + "PoluxKeeper_BiomeChangedMealRewardNote".Translate(
+                    reward.SurvivalMeals,
+                    reward.LavishMeals);
+            }
+        }
+
         Find.LetterStack?.ReceiveLetter(
             "PoluxKeeper_BiomeChangedLetterLabel".Translate(targetBiome.LabelCap),
-            "PoluxKeeper_BiomeChangedLetter".Translate(oldBiome.label, targetBiome.label, groundPct),
+            letterBody,
             LetterDefOf.PositiveEvent,
             new LookTargets(map.Parent));
     }
