@@ -268,9 +268,12 @@ static class ImperialCivicRulesTests
         var pokerCells = new HashSet<(int, int)>();
         var chairSteps = new List<CivicBlueprintStep>();
         var armchairSteps = new List<CivicBlueprintStep>();
+        var bookcaseSteps = new List<CivicBlueprintStep>();
         var wallLampSteps = new List<CivicBlueprintStep>();
         var toxifierCells = new List<(int, int)>();
         CivicBlueprintStep? horseshoesStep = null;
+        CivicBlueprintStep? megascreenStep = null;
+        var megascreenCells = new List<(int, int)>();
 
         int sumSteel = 0, sumCloth = 0, sumDevilstrand = 0, sumWood = 0, sumComp = 0;
         int tableCount = 0;
@@ -325,6 +328,13 @@ static class ImperialCivicRulesTests
                         chairSteps.Add(step);
                     else if (step.DefName == ImperialCivicLayoutPlanner.DefArmchair)
                         armchairSteps.Add(step);
+                    else if (step.DefName == ImperialCivicLayoutPlanner.DefBookcase)
+                        bookcaseSteps.Add(step);
+                    else if (step.DefName == ImperialCivicLayoutPlanner.DefMegascreenTelevision)
+                    {
+                        megascreenStep = step;
+                        megascreenCells.AddRange(cells);
+                    }
                     else if (step.DefName == ImperialCivicLayoutPlanner.DefWallLamp)
                         wallLampSteps.Add(step);
                     else if (step.DefName == ImperialCivicLayoutPlanner.DefToxifierGenerator)
@@ -341,22 +351,26 @@ static class ImperialCivicRulesTests
         // Exact material totals
         Check(sumSteel == plan.TotalSteel && plan.TotalSteel > 0, $"Steel total mismatch {tag}");
         Check(sumCloth == plan.TotalCloth && plan.TotalCloth == 130, $"Cloth total mismatch (expected 130) {tag}");
-        Check(sumDevilstrand == plan.TotalDevilstrand && plan.TotalDevilstrand == 880,
-            $"Devilstrand total mismatch (expected 880, got {plan.TotalDevilstrand}) {tag}");
-        Check(sumWood == plan.TotalWood && plan.TotalWood == 55, $"Wood total mismatch (expected 55) {tag}");
-        Check(sumComp == plan.TotalComponents && plan.TotalComponents == 3, $"Components total mismatch (expected 3) {tag}");
+        Check(sumDevilstrand == plan.TotalDevilstrand && plan.TotalDevilstrand == 2200,
+            $"Devilstrand total mismatch (expected 2200, got {plan.TotalDevilstrand}) {tag}");
+        Check(sumWood == plan.TotalWood && plan.TotalWood == 95,
+            $"Wood total mismatch (expected 95, got {plan.TotalWood}) {tag}");
+        Check(sumComp == plan.TotalComponents && plan.TotalComponents == 25,
+            $"Components total mismatch (expected 25, got {plan.TotalComponents}) {tag}");
 
         // Expected counts
-        Check(doorCells.Count == 3, $"Expected 3 doors {tag}");
+        Check(doorCells.Count == 6, $"Expected 6 doors, got {doorCells.Count} {tag}");
         Check(tableCount == expectedCols, $"Expected {expectedCols} dining tables, got {tableCount} {tag}");
         Check(chairSteps.Count == expectedSeats, $"Expected {expectedSeats} Mess Hall dining chairs, got {chairSteps.Count} {tag}");
-        Check(armchairSteps.Count == 8, $"Expected 8 Poker Devilstrand armchairs, got {armchairSteps.Count} {tag}");
+        Check(armchairSteps.Count == 20, $"Expected 20 Devilstrand armchairs (8 Poker + 2 Library + 10 Movie), got {armchairSteps.Count} {tag}");
+        Check(bookcaseSteps.Count == 2, $"Expected 2 Library bookcases, got {bookcaseSteps.Count} {tag}");
+        Check(megascreenStep.HasValue && megascreenCells.Count == 3, $"MegascreenTelevision should occupy 3 cells {tag}");
         Check(billiardsCells.Count == 6, $"Billiards table should occupy 6 cells {tag}");
         Check(pokerCells.Count == 4, $"Poker table should occupy 4 cells {tag}");
         Check(toxifierCells.Count == 4, $"ToxifierGenerator should occupy 4 cells {tag}");
         Check(horseshoesStep.HasValue, $"HorseshoesPin missing {tag}");
-        Check(wallLampSteps.Count == 2 * (expectedCols + 2),
-            $"Expected {2 * (expectedCols + 2)} wall lamps (north + south walls), got {wallLampSteps.Count} {tag}");
+        Check(wallLampSteps.Count == 2 * (expectedCols + 2) + 6,
+            $"Expected {2 * (expectedCols + 2) + 6} wall lamps, got {wallLampSteps.Count} {tag}");
 
         // Site origin (0, 0) is open interior floor & roofed
         Check(floorCells.Contains((0, 0)) && roofCells.Contains((0, 0)), $"Origin (0,0) must be open roofed floor {tag}");
@@ -378,23 +392,67 @@ static class ImperialCivicRulesTests
             }
         }
 
-        // Poker table has 8 adjacent Devilstrand Armchairs facing inward toward PokerTable cells,
-        // each flagged for the Master Craftsman (level 20).
+        // All 20 Devilstrand Armchairs use DevilstrandCloth and require the Master Craftsman (level 20).
+        // 8 face inward around the PokerTable, 10 sit inside the MegascreenTelevision watch zone facing the TV,
+        // and 2 sit in the Library.
+        var tv = megascreenStep.Value;
+        var (tvFwdDx, tvFwdDz) = ImperialCivicLayoutPlanner.CardinalOffset(tv.RotationByte);
+        var (tvSideDx, tvSideDz) = ImperialCivicLayoutPlanner.RotateCell(1, 0, rot);
+        byte tvOppositeRot = (byte)((tv.RotationByte + 2) & 3);
+        var tvWatchRect = new HashSet<(int, int)>();
+        for (int dist = 2; dist <= 7; dist++)
+        {
+            for (int side = -3; side <= 3; side++)
+            {
+                tvWatchRect.Add((tv.Dx + tvFwdDx * dist + tvSideDx * side, tv.Dz + tvFwdDz * dist + tvSideDz * side));
+            }
+        }
+
         int pokerFacingArmchairs = 0;
+        int movieRoomArmchairs = 0;
         foreach (CivicBlueprintStep ch in armchairSteps)
         {
             Check(ch.StuffDefName == ImperialCivicLayoutPlanner.StuffDevilstrand,
-                $"Poker armchair must use DevilstrandCloth {tag}");
+                $"Armchair must use DevilstrandCloth {tag}");
             Check(ch.DevilstrandCost == ImperialCivicConstants.ArmchairDevilstrandCost,
-                $"Poker armchair must cost 110 devilstrand {tag}");
+                $"Armchair must cost 110 devilstrand {tag}");
             Check(ch.RequiresMasterCraftsman,
-                $"Poker armchair must require Master Craftsman {tag}");
+                $"Armchair must require Master Craftsman {tag}");
             var (fx, fz) = ImperialCivicLayoutPlanner.CardinalOffset(ch.RotationByte);
             var target = (ch.Dx + fx, ch.Dz + fz);
             if (pokerCells.Contains(target))
                 pokerFacingArmchairs++;
+            else if (tvWatchRect.Contains((ch.Dx, ch.Dz)) && ch.RotationByte == tvOppositeRot)
+                movieRoomArmchairs++;
         }
         Check(pokerFacingArmchairs == 8, $"Poker table must have 8 inward-facing adjacent armchairs, got {pokerFacingArmchairs} {tag}");
+        Check(movieRoomArmchairs == 10, $"Movie Room must have 10 armchairs facing the Megascreen TV inside watch zone, got {movieRoomArmchairs} {tag}");
+
+        // Library bookcases use WoodLog and are inside the roofed floor area
+        foreach (CivicBlueprintStep bc in bookcaseSteps)
+        {
+            Check(bc.StuffDefName == ImperialCivicLayoutPlanner.StuffWoodLog, $"Bookcase must use WoodLog {tag}");
+            foreach (var c in ImperialCivicLayoutPlanner.GetOccupiedCells(bc))
+            {
+                Check(floorCells.Contains(c) && roofCells.Contains(c), $"Bookcase cell {c} must be roofed interior floor {tag}");
+            }
+        }
+
+        // MegascreenTelevision is roofed and orthogonally adjacent to the HiddenConduit spine
+        bool tvAdjacentToConduit = false;
+        foreach (var (tx, tz) in megascreenCells)
+        {
+            Check(floorCells.Contains((tx, tz)) && roofCells.Contains((tx, tz)),
+                $"MegascreenTelevision cell ({tx},{tz}) must be roofed interior floor {tag}");
+            if (conduitCells.Contains((tx + 1, tz)) ||
+                conduitCells.Contains((tx - 1, tz)) ||
+                conduitCells.Contains((tx, tz + 1)) ||
+                conduitCells.Contains((tx, tz - 1)))
+            {
+                tvAdjacentToConduit = true;
+            }
+        }
+        Check(tvAdjacentToConduit, $"MegascreenTelevision must be orthogonally adjacent to HiddenConduit spine {tag}");
 
         // HorseshoesPin has a 3-tile-wide, 5-tile-long unobstructed throwing lane inside the Rec Room
         // In unrotated space, throwing direction is South (0, -1), width axis is East (1, 0).

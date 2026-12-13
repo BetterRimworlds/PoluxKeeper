@@ -1573,6 +1573,11 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                     }
 
                     GenSpawn.Spawn(built, cell, Map, new Rot4(step.rotationByte), WipeMode.Vanish);
+
+                    if (built is Building_Bookcase bookcase)
+                    {
+                        StockBookcaseWithNovels(bookcase);
+                    }
                 }
                 break;
             }
@@ -1580,6 +1585,34 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         if (AreAllStepsCompleted())
             CompleteCompound();
+    }
+
+    private static void StockBookcaseWithNovels(Building_Bookcase bookcase)
+    {
+        if (bookcase == null || bookcase.Destroyed)
+            return;
+
+        ThingDef novelDef = DefDatabase<ThingDef>.GetNamedSilentFail(ImperialCivicLayoutPlanner.DefNovel);
+        if (novelDef == null)
+            return;
+
+        ThingOwner held = bookcase.GetDirectlyHeldThings();
+        if (held == null)
+            return;
+
+        int target = bookcase.MaximumBooks;
+        int guard = 0;
+        while (bookcase.HeldBooks.Count < target && guard++ < target * 2)
+        {
+            Book book = BookUtility.MakeBook(novelDef, ArtGenerationContext.Outsider, QualityGenerator.Gift);
+            if (book == null)
+                break;
+            if (!held.TryAdd(book))
+            {
+                book.Destroy(DestroyMode.Vanish);
+                break;
+            }
+        }
     }
 
     private bool AreAllStepsCompleted()
