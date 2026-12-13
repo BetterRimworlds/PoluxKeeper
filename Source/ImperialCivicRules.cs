@@ -41,8 +41,8 @@ public static class ImperialCivicConstants
     public const int Tier1MessHallPercent = 15;
     public const int Tier2PowerLightingPercent = 22;
     public const int Tier3LibraryPercent = 30;
-    public const int Tier4GameRoomPercent = 40;
-    public const int Tier5MovieRoomPercent = 50;
+    public const int Tier4GameRoomPercent = 50;
+    public const int Tier5MovieRoomPercent = 66;
 
     public const int MaxMilestoneWastepacks = 1563;
     public const int DefaultCellsPerWastepack = 6;
@@ -215,7 +215,7 @@ public static class ImperialCivicRules
     /// Computes the cumulative delivered wastepack threshold for a given Civic Center tier,
     /// scaled proportionally by map area and capped at a 250x250 reference map (62,500 tiles):
     /// Tier 1 (15%): 1,563 | Tier 2 (22%): 2,292 | Tier 3 (30%): 3,125 |
-    /// Tier 4 (40%): 4,167 | Tier 5 (50%): 5,209.
+    /// Tier 4 (50%): 5,209 | Tier 5 (66%): 6,875.
     /// </summary>
     public static int ComputeTierThreshold(
         int mapArea,
@@ -1026,7 +1026,7 @@ public static class ImperialCivicLayoutPlanner
         }
 
         // =================================================================
-        // TIER 4: GAME ROOM (40% map area)
+        // TIER 4: GAME ROOM (50% map area)
         // =================================================================
         if (Includes(CivicTier.GameRoom))
         {
@@ -1173,7 +1173,7 @@ public static class ImperialCivicLayoutPlanner
         }
 
         // =================================================================
-        // TIER 5: MOVIE ROOM (50% map area)
+        // TIER 5: MOVIE ROOM (66% map area)
         // =================================================================
         if (Includes(CivicTier.MovieRoom))
         {
