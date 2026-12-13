@@ -29,4 +29,18 @@
     <directOrderable>true</directOrderable>
   </WorkGiverDef>
 
+  <WorkGiverDef MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_CutPlantsImperialCivicSite</defName>
+    <label>clear plants from imperial civic construction site</label>
+    <giverClass>BetterRimworlds.PoluxKeeper.WorkGiver_CutPlantsImperialCivicSite</giverClass>
+    <workType>PlantCutting</workType>
+    <priorityInType>55</priorityInType>
+    <verb>cut</verb>
+    <gerund>cutting</gerund>
+    <requiredCapacities>
+      <li>Manipulation</li>
+    </requiredCapacities>
+    <directOrderable>true</directOrderable>
+  </WorkGiverDef>
+
 </Defs>

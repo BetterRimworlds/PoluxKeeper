@@ -234,6 +234,16 @@ static class ImperialCivicRulesTests
         Check(ImperialCivicRules.PickLuxuryBedrollStuffDefName(3) == "Synthread", "Index 3 wraps to Synthread");
         Check(ImperialCivicRules.PickLuxuryBedrollStuffDefName(-1) == "Hyperweave", "Negative index wraps cleanly");
 
+        // 7. Site clearing gate before Imperial arrival
+        Check(ImperialCivicRules.IsSiteClearForImperialArrival(0, 0, 0),
+            "Site with 0 plants, 0 items, 0 structures is clear");
+        Check(!ImperialCivicRules.IsSiteClearForImperialArrival(1, 0, 0),
+            "Site with remaining plants is not clear");
+        Check(!ImperialCivicRules.IsSiteClearForImperialArrival(0, 1, 0),
+            "Site with remaining stone chunks/items is not clear");
+        Check(!ImperialCivicRules.IsSiteClearForImperialArrival(0, 0, 1),
+            "Site with remaining blocking structures is not clear");
+
         Console.WriteLine("All Imperial Civic Grant rules & layout assertions passed.");
     }
 
