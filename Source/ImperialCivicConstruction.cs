@@ -475,6 +475,10 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         DefDatabase<ThingDef>.GetNamedSilentFail(ImperialCivicLayoutPlanner.StuffDevilstrand);
 
     public ImperialConstructionState State => state;
+    public int ColonistCount => colonistCount;
+    public Rot4 OriginRotation => originRotation;
+    public int BuiltUpToTier => builtUpToTier;
+    public int ActiveTargetTier => activeTargetTier;
     public int RequiredSteel => requiredSteel;
     public int RequiredCloth => requiredCloth;
     public int RequiredDevilstrand => requiredDevilstrand;
@@ -524,6 +528,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             colonistCount, rot.AsInt, CivicTier.MessHall, (CivicTier)activeTargetTier);
 
         LoadPlanSteps(plan);
+        Map?.GetComponent<ImperialCivicReclamationMapComponent>()
+            ?.RecordCompound(Position, rot, colonistCount, 0);
 
         if (IsSiteClear())
         {
@@ -588,6 +594,66 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 LetterDefOf.PositiveEvent,
                 new LookTargets(Position, Map));
         }
+    }
+
+    public void BeginDisassembly(int mapColonistCount, Rot4 rot, CivicTier maxBuiltTier)
+    {
+        if (Map == null || Destroyed)
+            return;
+
+        if (mapColonistCount > 0)
+            colonistCount = mapColonistCount;
+        originRotation = rot;
+        int clampedMaxTier = Mathf.Clamp((int)maxBuiltTier, (int)CivicTier.MessHall, ImperialCivicConstants.MaxTier);
+        activeTargetTier = clampedMaxTier;
+
+        materialContainer?.ClearAndDestroyContents(DestroyMode.Vanish);
+        CleanupUnusedImperialSupplies();
+
+        CivicCompoundPlan plan = ImperialCivicLayoutPlanner.BuildPlan(
+            colonistCount, originRotation.AsInt, CivicTier.MessHall, (CivicTier)clampedMaxTier);
+
+        steps.Clear();
+        for (int i = 0; i < plan.Steps.Count; i++)
+        {
+            CivicBlueprintStep bp = plan.Steps[i];
+            float buildWork = ResolveVanillaWorkToBuild(bp);
+            float disassembleWork = ImperialCivicRules.ComputeDisassemblyWork(bp.Phase, buildWork);
+            var stepState = new CivicBuildStepState(bp, disassembleWork);
+            if (!HasTargetToDisassemble(stepState))
+            {
+                stepState.completed = true;
+                stepState.workDone = stepState.workTotal;
+            }
+            steps.Add(stepState);
+        }
+
+        requiredSteel = 0;
+        requiredCloth = 0;
+        requiredDevilstrand = 0;
+        requiredWood = 0;
+        requiredComponents = 0;
+        resupplyAttempts = 0;
+        crewDispatches = 0;
+        statusDetail = string.Empty;
+        cachedOutlineCells = null;
+        cachedFootprintSet = null;
+
+        state = ImperialConstructionState.Disassembling;
+
+        if (AreAllStepsCompleted())
+        {
+            CompleteDisassembly();
+            return;
+        }
+
+        int now = Find.TickManager.TicksGame;
+        if (!HasActiveEngineer())
+        {
+            if (TryDispatchImperialDisassemblyCrew())
+                crewDispatches++;
+        }
+        nextActionTick = now + ImperialCivicConstants.RetryCooldownTicks;
     }
 
     private void LoadPlanSteps(CivicCompoundPlan plan)
@@ -721,7 +787,11 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         if (state == ImperialConstructionState.Blocked)
         {
-            if (!HasConstructionStarted)
+            if (Map.GetComponent<ImperialCivicReclamationMapComponent>()?.ReclamationStatus == CivicReclamationStatus.Disassembling)
+            {
+                state = ImperialConstructionState.Disassembling;
+            }
+            else if (!HasConstructionStarted)
             {
                 state = IsSiteClear()
                     ? ImperialConstructionState.AwaitingSupplies
@@ -736,6 +806,29 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         int now = Find.TickManager.TicksGame;
         PruneTrackedReferences();
+
+        if (state == ImperialConstructionState.Disassembling)
+        {
+            if (AreAllStepsCompleted())
+            {
+                CompleteDisassembly();
+                return;
+            }
+
+            if (!HasActiveEngineer() && now >= nextActionTick)
+            {
+                if (TryDispatchImperialDisassemblyCrew())
+                {
+                    crewDispatches++;
+                    nextActionTick = now + ImperialCivicConstants.RetryCooldownTicks;
+                }
+                else
+                {
+                    nextActionTick = now + ImperialCivicConstants.RetryCooldownTicks;
+                }
+            }
+            return;
+        }
 
         if (state == ImperialConstructionState.Requested)
         {
@@ -990,6 +1083,66 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         return true;
     }
 
+    private bool TryDispatchImperialDisassemblyCrew()
+    {
+        if (Map == null)
+            return false;
+
+        Faction empire = ImperialLogisticsUtility.GetEmpireFaction();
+        PawnKindDef kind = ImperialLogisticsUtility.ImperialLaborerKindDef;
+        if (empire == null || kind == null)
+            return false;
+
+        if (!DropCellFinder.TryFindDropSpotNear(
+                Position, Map, out IntVec3 dropSpot,
+                allowFogged: false, canRoofPunch: false, allowIndoors: false))
+        {
+            dropSpot = DropCellFinder.TradeDropSpot(Map);
+        }
+
+        if (!dropSpot.IsValid || !dropSpot.InBounds(Map))
+            return false;
+
+        int crewCount = ImperialCivicConstants.DisassemblyEngineerCount;
+        var crew = new List<Pawn>(crewCount);
+        for (int i = 0; i < crewCount; i++)
+        {
+            Pawn p = GenerateImperialWorker(kind, empire, isMasterCraftsman: false);
+            if (p != null)
+            {
+                crew.Add(p);
+                assignedEngineers.Add(p);
+            }
+        }
+
+        if (crew.Count == 0)
+            return false;
+
+        DropPodUtility.DropThingsNear(
+            dropSpot, Map, crew,
+            openDelay: 60,
+            canInstaDropDuringInit: false,
+            leaveSlag: false,
+            canRoofPunch: false,
+            forbid: false,
+            allowFogged: false,
+            faction: empire);
+
+        LordMaker.MakeNewLord(
+            empire,
+            new LordJob_ImperialCivicConstruction(this),
+            Map,
+            crew);
+
+        Messages.Message(
+            "PoluxKeeper_ImperialCivic_DisassemblyCrewArrived".Translate(crew.Count),
+            this,
+            MessageTypeDefOf.NeutralEvent,
+            historical: false);
+
+        return true;
+    }
+
     private Pawn GenerateImperialWorker(PawnKindDef kind, Faction empire, bool isMasterCraftsman)
     {
         var req = new PawnGenerationRequest(
@@ -1086,17 +1239,20 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         EnsureFootprintCache();
         IntVec2 bedSize = ThingDefOf.Bedroll.size;
 
-        // Build sets of Civic Center floor cells and cells reserved for walls/doors/furniture
-        // so bedrolls sit cleanly on open interior walkways and never collide with construction.
-        CollectCivicBedrollCells(out List<IntVec3> floorCells, out HashSet<IntVec3> floorSet, out HashSet<IntVec3> reservedSet);
+        if (state != ImperialConstructionState.Disassembling)
+        {
+            // Build sets of Civic Center floor cells and cells reserved for walls/doors/furniture
+            // so bedrolls sit cleanly on open interior walkways and never collide with construction.
+            CollectCivicBedrollCells(out List<IntVec3> floorCells, out HashSet<IntVec3> floorSet, out HashSet<IntVec3> reservedSet);
 
-        // Pass 1: Roofed open interior floor tiles of the Civic Center (warm & dry).
-        if (TryFindBedrollSpotOnCivicFloor(engineer, floorCells, floorSet, reservedSet, bedSize, requireRoofed: true, out cell, out rot))
-            return true;
+            // Pass 1: Roofed open interior floor tiles of the Civic Center (warm & dry).
+            if (TryFindBedrollSpotOnCivicFloor(engineer, floorCells, floorSet, reservedSet, bedSize, requireRoofed: true, out cell, out rot))
+                return true;
 
-        // Pass 2: Open interior floor tiles of the Civic Center (even before roofing completes).
-        if (TryFindBedrollSpotOnCivicFloor(engineer, floorCells, floorSet, reservedSet, bedSize, requireRoofed: false, out cell, out rot))
-            return true;
+            // Pass 2: Open interior floor tiles of the Civic Center (even before roofing completes).
+            if (TryFindBedrollSpotOnCivicFloor(engineer, floorCells, floorSet, reservedSet, bedSize, requireRoofed: false, out cell, out rot))
+                return true;
+        }
 
         // Pass 3: Fallback outside the compound footprint if no open interior floor cells exist.
         int maxCells = GenRadial.NumCellsInRadius(30f);
@@ -1421,6 +1577,301 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             }
         }
         return lowest;
+    }
+
+    public CivicBuildPhase? GetActiveDisassemblyPhase()
+    {
+        CivicBuildPhase? highest = null;
+        for (int i = 0; i < steps.Count; i++)
+        {
+            CivicBuildStepState s = steps[i];
+            if (s != null && !s.completed)
+            {
+                if (!highest.HasValue || s.phase > highest.Value)
+                    highest = s.phase;
+            }
+        }
+        return highest;
+    }
+
+    private Thing FindDisassemblyTarget(CivicBuildStepState step)
+    {
+        if (Map == null || step == null || string.IsNullOrEmpty(step.defName))
+            return null;
+
+        IntVec3 center = StepCell(step);
+        if (center.InBounds(Map))
+        {
+            List<Thing> things = center.GetThingList(Map);
+            for (int i = 0; i < things.Count; i++)
+            {
+                Thing t = things[i];
+                if (t != null && t != this && !t.Destroyed && t.Spawned &&
+                    t.def != null && t.def.defName == step.defName)
+                {
+                    return t;
+                }
+            }
+        }
+
+        if (step.sizeX > 1 || step.sizeZ > 1)
+        {
+            List<(int Dx, int Dz)> occ = ImperialCivicLayoutPlanner.GetOccupiedCells(step.ToBlueprintStep());
+            for (int i = 0; i < occ.Count; i++)
+            {
+                IntVec3 c = Position + new IntVec3(occ[i].Dx, 0, occ[i].Dz);
+                if (!c.InBounds(Map))
+                    continue;
+                List<Thing> things = c.GetThingList(Map);
+                for (int j = 0; j < things.Count; j++)
+                {
+                    Thing t = things[j];
+                    if (t != null && t != this && !t.Destroyed && t.Spawned &&
+                        t.def != null && t.def.defName == step.defName)
+                    {
+                        return t;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private bool HasTargetToDisassemble(CivicBuildStepState step)
+    {
+        if (Map == null || step == null)
+            return false;
+
+        IntVec3 cell = StepCell(step);
+        if (!cell.InBounds(Map))
+            return false;
+
+        switch (step.phase)
+        {
+            case CivicBuildPhase.Floor:
+                TerrainDef terrain = cell.GetTerrain(Map);
+                return terrain != null &&
+                    terrain.defName == step.defName &&
+                    Map.terrainGrid.CanRemoveTopLayerAt(cell);
+            case CivicBuildPhase.Roof:
+                return Map.roofGrid.RoofAt(cell) == RoofDefOf.RoofConstructed;
+            default:
+                return FindDisassemblyTarget(step) != null;
+        }
+    }
+
+    public bool TryClaimNextDisassemblyStep(Pawn engineer, out int stepIndex)
+    {
+        stepIndex = -1;
+        if (engineer == null || Map == null || state != ImperialConstructionState.Disassembling)
+            return false;
+
+        int now = Find.TickManager.TicksGame;
+
+        // Release stale claims first.
+        for (int i = 0; i < steps.Count; i++)
+        {
+            CivicBuildStepState s = steps[i];
+            if (s == null || s.completed || s.claimedBy == null)
+                continue;
+            Pawn c = s.claimedBy;
+            if (c.Destroyed || !c.Spawned || c.Dead || c.Downed || c.Map != Map || now > s.claimExpireTick)
+            {
+                s.claimedBy = null;
+                s.claimExpireTick = 0;
+            }
+        }
+
+        // Loop across descending phases in case all targets in the current phase were already removed.
+        for (int phaseGuard = 0; phaseGuard < 6; phaseGuard++)
+        {
+            CivicBuildPhase? activePhaseOpt = GetActiveDisassemblyPhase();
+            if (!activePhaseOpt.HasValue)
+            {
+                CompleteDisassembly();
+                return false;
+            }
+
+            CivicBuildPhase activePhase = activePhaseOpt.Value;
+            int bestIdx = -1;
+            int bestDistSq = int.MaxValue;
+            bool bestIsToxifier = false;
+            bool remainingInPhase = false;
+
+            for (int i = 0; i < steps.Count; i++)
+            {
+                CivicBuildStepState s = steps[i];
+                if (s == null || s.completed || s.phase != activePhase)
+                    continue;
+
+                if (!HasTargetToDisassemble(s))
+                {
+                    s.completed = true;
+                    s.workDone = s.workTotal;
+                    s.claimedBy = null;
+                    s.claimExpireTick = 0;
+                    continue;
+                }
+
+                remainingInPhase = true;
+                if (s.claimedBy != null && s.claimedBy != engineer)
+                    continue;
+
+                IntVec3 cell = StepCell(s);
+                if (!cell.InBounds(Map))
+                    continue;
+
+                if (!engineer.CanReach(cell, PathEndMode.Touch, Danger.Some))
+                {
+                    if ((s.phase != CivicBuildPhase.Roof && s.phase != CivicBuildPhase.Structure) ||
+                        !TryFindRoofApproachCell(engineer, cell, out _))
+                    {
+                        continue;
+                    }
+                }
+
+                if (s.claimedBy == engineer)
+                {
+                    bestIdx = i;
+                    break;
+                }
+
+                bool isToxifier = s.defName == ImperialCivicLayoutPlanner.DefToxifierGenerator;
+                int distSq = (cell - engineer.Position).LengthHorizontalSquared;
+                if (isToxifier && !bestIsToxifier)
+                {
+                    bestIsToxifier = true;
+                    bestDistSq = distSq;
+                    bestIdx = i;
+                }
+                else if (isToxifier == bestIsToxifier && distSq < bestDistSq)
+                {
+                    bestDistSq = distSq;
+                    bestIdx = i;
+                }
+            }
+
+            if (bestIdx >= 0)
+            {
+                steps[bestIdx].claimedBy = engineer;
+                steps[bestIdx].claimExpireTick = now + ClaimDurationTicks;
+                stepIndex = bestIdx;
+                return true;
+            }
+
+            if (remainingInPhase)
+                return false;
+        }
+
+        if (AreAllStepsCompleted())
+            CompleteDisassembly();
+        return false;
+    }
+
+    public bool DoDisassemblyStepWork(int stepIndex, Pawn worker, float workAmount)
+    {
+        if (state != ImperialConstructionState.Disassembling || Map == null)
+            return true;
+
+        CivicBuildStepState step = GetStep(stepIndex);
+        if (step == null || step.completed)
+            return true;
+
+        if (!HasTargetToDisassemble(step))
+        {
+            CompleteDisassemblyStep(step);
+            return true;
+        }
+
+        step.workDone += Mathf.Max(0.1f, workAmount);
+        if (step.workDone >= step.workTotal)
+        {
+            CompleteDisassemblyStep(step);
+            return true;
+        }
+        return false;
+    }
+
+    private void CompleteDisassemblyStep(CivicBuildStepState step)
+    {
+        step.completed = true;
+        step.workDone = step.workTotal;
+        step.claimedBy = null;
+        step.claimExpireTick = 0;
+
+        if (Map == null)
+            return;
+
+        IntVec3 cell = StepCell(step);
+        if (!cell.InBounds(Map))
+            return;
+
+        switch (step.phase)
+        {
+            case CivicBuildPhase.Floor:
+            {
+                TerrainDef terrain = cell.GetTerrain(Map);
+                if (terrain != null &&
+                    terrain.defName == step.defName &&
+                    Map.terrainGrid.CanRemoveTopLayerAt(cell))
+                {
+                    Map.terrainGrid.RemoveTopLayer(cell, doLeavings: false);
+                }
+                break;
+            }
+            case CivicBuildPhase.Roof:
+            {
+                if (Map.roofGrid.RoofAt(cell) == RoofDefOf.RoofConstructed)
+                {
+                    Map.roofGrid.SetRoof(cell, null);
+                }
+                break;
+            }
+            default:
+            {
+                Thing target = FindDisassemblyTarget(step);
+                if (target != null && !target.Destroyed)
+                {
+                    if (target is Building_Bookcase bookcase)
+                    {
+                        bookcase.GetDirectlyHeldThings()?.ClearAndDestroyContents(DestroyMode.Vanish);
+                    }
+                    target.Destroy(DestroyMode.Vanish);
+                }
+                break;
+            }
+        }
+
+        if (AreAllStepsCompleted())
+            CompleteDisassembly();
+    }
+
+    private void CompleteDisassembly()
+    {
+        if (Destroyed)
+            return;
+
+        Map map = Map;
+        IntVec3 pos = Position;
+
+        state = ImperialConstructionState.Cancelled;
+        materialContainer?.ClearAndDestroyContents(DestroyMode.Vanish);
+        CleanupUnusedImperialSupplies();
+        PackOrCleanupDeployedBedrolls();
+
+        if (map != null)
+        {
+            map.GetComponent<ImperialCivicReclamationMapComponent>()?.MarkDisassemblyComplete();
+
+            Find.LetterStack.ReceiveLetter(
+                "PoluxKeeper_ImperialCivic_LetterDisassembledTitle".Translate(),
+                "PoluxKeeper_ImperialCivic_LetterDisassembledBody".Translate(),
+                LetterDefOf.NeutralEvent,
+                new LookTargets(pos, map));
+        }
+
+        Destroy(DestroyMode.Vanish);
     }
 
     public CivicBuildStepState GetStep(int index)
@@ -1798,7 +2249,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
     {
         if (!Spawned || Destroyed || Map == null ||
             state == ImperialConstructionState.Commissioned ||
-            state == ImperialConstructionState.Cancelled)
+            state == ImperialConstructionState.Cancelled ||
+            state == ImperialConstructionState.Disassembling)
         {
             yield break;
         }
@@ -2033,6 +2485,9 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         CleanupUnusedImperialSupplies();
         PackOrCleanupDeployedBedrolls();
 
+        map.GetComponent<ImperialCivicReclamationMapComponent>()
+            ?.RecordCompound(pos, originRotation, colonistCount, builtUpToTier);
+
         if (builtUpToTier >= ImperialCivicConstants.MaxTier)
         {
             Find.LetterStack.ReceiveLetter(
@@ -2075,6 +2530,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         materialContainer.ClearAndDestroyContents(DestroyMode.Vanish);
         CleanupUnusedImperialSupplies();
         PackOrCleanupDeployedBedrolls();
+        map?.GetComponent<ImperialCivicReclamationMapComponent>()?.ClearCompoundRecord();
 
         if (map != null)
         {
@@ -2229,6 +2685,33 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         sb.AppendLine("PoluxKeeper_ImperialConst_State".Translate(state.ToString()));
 
+        if (state == ImperialConstructionState.Disassembling)
+        {
+            CivicBuildPhase? disPhase = GetActiveDisassemblyPhase();
+            if (disPhase.HasValue)
+            {
+                sb.AppendLine("PoluxKeeper_ImperialCivic_DisassemblyPhase".Translate(disPhase.Value.ToString()));
+            }
+
+            float disTotal = 0f;
+            float disDone = 0f;
+            for (int i = 0; i < steps.Count; i++)
+            {
+                CivicBuildStepState s = steps[i];
+                if (s == null)
+                    continue;
+                disTotal += s.workTotal;
+                disDone += s.completed ? s.workTotal : s.workDone;
+            }
+            int disPct = disTotal > 0f
+                ? Mathf.Clamp(Mathf.RoundToInt(100f * disDone / disTotal), 0, 100)
+                : 0;
+            sb.AppendLine("PoluxKeeper_ImperialCivic_DisassemblyProgress".Translate(disPct));
+            if (!string.IsNullOrEmpty(statusDetail))
+                sb.AppendLine(statusDetail);
+            return sb.ToString().TrimEnd();
+        }
+
         if (state == ImperialConstructionState.Commissioned && builtUpToTier < ImperialCivicConstants.MaxTier)
         {
             CivicTier nextTier = ImperialCivicRules.GetNextTier((CivicTier)builtUpToTier);
@@ -2353,7 +2836,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             };
         }
 
-        if (builtUpToTier == 0)
+        if (builtUpToTier == 0 && state != ImperialConstructionState.Disassembling)
         {
             yield return new Command_Action
             {
@@ -2457,8 +2940,11 @@ public sealed class JobGiver_ImperialCivicConstruct : ThinkNode_JobGiver
             return null;
 
         var site = pawn.mindState.duty.focus.Thing as Building_ImperialCivicSite;
-        if (site == null || site.Destroyed || !site.Spawned ||
-            site.State != ImperialConstructionState.UnderConstruction)
+        if (site == null || site.Destroyed || !site.Spawned)
+            return null;
+
+        if (site.State != ImperialConstructionState.UnderConstruction &&
+            site.State != ImperialConstructionState.Disassembling)
         {
             return null;
         }
@@ -2467,6 +2953,32 @@ public sealed class JobGiver_ImperialCivicConstruct : ThinkNode_JobGiver
             !ImperialCivicRules.IsDaylightForWork(pawn.Map.skyManager.CurSkyGlow))
         {
             return null;
+        }
+
+        if (site.State == ImperialConstructionState.Disassembling)
+        {
+            JobDef disassembleDef = ImperialLogisticsUtility.CivicDisassembleStepJobDef;
+            if (disassembleDef == null)
+                return null;
+
+            if (!site.TryClaimNextDisassemblyStep(pawn, out int disStepIndex))
+                return null;
+
+            CivicBuildStepState disStep = site.GetStep(disStepIndex);
+            if (disStep == null)
+                return null;
+
+            IntVec3 disCell = site.StepCell(disStep);
+            LocalTargetInfo disApproach = LocalTargetInfo.Invalid;
+            if ((disStep.phase == CivicBuildPhase.Roof || disStep.phase == CivicBuildPhase.Structure) &&
+                !pawn.CanReach(disCell, PathEndMode.Touch, Danger.Some) &&
+                site.TryFindRoofApproachCell(pawn, disCell, out IntVec3 disApproachCell))
+            {
+                disApproach = disApproachCell;
+            }
+            Job disJob = JobMaker.MakeJob(disassembleDef, site, disCell, disApproach);
+            disJob.count = disStepIndex;
+            return disJob;
         }
 
         if (!site.AllMaterialsDelivered)
@@ -2949,6 +3461,81 @@ public sealed class JobDriver_ImperialCivicBuildStep : JobDriver
     }
 }
 
+public sealed class JobDriver_ImperialCivicDisassembleStep : JobDriver
+{
+    private const TargetIndex SiteInd = TargetIndex.A;
+    private const TargetIndex CellInd = TargetIndex.B;
+
+    private Building_ImperialCivicSite Site =>
+        job.targetA.Thing as Building_ImperialCivicSite;
+
+    private int StepIndex => job.count;
+
+    public override bool TryMakePreToilReservations(bool errorOnFailed)
+    {
+        return true;
+    }
+
+    protected override IEnumerable<Toil> MakeNewToils()
+    {
+        this.FailOnDestroyedOrNull(SiteInd);
+        this.FailOn(() =>
+        {
+            Building_ImperialCivicSite s = Site;
+            if (s == null || s.State != ImperialConstructionState.Disassembling)
+                return true;
+            if (Map?.skyManager != null && !ImperialCivicRules.IsDaylightForWork(Map.skyManager.CurSkyGlow))
+                return true;
+            CivicBuildStepState st = s.GetStep(StepIndex);
+            return st == null || st.completed;
+        });
+
+        AddFinishAction(_ => Site?.ReleaseStepClaim(StepIndex, pawn));
+
+        yield return job.targetC.IsValid
+            ? Toils_Goto.GotoCell(TargetIndex.C, PathEndMode.OnCell)
+            : Toils_Goto.GotoCell(CellInd, PathEndMode.Touch);
+
+        Toil disassemble = ToilMaker.MakeToil("ImperialCivicDisassembleStep");
+        disassemble.initAction = () =>
+        {
+            Site?.RenewStepClaim(StepIndex, pawn);
+        };
+        disassemble.tickAction = () =>
+        {
+            Building_ImperialCivicSite s = Site;
+            CivicBuildStepState step = s?.GetStep(StepIndex);
+            if (s == null || s.Destroyed || step == null || step.completed)
+            {
+                EndJobWith(JobCondition.Succeeded);
+                return;
+            }
+
+            pawn.rotationTracker.FaceCell(job.targetB.Cell);
+            if (pawn.skills != null)
+                pawn.skills.Learn(SkillDefOf.Construction, 0.25f);
+
+            float speed = pawn.GetStatValue(StatDefOf.ConstructionSpeed) * 1.7f;
+            if (s.DoDisassemblyStepWork(StepIndex, pawn, Mathf.Max(0.1f, speed)))
+            {
+                EndJobWith(JobCondition.Succeeded);
+            }
+        };
+        disassemble.WithEffect(EffecterDefOf.ConstructMetal, CellInd);
+        disassemble.WithProgressBar(CellInd, () =>
+        {
+            CivicBuildStepState st = Site?.GetStep(StepIndex);
+            if (st == null)
+                return 1f;
+            return Mathf.Clamp01(st.workDone / Mathf.Max(1f, st.workTotal));
+        });
+        disassemble.defaultCompleteMode = ToilCompleteMode.Never;
+        disassemble.activeSkill = () => SkillDefOf.Construction;
+        disassemble.handlingFacing = true;
+        yield return disassemble;
+    }
+}
+
 // Standard Hauling WorkGiver so colonists proactively clear loose items and chunks
 // out of an active Imperial Civic Grant construction footprint (to storage if available,
 // or to the nearest clear edge cell outside the footprint, like chunks in grow zones).
@@ -2996,6 +3583,9 @@ public sealed class WorkGiver_ClearImperialCivicSite : WorkGiver_Scanner
             if (sites[i] is Building_ImperialCivicSite site &&
                 !site.Destroyed &&
                 site.Spawned &&
+                site.State != ImperialConstructionState.Commissioned &&
+                site.State != ImperialConstructionState.Cancelled &&
+                site.State != ImperialConstructionState.Disassembling &&
                 site.IsInsideCompoundFootprint(item.Position) &&
                 !site.IsTrackedImperialSupply(item))
             {

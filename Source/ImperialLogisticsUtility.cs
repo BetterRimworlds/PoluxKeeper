@@ -35,6 +35,7 @@ public static class ImperialLogisticsUtility
     public const string CivicConstructDutyDefName = "PoluxKeeper_ImperialCivicConstruct";
     public const string CivicHaulJobDefName = "PoluxKeeper_ImperialCivicHaul";
     public const string CivicBuildStepJobDefName = "PoluxKeeper_ImperialCivicBuildStep";
+    public const string CivicDisassembleStepJobDefName = "PoluxKeeper_ImperialCivicDisassembleStep";
     public const string CivicDeployBedrollJobDefName = "PoluxKeeper_ImperialCivicDeployBedroll";
 
     private static ThingDef dispatchMarkerDef;
@@ -52,6 +53,7 @@ public static class ImperialLogisticsUtility
     private static DutyDef civicConstructDutyDef;
     private static JobDef civicHaulJobDef;
     private static JobDef civicBuildStepJobDef;
+    private static JobDef civicDisassembleStepJobDef;
     private static JobDef civicDeployBedrollJobDef;
 
     public static ThingDef DispatchMarkerDef =>
@@ -98,6 +100,9 @@ public static class ImperialLogisticsUtility
 
     public static JobDef CivicBuildStepJobDef =>
         civicBuildStepJobDef ??= DefDatabase<JobDef>.GetNamedSilentFail(CivicBuildStepJobDefName);
+
+    public static JobDef CivicDisassembleStepJobDef =>
+        civicDisassembleStepJobDef ??= DefDatabase<JobDef>.GetNamedSilentFail(CivicDisassembleStepJobDefName);
 
     public static JobDef CivicDeployBedrollJobDef =>
         civicDeployBedrollJobDef ??= DefDatabase<JobDef>.GetNamedSilentFail(CivicDeployBedrollJobDefName);

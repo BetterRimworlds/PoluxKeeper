@@ -30,7 +30,8 @@ public enum ImperialConstructionState
     Blocked = 4,
     FailedRecoverable = 5,
     Cancelled = 6,
-    AwaitingSiteClear = 7
+    AwaitingSiteClear = 7,
+    Disassembling = 8
 }
 
 public enum ImperialTerminalState

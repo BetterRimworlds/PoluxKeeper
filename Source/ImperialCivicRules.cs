@@ -25,6 +25,15 @@ public enum CivicTier
     MovieRoom = 5
 }
 
+public enum CivicReclamationStatus
+{
+    None = 0,
+    OfferPending = 1,
+    PaidToKeep = 2,
+    Disassembling = 3,
+    Disassembled = 4
+}
+
 public static class ImperialCivicConstants
 {
     public const int MaxTier = 5;
@@ -41,12 +50,18 @@ public static class ImperialCivicConstants
     public const int MaxDiningSeats = 24;
     public const int EngineerCount = 4;
     public const int MasterCraftsmanCount = 6;
+    public const int DisassemblyEngineerCount = 6;
     public const int MinEngineerConstructionLevel = 10;
     public const int MasterCraftsmanConstructionLevel = 20;
     public const int InitialDispatchDelayTicks = 120;
     public const int RetryCooldownTicks = 600;
     public const int MaxResupplyAttempts = 6;
     public const int MaxCrewDispatches = 4;
+
+    // Zero-pollution Imperial Civic Reclamation & Buyout constants.
+    public const int BuyoutSilverCost = 25000;
+    public const float DefaultGoldMarketValue = 10f;
+    public const int ReclamationCheckIntervalTicks = 60;
 
     // Engineer daily schedule & QoL thresholds.
     public const float MinWorkSkyGlow = 0.5f;
@@ -383,6 +398,124 @@ public static class ImperialCivicRules
         int blockingStructures)
     {
         return blockingPlants <= 0 && blockingItems <= 0 && blockingStructures <= 0;
+    }
+
+    /// <summary>
+    /// Computes the number of Gold units equivalent to the given silver buyout cost.
+    /// In vanilla RimWorld (Gold market value = 10), 25,000 silver = 2,500 Gold.
+    /// </summary>
+    public static int ComputeGoldBuyoutCount(
+        int silverCost = ImperialCivicConstants.BuyoutSilverCost,
+        float goldMarketValue = ImperialCivicConstants.DefaultGoldMarketValue)
+    {
+        if (silverCost <= 0)
+            return 0;
+        double rate = goldMarketValue > 0f
+            ? goldMarketValue
+            : ImperialCivicConstants.DefaultGoldMarketValue;
+        return Math.Max(1, (int)Math.Ceiling(silverCost / rate));
+    }
+
+    public static bool CanAffordSilverBuyout(
+        int availableSilver,
+        int silverCost = ImperialCivicConstants.BuyoutSilverCost)
+    {
+        return silverCost > 0 && availableSilver >= silverCost;
+    }
+
+    public static bool CanAffordGoldBuyout(
+        int availableGold,
+        int silverCost = ImperialCivicConstants.BuyoutSilverCost,
+        float goldMarketValue = ImperialCivicConstants.DefaultGoldMarketValue)
+    {
+        int goldNeeded = ComputeGoldBuyoutCount(silverCost, goldMarketValue);
+        return goldNeeded > 0 && availableGold >= goldNeeded;
+    }
+
+    /// <summary>
+    /// Computes a combined Silver + Gold payment that covers the buyout cost without
+    /// overcharging Silver when Gold covers a chunk of the value.
+    /// </summary>
+    public static bool TryComputeCombinedBuyout(
+        int availableSilver,
+        int availableGold,
+        out int silverToPay,
+        out int goldToPay,
+        int silverCost = ImperialCivicConstants.BuyoutSilverCost,
+        float goldMarketValue = ImperialCivicConstants.DefaultGoldMarketValue)
+    {
+        silverToPay = 0;
+        goldToPay = 0;
+        if (silverCost <= 0)
+            return true;
+
+        int safeSilver = Math.Max(0, availableSilver);
+        int safeGold = Math.Max(0, availableGold);
+        double rate = goldMarketValue > 0f
+            ? goldMarketValue
+            : ImperialCivicConstants.DefaultGoldMarketValue;
+
+        int silverUsed = Math.Min(safeSilver, silverCost);
+        int remainingSilver = silverCost - silverUsed;
+        if (remainingSilver <= 0)
+        {
+            silverToPay = silverCost;
+            goldToPay = 0;
+            return true;
+        }
+
+        int goldNeeded = (int)Math.Ceiling(remainingSilver / rate);
+        if (goldNeeded > safeGold)
+            return false;
+
+        int goldValueCovered = (int)Math.Floor(goldNeeded * rate);
+        silverToPay = Math.Max(0, silverCost - goldValueCovered);
+        goldToPay = goldNeeded;
+        return true;
+    }
+
+    /// <summary>
+    /// Returns true when the Empire should initiate Civic Center reclamation on a
+    /// settlement map because ground pollution has reached 0.00% (0 polluted tiles).
+    /// </summary>
+    public static bool ShouldTriggerCivicReclamation(
+        bool featureAvailable,
+        bool serviceOperational,
+        bool isPlayerSettlement,
+        bool hasCivicCompound,
+        CivicReclamationStatus status,
+        int pollutedCells)
+    {
+        return featureAvailable &&
+            serviceOperational &&
+            isPlayerSettlement &&
+            hasCivicCompound &&
+            status == CivicReclamationStatus.None &&
+            pollutedCells == 0;
+    }
+
+    /// <summary>
+    /// Computes the disassembly work required for a Civic Center blueprint step.
+    /// Disassembly proceeds in reverse phase order:
+    /// Furniture (4) -> Roof (3) -> Structure (2) -> Conduit (1) -> Floor (0).
+    /// </summary>
+    public static float ComputeDisassemblyWork(CivicBuildPhase phase, float buildWorkAmount)
+    {
+        switch (phase)
+        {
+            case CivicBuildPhase.Roof:
+                return ImperialCivicConstants.WorkRoofCell;
+            case CivicBuildPhase.Floor:
+                return 120f;
+            case CivicBuildPhase.Conduit:
+                return 80f;
+            case CivicBuildPhase.Structure:
+                return Math.Min(Math.Max(60f, buildWorkAmount), 300f);
+            case CivicBuildPhase.Furniture:
+                return Math.Min(Math.Max(100f, buildWorkAmount * 0.20f), 2000f);
+            default:
+                return 120f;
+        }
     }
 }
 
