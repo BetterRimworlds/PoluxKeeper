@@ -48,6 +48,11 @@ if [[ ! -d "${primary}/Mods" ]]; then
     exit 1
 fi
 
+# These tests compile Source/AttractorFlow.cs on their own. Run them before
+# anything under the game install is removed or replaced.
+echo "Running regression tests"
+dotnet run --project Tests/AttractorFlow.Tests.csproj
+
 rm -rf "${primary}/Mods/${mod}"
 dotnet restore "$solution"
 

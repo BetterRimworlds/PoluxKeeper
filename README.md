@@ -420,6 +420,33 @@ batch, or room in the receiving zone. If the destination becomes unavailable
 mid-flight, the shuttle holds and retries. Select it on the world map to choose
 an emergency landing at another loaded, player-owned map.
 
+## Cleanup record
+
+The **Cleanup Record** tab (and the green shading on the world-map **Attractor
+pollution** overlay) tracks cumulative pollution removed across the planet,
+expressed as fractions of a full world tile. Totals only grow and survive
+abandoning a colony.
+
+What counts toward each tile's total depends on whether that map has reached
+**0% ground pollution** yet:
+
+| Source | Polluted map (before first 0%) | Clean map (after reaching 0%, or started clean) |
+| --- | --- | --- |
+| **Polux tree** (`pumpsPerWastepack == 0`) | Counted on the destroying map | Counted on the destroying map |
+| **Wastepack atomizer** (`CompAtomizer.DoAtomize`) | Counted on the destroying map (6 cells/pack) | Counted on the destroying map (6 cells/pack) |
+| **Toxic rain & attractor draw-down** | Counted on the reduced world tile | Counted on the reduced world tile |
+| **Bagging ground pollution** (`ClearPollution` / Pollution Pump) | Counted on the source map | Not counted |
+
+- **Initial cleanup of a polluted colony**: Bagging ground pollution credits the
+  source map while you clear it toward 0%, even if the resulting wastepacks are
+  shipped off-map via Imperial Waste Logistics or caravans. Any packs destroyed
+  locally before the map hits 0% also credit the destroying map.
+- **Once a map hits 0% ground pollution** (or on maps that start at 0%, such as
+  a clean Polux grove): Bagging is no longer credited on that map. From that
+  point on, only actual pollution destruction—Polux trees, wastepack atomizers,
+  and toxic rain draw-down—credits the map that destroys it, including wastepacks
+  from dump quests, mechanoids, toxic generators, and inter-settlement shipments.
+
 ## Translations
 
 These languages are fully translated:
