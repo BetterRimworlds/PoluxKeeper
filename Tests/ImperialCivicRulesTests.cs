@@ -24,13 +24,17 @@ static class ImperialCivicRulesTests
         Check(ImperialCivicRules.ComputeMilestoneThreshold(325 * 325) == 2605,
             "325x325 map caps at 2,605 wastepacks");
 
-        // 2. Dining seat calculation
+        // 2. Dining seat calculation (rounded up to full table capacity: 4, 8, 16, or 24)
         Check(ImperialCivicRules.ComputeTargetDiningSeats(1) == 4, "1 colonist -> 4 seats");
         Check(ImperialCivicRules.ComputeTargetDiningSeats(4) == 4, "4 colonists -> 4 seats");
-        Check(ImperialCivicRules.ComputeTargetDiningSeats(5) == 4, "5 colonists -> 4 seats");
-        Check(ImperialCivicRules.ComputeTargetDiningSeats(10) == 5, "10 colonists -> 5 seats");
-        Check(ImperialCivicRules.ComputeTargetDiningSeats(17) == 9, "17 colonists -> 9 seats");
-        Check(ImperialCivicRules.ComputeTargetDiningSeats(30) == 15, "30 colonists -> 15 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(8) == 4, "8 colonists -> 4 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(9) == 8, "9 colonists -> 8 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(10) == 8, "10 colonists -> 8 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(16) == 8, "16 colonists -> 8 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(17) == 16, "17 colonists -> 16 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(20) == 16, "20 colonists -> 16 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(30) == 16, "30 colonists -> 16 seats");
+        Check(ImperialCivicRules.ComputeTargetDiningSeats(33) == 24, "33 colonists -> 24 seats");
         Check(ImperialCivicRules.ComputeTargetDiningSeats(100) == 24, "100 colonists -> 24 seats");
 
         // 3. Compound layout invariants across all table sizes & all 4 rotations
@@ -253,17 +257,19 @@ static class ImperialCivicRulesTests
         var billiardsCells = new List<(int, int)>();
         var pokerCells = new HashSet<(int, int)>();
         var chairSteps = new List<CivicBlueprintStep>();
+        var armchairSteps = new List<CivicBlueprintStep>();
         var wallLampSteps = new List<CivicBlueprintStep>();
         var toxifierCells = new List<(int, int)>();
         CivicBlueprintStep? horseshoesStep = null;
 
-        int sumSteel = 0, sumCloth = 0, sumWood = 0, sumComp = 0;
+        int sumSteel = 0, sumCloth = 0, sumDevilstrand = 0, sumWood = 0, sumComp = 0;
         int tableCount = 0;
 
         foreach (CivicBlueprintStep step in plan.Steps)
         {
             sumSteel += step.SteelCost;
             sumCloth += step.ClothCost;
+            sumDevilstrand += step.DevilstrandCost;
             sumWood += step.WoodCost;
             sumComp += step.ComponentCost;
 
@@ -307,6 +313,8 @@ static class ImperialCivicRulesTests
                         foreach (var c in cells) pokerCells.Add(c);
                     else if (step.DefName == ImperialCivicLayoutPlanner.DefDiningChair)
                         chairSteps.Add(step);
+                    else if (step.DefName == ImperialCivicLayoutPlanner.DefArmchair)
+                        armchairSteps.Add(step);
                     else if (step.DefName == ImperialCivicLayoutPlanner.DefWallLamp)
                         wallLampSteps.Add(step);
                     else if (step.DefName == ImperialCivicLayoutPlanner.DefToxifierGenerator)
@@ -323,18 +331,22 @@ static class ImperialCivicRulesTests
         // Exact material totals
         Check(sumSteel == plan.TotalSteel && plan.TotalSteel > 0, $"Steel total mismatch {tag}");
         Check(sumCloth == plan.TotalCloth && plan.TotalCloth == 130, $"Cloth total mismatch (expected 130) {tag}");
+        Check(sumDevilstrand == plan.TotalDevilstrand && plan.TotalDevilstrand == 880,
+            $"Devilstrand total mismatch (expected 880, got {plan.TotalDevilstrand}) {tag}");
         Check(sumWood == plan.TotalWood && plan.TotalWood == 55, $"Wood total mismatch (expected 55) {tag}");
         Check(sumComp == plan.TotalComponents && plan.TotalComponents == 3, $"Components total mismatch (expected 3) {tag}");
 
         // Expected counts
         Check(doorCells.Count == 3, $"Expected 3 doors {tag}");
         Check(tableCount == expectedCols, $"Expected {expectedCols} dining tables, got {tableCount} {tag}");
-        Check(chairSteps.Count == expectedSeats + 4, $"Expected {expectedSeats + 4} total chairs (Mess + 4 Poker) {tag}");
+        Check(chairSteps.Count == expectedSeats, $"Expected {expectedSeats} Mess Hall dining chairs, got {chairSteps.Count} {tag}");
+        Check(armchairSteps.Count == 8, $"Expected 8 Poker Devilstrand armchairs, got {armchairSteps.Count} {tag}");
         Check(billiardsCells.Count == 6, $"Billiards table should occupy 6 cells {tag}");
         Check(pokerCells.Count == 4, $"Poker table should occupy 4 cells {tag}");
         Check(toxifierCells.Count == 4, $"ToxifierGenerator should occupy 4 cells {tag}");
         Check(horseshoesStep.HasValue, $"HorseshoesPin missing {tag}");
-        Check(wallLampSteps.Count == expectedCols + 2, $"Expected {expectedCols + 2} wall lamps {tag}");
+        Check(wallLampSteps.Count == 2 * (expectedCols + 2),
+            $"Expected {2 * (expectedCols + 2)} wall lamps (north + south walls), got {wallLampSteps.Count} {tag}");
 
         // Site origin (0, 0) is open interior floor & roofed
         Check(floorCells.Contains((0, 0)) && roofCells.Contains((0, 0)), $"Origin (0,0) must be open roofed floor {tag}");
@@ -356,16 +368,23 @@ static class ImperialCivicRulesTests
             }
         }
 
-        // Poker table has 4 adjacent dining chairs facing inward toward PokerTable cells
-        int pokerFacingChairs = 0;
-        foreach (CivicBlueprintStep ch in chairSteps)
+        // Poker table has 8 adjacent Devilstrand Armchairs facing inward toward PokerTable cells,
+        // each flagged for the Master Craftsman (level 20).
+        int pokerFacingArmchairs = 0;
+        foreach (CivicBlueprintStep ch in armchairSteps)
         {
+            Check(ch.StuffDefName == ImperialCivicLayoutPlanner.StuffDevilstrand,
+                $"Poker armchair must use DevilstrandCloth {tag}");
+            Check(ch.DevilstrandCost == ImperialCivicConstants.ArmchairDevilstrandCost,
+                $"Poker armchair must cost 110 devilstrand {tag}");
+            Check(ch.RequiresMasterCraftsman,
+                $"Poker armchair must require Master Craftsman {tag}");
             var (fx, fz) = ImperialCivicLayoutPlanner.CardinalOffset(ch.RotationByte);
             var target = (ch.Dx + fx, ch.Dz + fz);
             if (pokerCells.Contains(target))
-                pokerFacingChairs++;
+                pokerFacingArmchairs++;
         }
-        Check(pokerFacingChairs == 4, $"Poker table must have 4 inward-facing adjacent chairs, got {pokerFacingChairs} {tag}");
+        Check(pokerFacingArmchairs == 8, $"Poker table must have 8 inward-facing adjacent armchairs, got {pokerFacingArmchairs} {tag}");
 
         // HorseshoesPin has a 3-tile-wide, 5-tile-long unobstructed throwing lane inside the Rec Room
         // In unrotated space, throwing direction is South (0, -1), width axis is East (1, 0).

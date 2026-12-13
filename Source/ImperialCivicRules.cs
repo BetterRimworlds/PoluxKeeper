@@ -23,6 +23,7 @@ public static class ImperialCivicConstants
     public const int MaxDiningSeats = 24;
     public const int EngineerCount = 4;
     public const int MinEngineerConstructionLevel = 10;
+    public const int MasterCraftsmanConstructionLevel = 20;
     public const int InitialDispatchDelayTicks = 120;
     public const int RetryCooldownTicks = 600;
     public const int MaxResupplyAttempts = 6;
@@ -50,6 +51,8 @@ public static class ImperialCivicConstants
     public const float WorkTable2x2 = 1500f;
     public const float WorkTable2x4 = 3000f;
     public const float WorkDiningChair = 8000f;
+    public const float WorkArmchair = 14000f;
+    public const int ArmchairDevilstrandCost = 110;
     public const float WorkBilliardsTable = 12000f;
     public const float WorkPokerTable = 10000f;
     public const float WorkHorseshoesPin = 100f;
@@ -78,10 +81,12 @@ public readonly struct CivicBlueprintStep
     public readonly int SizeZ;
     public readonly int SteelCost;
     public readonly int ClothCost;
+    public readonly int DevilstrandCost;
     public readonly int WoodCost;
     public readonly int ComponentCost;
     public readonly float WorkAmount;
     public readonly bool IsRoofedCell;
+    public readonly bool RequiresMasterCraftsman;
 
     public CivicBlueprintStep(
         int dx,
@@ -97,7 +102,9 @@ public readonly struct CivicBlueprintStep
         int woodCost,
         int componentCost,
         float workAmount,
-        bool isRoofedCell)
+        bool isRoofedCell,
+        int devilstrandCost = 0,
+        bool requiresMasterCraftsman = false)
     {
         Dx = dx;
         Dz = dz;
@@ -109,10 +116,12 @@ public readonly struct CivicBlueprintStep
         SizeZ = sizeZ;
         SteelCost = steelCost;
         ClothCost = clothCost;
+        DevilstrandCost = devilstrandCost;
         WoodCost = woodCost;
         ComponentCost = componentCost;
         WorkAmount = workAmount;
         IsRoofedCell = isRoofedCell;
+        RequiresMasterCraftsman = requiresMasterCraftsman;
     }
 }
 
@@ -129,6 +138,7 @@ public sealed class CivicCompoundPlan
     public List<(int Dx, int Dz)> HeavyAffordanceCells { get; } = new List<(int Dx, int Dz)>();
     public int TotalSteel { get; set; }
     public int TotalCloth { get; set; }
+    public int TotalDevilstrand { get; set; }
     public int TotalWood { get; set; }
     public int TotalComponents { get; set; }
 }
@@ -160,7 +170,9 @@ public static class ImperialCivicRules
     }
 
     /// <summary>
-    /// Computes the Mess Hall chair count as ceil(colonistCount / 2), clamped to [4, 24].
+    /// Computes the Mess Hall chair count from ceil(colonistCount / 2), rounded up to
+    /// full table capacity (4 for 1x Table2x2c, or 8/16/24 for 1/2/3x Table2x4c) so no
+    /// dining table is ever left partially seated.
     /// </summary>
     public static int ComputeTargetDiningSeats(int colonistCount)
     {
@@ -168,11 +180,13 @@ public static class ImperialCivicRules
             return ImperialCivicConstants.MinDiningSeats;
 
         int half = (colonistCount + 1) / 2;
-        if (half < ImperialCivicConstants.MinDiningSeats)
+        if (half <= ImperialCivicConstants.MinDiningSeats)
             return ImperialCivicConstants.MinDiningSeats;
-        if (half > ImperialCivicConstants.MaxDiningSeats)
-            return ImperialCivicConstants.MaxDiningSeats;
-        return half;
+        if (half <= 8)
+            return 8;
+        if (half <= 16)
+            return 16;
+        return ImperialCivicConstants.MaxDiningSeats;
     }
 
     /// <summary>
@@ -281,12 +295,14 @@ public static class ImperialCivicLayoutPlanner
     public const string DefTable2x2 = "Table2x2c";
     public const string DefTable2x4 = "Table2x4c";
     public const string DefDiningChair = "DiningChair";
+    public const string DefArmchair = "Armchair";
     public const string DefBilliardsTable = "BilliardsTable";
     public const string DefPokerTable = "PokerTable";
     public const string DefHorseshoesPin = "HorseshoesPin";
     public const string DefWallLamp = "WallLamp";
     public const string DefToxifierGenerator = "ToxifierGenerator";
     public const string StuffSteel = "Steel";
+    public const string StuffDevilstrand = "DevilstrandCloth";
 
     public const int BuildingHeight = 10; // z = 0..9 (interior z = 1..8)
 
@@ -364,13 +380,16 @@ public static class ImperialCivicLayoutPlanner
             int woodCost,
             int componentCost,
             float workAmount,
-            bool isRoofedCell)
+            bool isRoofedCell,
+            int devilstrandCost = 0,
+            bool requiresMasterCraftsman = false)
         {
             var (rx, rz) = RotateCell(ux - anchorX, uz - anchorZ, rot);
             byte finalRot = rotatable ? (byte)((baseRot + rot) & 3) : (byte)0;
             AddStep(plan, new CivicBlueprintStep(
                 rx, rz, phase, defName, stuffDefName, finalRot,
-                1, 1, steelCost, clothCost, woodCost, componentCost, workAmount, isRoofedCell));
+                1, 1, steelCost, clothCost, woodCost, componentCost, workAmount, isRoofedCell,
+                devilstrandCost, requiresMasterCraftsman));
         }
 
         void AddRectStep(
@@ -440,13 +459,27 @@ public static class ImperialCivicLayoutPlanner
             0, false, 7, 0, 0, 0, ImperialCivicConstants.WorkMetalTile, true);
 
         // -----------------------------------------------------------------
-        // Phase 1: HiddenConduit along north wall spine (z = 9, x = 1..W-2)
-        // Connects outdoor ToxifierGenerator (z=10..11) to every WallLamp (z=8).
+        // Phase 1: HiddenConduit perimeter spine (north wall z=9, west wall x=0, south wall z=0)
+        // Connects outdoor ToxifierGenerator (z=10..11) to WallLamps on both north (z=8) and south (z=1) walls.
         // -----------------------------------------------------------------
-        for (int x = 1; x <= buildingWidth - 2; x++)
+        for (int x = 0; x <= buildingWidth - 2; x++)
         {
             AddSingleCellStep(
                 x, 9, CivicBuildPhase.Conduit, DefHiddenConduit, string.Empty,
+                0, false, steelCost: 2, clothCost: 0, woodCost: 0, componentCost: 0,
+                workAmount: ImperialCivicConstants.WorkHiddenConduit, isRoofedCell: true);
+        }
+        for (int z = 0; z <= 8; z++)
+        {
+            AddSingleCellStep(
+                0, z, CivicBuildPhase.Conduit, DefHiddenConduit, string.Empty,
+                0, false, steelCost: 2, clothCost: 0, woodCost: 0, componentCost: 0,
+                workAmount: ImperialCivicConstants.WorkHiddenConduit, isRoofedCell: true);
+        }
+        for (int x = 1; x <= buildingWidth - 2; x++)
+        {
+            AddSingleCellStep(
+                x, 0, CivicBuildPhase.Conduit, DefHiddenConduit, string.Empty,
                 0, false, steelCost: 2, clothCost: 0, woodCost: 0, componentCost: 0,
                 workAmount: ImperialCivicConstants.WorkHiddenConduit, isRoofedCell: true);
         }
@@ -572,29 +605,50 @@ public static class ImperialCivicLayoutPlanner
             0, true, 2, 3, steelCost: 80, clothCost: 80, woodCost: 30, componentCost: 0,
             workAmount: ImperialCivicConstants.WorkBilliardsTable, isRoofedCell: true);
 
-        // Rec Room: PokerTable (2x2) at (recOffset+5..recOffset+6, 4..5) + 4 chairs facing inward
+        // Rec Room: PokerTable (2x2) at (recOffset+5..recOffset+6, 4..5) + 8 Devilstrand Armchairs facing inward
+        // Built by the dispatched Imperial Master Craftsman (Construction 20).
         AddRectStep(
             recOffset + 5, 4, recOffset + 6, 5, CivicBuildPhase.Furniture, DefPokerTable, StuffSteel,
             0, false, 2, 2, steelCost: 50, clothCost: 50, woodCost: 25, componentCost: 0,
             workAmount: ImperialCivicConstants.WorkPokerTable, isRoofedCell: true);
 
-        AddSingleCellStep(recOffset + 5, 6, CivicBuildPhase.Furniture, DefDiningChair, StuffSteel, 2, true, 45, 0, 0, 0, ImperialCivicConstants.WorkDiningChair, true);
-        AddSingleCellStep(recOffset + 4, 5, CivicBuildPhase.Furniture, DefDiningChair, StuffSteel, 1, true, 45, 0, 0, 0, ImperialCivicConstants.WorkDiningChair, true);
-        AddSingleCellStep(recOffset + 7, 5, CivicBuildPhase.Furniture, DefDiningChair, StuffSteel, 3, true, 45, 0, 0, 0, ImperialCivicConstants.WorkDiningChair, true);
-        AddSingleCellStep(recOffset + 6, 3, CivicBuildPhase.Furniture, DefDiningChair, StuffSteel, 0, true, 45, 0, 0, 0, ImperialCivicConstants.WorkDiningChair, true);
+        var pokerArmchairSlots = new (int x, int z, byte baseRot)[]
+        {
+            (recOffset + 5, 6, 2), (recOffset + 6, 6, 2), // North side facing South
+            (recOffset + 5, 3, 0), (recOffset + 6, 3, 0), // South side facing North
+            (recOffset + 4, 4, 1), (recOffset + 4, 5, 1), // West side facing East
+            (recOffset + 7, 4, 3), (recOffset + 7, 5, 3), // East side facing West
+        };
+        for (int i = 0; i < pokerArmchairSlots.Length; i++)
+        {
+            var slot = pokerArmchairSlots[i];
+            AddSingleCellStep(
+                slot.x, slot.z, CivicBuildPhase.Furniture, DefArmchair, StuffDevilstrand,
+                slot.baseRot, true,
+                steelCost: 0, clothCost: 0, woodCost: 0, componentCost: 0,
+                workAmount: ImperialCivicConstants.WorkArmchair, isRoofedCell: true,
+                devilstrandCost: ImperialCivicConstants.ArmchairDevilstrandCost,
+                requiresMasterCraftsman: true);
+        }
 
         // Rec Room: HorseshoesPin (1x1) at (recOffset+9, 7), stand strip at (recOffset+8..recOffset+10, 2)
         AddSingleCellStep(
             recOffset + 9, 7, CivicBuildPhase.Furniture, DefHorseshoesPin, StuffSteel,
             0, false, 10, 0, 0, 0, ImperialCivicConstants.WorkHorseshoesPin, true);
 
-        // WallLamps attached to the inside of the north wall (z = 8, baseRot = 0 = North pointing into wall at z = 9)
+        // WallLamps attached to the inside of both north (z = 8, baseRot = 0) and south (z = 1, baseRot = 2) walls
         for (int col = 0; col < tableColumns; col++)
         {
             int lampX = 3 + 5 * col;
             AddSingleCellStep(
                 lampX, 8, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
                 0, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
+
+            // Avoid placing a south wall lamp on the exterior door cell (messDoorX, 0).
+            int southLampX = lampX == messDoorX ? lampX + 1 : lampX;
+            AddSingleCellStep(
+                southLampX, 1, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
+                2, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
         }
         AddSingleCellStep(
             recOffset + 2, 8, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
@@ -602,6 +656,12 @@ public static class ImperialCivicLayoutPlanner
         AddSingleCellStep(
             recOffset + 8, 8, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
             0, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
+        AddSingleCellStep(
+            recOffset + 2, 1, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
+            2, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
+        AddSingleCellStep(
+            recOffset + 8, 1, CivicBuildPhase.Furniture, DefWallLamp, string.Empty,
+            2, true, 15, 0, 0, 0, ImperialCivicConstants.WorkWallLamp, true);
 
         // Self-contained power: ToxifierGenerator (2x2) outdoors flush against north wall (recOffset+1..recOffset+2, 10..11)
         AddRectStep(
@@ -718,6 +778,7 @@ public static class ImperialCivicLayoutPlanner
         plan.Steps.Add(step);
         plan.TotalSteel += step.SteelCost;
         plan.TotalCloth += step.ClothCost;
+        plan.TotalDevilstrand += step.DevilstrandCost;
         plan.TotalWood += step.WoodCost;
         plan.TotalComponents += step.ComponentCost;
     }

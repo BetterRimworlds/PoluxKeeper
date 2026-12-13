@@ -314,11 +314,13 @@ public sealed class CivicBuildStepState : IExposable
     public int sizeZ = 1;
     public int steelCost;
     public int clothCost;
+    public int devilstrandCost;
     public int woodCost;
     public int componentCost;
     public float workTotal = 100f;
     public float workDone;
     public bool isRoofedCell;
+    public bool requiresMasterCraftsman;
     public bool completed;
 
     // Runtime-only worker claim (not serialized; engineers re-claim cleanly on reload).
@@ -339,11 +341,13 @@ public sealed class CivicBuildStepState : IExposable
         sizeZ = step.SizeZ;
         steelCost = step.SteelCost;
         clothCost = step.ClothCost;
+        devilstrandCost = step.DevilstrandCost;
         woodCost = step.WoodCost;
         componentCost = step.ComponentCost;
         workTotal = Mathf.Max(1f, resolvedWorkTotal);
         workDone = 0f;
         isRoofedCell = step.IsRoofedCell;
+        requiresMasterCraftsman = step.RequiresMasterCraftsman;
         completed = false;
     }
 
@@ -352,7 +356,7 @@ public sealed class CivicBuildStepState : IExposable
         return new CivicBlueprintStep(
             dx, dz, phase, defName, stuffDefName, rotationByte,
             sizeX, sizeZ, steelCost, clothCost, woodCost, componentCost,
-            workTotal, isRoofedCell);
+            workTotal, isRoofedCell, devilstrandCost, requiresMasterCraftsman);
     }
 
     public void ExposeData()
@@ -367,11 +371,13 @@ public sealed class CivicBuildStepState : IExposable
         Scribe_Values.Look(ref sizeZ, "sizeZ", 1);
         Scribe_Values.Look(ref steelCost, "steelCost", 0);
         Scribe_Values.Look(ref clothCost, "clothCost", 0);
+        Scribe_Values.Look(ref devilstrandCost, "devilstrandCost", 0);
         Scribe_Values.Look(ref woodCost, "woodCost", 0);
         Scribe_Values.Look(ref componentCost, "componentCost", 0);
         Scribe_Values.Look(ref workTotal, "workTotal", 100f);
         Scribe_Values.Look(ref workDone, "workDone", 0f);
         Scribe_Values.Look(ref isRoofedCell, "isRoofedCell", true);
+        Scribe_Values.Look(ref requiresMasterCraftsman, "requiresMasterCraftsman", false);
         Scribe_Values.Look(ref completed, "completed", false);
     }
 }
@@ -390,6 +396,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
     private int requiredSteel;
     private int requiredCloth;
+    private int requiredDevilstrand;
     private int requiredWood;
     private int requiredComponents;
 
@@ -397,30 +404,40 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
     private ThingOwner<Thing> materialContainer;
     private List<Thing> trackedImperialSupplies = new List<Thing>();
     private List<Pawn> assignedEngineers = new List<Pawn>();
+    private Pawn masterCraftsman;
     private List<Building_Bed> deployedBedrolls = new List<Building_Bed>();
 
     private List<IntVec3> cachedOutlineCells;
     private HashSet<IntVec3> cachedFootprintSet;
 
+    private static ThingDef DevilstrandDef =>
+        DefDatabase<ThingDef>.GetNamedSilentFail(ImperialCivicLayoutPlanner.StuffDevilstrand);
+
     public ImperialConstructionState State => state;
     public int RequiredSteel => requiredSteel;
     public int RequiredCloth => requiredCloth;
+    public int RequiredDevilstrand => requiredDevilstrand;
     public int RequiredWood => requiredWood;
     public int RequiredComponents => requiredComponents;
 
     public int DeliveredSteel => materialContainer?.TotalStackCountOfDef(ThingDefOf.Steel) ?? 0;
     public int DeliveredCloth => materialContainer?.TotalStackCountOfDef(ThingDefOf.Cloth) ?? 0;
+    public int DeliveredDevilstrand => DevilstrandDef != null
+        ? (materialContainer?.TotalStackCountOfDef(DevilstrandDef) ?? 0)
+        : 0;
     public int DeliveredWood => materialContainer?.TotalStackCountOfDef(ThingDefOf.WoodLog) ?? 0;
     public int DeliveredComponents => materialContainer?.TotalStackCountOfDef(ThingDefOf.ComponentIndustrial) ?? 0;
 
     public int MissingSteel => Mathf.Max(0, requiredSteel - DeliveredSteel);
     public int MissingCloth => Mathf.Max(0, requiredCloth - DeliveredCloth);
+    public int MissingDevilstrand => Mathf.Max(0, requiredDevilstrand - DeliveredDevilstrand);
     public int MissingWood => Mathf.Max(0, requiredWood - DeliveredWood);
     public int MissingComponents => Mathf.Max(0, requiredComponents - DeliveredComponents);
 
     public bool AllMaterialsDelivered =>
         MissingSteel == 0 &&
         MissingCloth == 0 &&
+        MissingDevilstrand == 0 &&
         MissingWood == 0 &&
         MissingComponents == 0;
 
@@ -452,8 +469,10 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         requiredSteel = plan.TotalSteel;
         requiredCloth = plan.TotalCloth;
+        requiredDevilstrand = plan.TotalDevilstrand;
         requiredWood = plan.TotalWood;
         requiredComponents = plan.TotalComponents;
+        masterCraftsman = null;
 
         state = ImperialConstructionState.AwaitingSupplies;
         resupplyAttempts = 0;
@@ -512,12 +531,14 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         Scribe_Values.Look(ref statusDetail, "statusDetail", string.Empty);
         Scribe_Values.Look(ref requiredSteel, "requiredSteel", 0);
         Scribe_Values.Look(ref requiredCloth, "requiredCloth", 0);
+        Scribe_Values.Look(ref requiredDevilstrand, "requiredDevilstrand", 0);
         Scribe_Values.Look(ref requiredWood, "requiredWood", 0);
         Scribe_Values.Look(ref requiredComponents, "requiredComponents", 0);
         Scribe_Collections.Look(ref steps, "steps", LookMode.Deep);
         Scribe_Deep.Look(ref materialContainer, "materialContainer", this);
         Scribe_Collections.Look(ref trackedImperialSupplies, "trackedImperialSupplies", LookMode.Reference);
         Scribe_Collections.Look(ref assignedEngineers, "assignedEngineers", LookMode.Reference);
+        Scribe_References.Look(ref masterCraftsman, "masterCraftsman");
         Scribe_Collections.Look(ref deployedBedrolls, "deployedBedrolls", LookMode.Reference);
 
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
@@ -529,6 +550,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             deployedBedrolls ??= new List<Building_Bed>();
             trackedImperialSupplies.RemoveAll(t => t == null || t.Destroyed);
             assignedEngineers.RemoveAll(p => p == null || p.Destroyed);
+            if (masterCraftsman != null && masterCraftsman.Destroyed)
+                masterCraftsman = null;
             deployedBedrolls.RemoveAll(b => b == null || b.Destroyed);
             cachedOutlineCells = null;
             cachedFootprintSet = null;
@@ -590,14 +613,15 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             {
                 int needSteel = Mathf.Max(0, MissingSteel - CountTrackedSupply(ThingDefOf.Steel));
                 int needCloth = Mathf.Max(0, MissingCloth - CountTrackedSupply(ThingDefOf.Cloth));
+                int needDevilstrand = Mathf.Max(0, MissingDevilstrand - CountTrackedSupply(DevilstrandDef));
                 int needWood = Mathf.Max(0, MissingWood - CountTrackedSupply(ThingDefOf.WoodLog));
                 int needComp = Mathf.Max(0, MissingComponents - CountTrackedSupply(ThingDefOf.ComponentIndustrial));
 
-                if (needSteel > 0 || needCloth > 0 || needWood > 0 || needComp > 0)
+                if (needSteel > 0 || needCloth > 0 || needDevilstrand > 0 || needWood > 0 || needComp > 0)
                 {
                     if (resupplyAttempts < ImperialCivicConstants.MaxResupplyAttempts)
                     {
-                        if (TryDropImperialMaterials(needSteel, needCloth, needWood, needComp))
+                        if (TryDropImperialMaterials(needSteel, needCloth, needDevilstrand, needWood, needComp))
                         {
                             resupplyAttempts++;
                             nextActionTick = now + ImperialCivicConstants.RetryCooldownTicks;
@@ -612,17 +636,19 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 }
             }
 
-            if (!HasActiveEngineer() && now >= nextActionTick)
+            bool needCrew = !HasActiveEngineer();
+            bool needMasterReplacement = !needCrew && HasPendingMasterCraftsmanSteps() && !HasActiveMasterCraftsman();
+            if ((needCrew || needMasterReplacement) && now >= nextActionTick)
             {
                 if (crewDispatches < ImperialCivicConstants.MaxCrewDispatches)
                 {
-                    if (TryDispatchImperialEngineers())
+                    if (TryDispatchImperialEngineers(masterCraftsmanOnly: needMasterReplacement))
                     {
                         crewDispatches++;
                         nextActionTick = now + ImperialCivicConstants.RetryCooldownTicks;
                     }
                 }
-                else
+                else if (needCrew)
                 {
                     state = ImperialConstructionState.FailedRecoverable;
                     statusDetail = "PoluxKeeper_ImperialConst_CrewExhausted".Translate();
@@ -634,8 +660,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
     private void DispatchSuppliesAndCrew(int now)
     {
         bool suppliesOk = AllMaterialsDelivered ||
-            TryDropImperialMaterials(MissingSteel, MissingCloth, MissingWood, MissingComponents);
-        bool crewOk = HasActiveEngineer() || TryDispatchImperialEngineers();
+            TryDropImperialMaterials(MissingSteel, MissingCloth, MissingDevilstrand, MissingWood, MissingComponents);
+        bool crewOk = HasActiveEngineer() || TryDispatchImperialEngineers(masterCraftsmanOnly: false);
 
         if (suppliesOk)
             resupplyAttempts++;
@@ -654,10 +680,18 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         }
     }
 
-    private bool TryDropImperialMaterials(int steelCount, int clothCount, int woodCount, int componentCount)
+    private bool TryDropImperialMaterials(
+        int steelCount,
+        int clothCount,
+        int devilstrandCount,
+        int woodCount,
+        int componentCount)
     {
-        if (Map == null || (steelCount <= 0 && clothCount <= 0 && woodCount <= 0 && componentCount <= 0))
+        if (Map == null ||
+            (steelCount <= 0 && clothCount <= 0 && devilstrandCount <= 0 && woodCount <= 0 && componentCount <= 0))
+        {
             return true;
+        }
 
         Faction empire = ImperialLogisticsUtility.GetEmpireFaction();
         if (empire == null)
@@ -676,6 +710,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         var things = new List<Thing>();
         AddStacks(things, ThingDefOf.Steel, steelCount);
         AddStacks(things, ThingDefOf.Cloth, clothCount);
+        AddStacks(things, DevilstrandDef, devilstrandCount);
         AddStacks(things, ThingDefOf.WoodLog, woodCount);
         AddStacks(things, ThingDefOf.ComponentIndustrial, componentCount);
 
@@ -710,7 +745,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         }
     }
 
-    private bool TryDispatchImperialEngineers()
+    private bool TryDispatchImperialEngineers(bool masterCraftsmanOnly = false)
     {
         if (Map == null)
             return false;
@@ -730,31 +765,28 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         if (!dropSpot.IsValid || !dropSpot.InBounds(Map))
             return false;
 
-        var crew = new List<Pawn>(ImperialCivicConstants.EngineerCount);
-        for (int i = 0; i < ImperialCivicConstants.EngineerCount; i++)
+        int regularCount = masterCraftsmanOnly ? 0 : ImperialCivicConstants.EngineerCount;
+        bool includeMaster = masterCraftsmanOnly || !HasActiveMasterCraftsman();
+        var crew = new List<Pawn>(regularCount + (includeMaster ? 1 : 0));
+
+        for (int i = 0; i < regularCount; i++)
         {
-            var req = new PawnGenerationRequest(
-                kind, empire, PawnGenerationContext.NonPlayer,
-                tile: Map.Tile,
-                forceGenerateNewPawn: true,
-                allowDead: false,
-                allowDowned: false,
-                canGeneratePawnRelations: false,
-                mustBeCapableOfViolence: false,
-                allowFood: false,
-                allowAddictions: false);
-            Pawn p = PawnGenerator.GeneratePawn(req);
+            Pawn p = GenerateImperialWorker(kind, empire, isMasterCraftsman: false);
             if (p != null)
             {
-                if (p.skills != null)
-                {
-                    SkillRecord construction = p.skills.GetSkill(SkillDefOf.Construction);
-                    if (construction != null && construction.Level < ImperialCivicConstants.MinEngineerConstructionLevel)
-                        construction.Level = ImperialCivicConstants.MinEngineerConstructionLevel;
-                }
-                GiveLuxuriousImperialBedroll(p, empire);
                 crew.Add(p);
                 assignedEngineers.Add(p);
+            }
+        }
+
+        if (includeMaster)
+        {
+            Pawn master = GenerateImperialWorker(kind, empire, isMasterCraftsman: true);
+            if (master != null)
+            {
+                masterCraftsman = master;
+                crew.Add(master);
+                assignedEngineers.Add(master);
             }
         }
 
@@ -786,13 +818,53 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         return true;
     }
 
-    private static void GiveLuxuriousImperialBedroll(Pawn engineer, Faction empire)
+    private Pawn GenerateImperialWorker(PawnKindDef kind, Faction empire, bool isMasterCraftsman)
+    {
+        var req = new PawnGenerationRequest(
+            kind, empire, PawnGenerationContext.NonPlayer,
+            tile: Map.Tile,
+            forceGenerateNewPawn: true,
+            allowDead: false,
+            allowDowned: false,
+            canGeneratePawnRelations: false,
+            mustBeCapableOfViolence: false,
+            allowFood: false,
+            allowAddictions: false);
+        Pawn p = PawnGenerator.GeneratePawn(req);
+        if (p == null)
+            return null;
+
+        if (p.skills != null)
+        {
+            SkillRecord construction = p.skills.GetSkill(SkillDefOf.Construction);
+            if (construction != null)
+            {
+                int targetLevel = isMasterCraftsman
+                    ? ImperialCivicConstants.MasterCraftsmanConstructionLevel
+                    : ImperialCivicConstants.MinEngineerConstructionLevel;
+                if (construction.Level < targetLevel)
+                    construction.Level = targetLevel;
+                if (isMasterCraftsman)
+                    construction.passion = Passion.Major;
+            }
+        }
+
+        if (isMasterCraftsman && p.story != null)
+            p.story.title = "master craftsman";
+
+        GiveLuxuriousImperialBedroll(p, empire, preferDevilstrand: isMasterCraftsman);
+        return p;
+    }
+
+    private static void GiveLuxuriousImperialBedroll(Pawn engineer, Faction empire, bool preferDevilstrand = false)
     {
         if (engineer?.inventory?.innerContainer == null || ThingDefOf.Bedroll == null)
             return;
 
-        string stuffDefName = ImperialCivicRules.PickLuxuryBedrollStuffDefName(
-            Rand.Range(0, ImperialCivicConstants.LuxuryBedrollStuffDefNames.Length));
+        string stuffDefName = preferDevilstrand
+            ? ImperialCivicLayoutPlanner.StuffDevilstrand
+            : ImperialCivicRules.PickLuxuryBedrollStuffDefName(
+                Rand.Range(0, ImperialCivicConstants.LuxuryBedrollStuffDefNames.Length));
         ThingDef stuff = DefDatabase<ThingDef>.GetNamedSilentFail(stuffDefName) ?? ThingDefOf.Cloth;
         if (stuff == null)
             return;
@@ -982,6 +1054,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
     {
         if (def == ThingDefOf.Steel) return MissingSteel;
         if (def == ThingDefOf.Cloth) return MissingCloth;
+        if (def != null && def == DevilstrandDef) return MissingDevilstrand;
         if (def == ThingDefOf.WoodLog) return MissingWood;
         if (def == ThingDefOf.ComponentIndustrial) return MissingComponents;
         return 0;
@@ -1057,13 +1130,19 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             }
         }
 
+        bool isMaster = IsMasterCraftsman(engineer);
+        bool hasActiveMaster = HasActiveMasterCraftsman();
+
         int bestIdx = -1;
         int bestDistSq = int.MaxValue;
+        bool bestIsMasterPriority = false;
 
         for (int i = 0; i < steps.Count; i++)
         {
             CivicBuildStepState s = steps[i];
             if (s == null || s.completed || s.phase != activePhase)
+                continue;
+            if (s.requiresMasterCraftsman && !isMaster && hasActiveMaster)
                 continue;
             if (s.claimedBy != null && s.claimedBy != engineer)
                 continue;
@@ -1080,7 +1159,15 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 bestIdx = i;
                 break;
             }
-            if (distSq < bestDistSq)
+
+            bool isPriority = isMaster && s.requiresMasterCraftsman;
+            if (isPriority && !bestIsMasterPriority)
+            {
+                bestIsMasterPriority = true;
+                bestDistSq = distSq;
+                bestIdx = i;
+            }
+            else if (isPriority == bestIsMasterPriority && distSq < bestDistSq)
             {
                 bestDistSq = distSq;
                 bestIdx = i;
@@ -1187,8 +1274,14 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
     {
         get
         {
-            if (DeliveredSteel > 0 || DeliveredCloth > 0 || DeliveredWood > 0 || DeliveredComponents > 0)
+            if (DeliveredSteel > 0 ||
+                DeliveredCloth > 0 ||
+                DeliveredDevilstrand > 0 ||
+                DeliveredWood > 0 ||
+                DeliveredComponents > 0)
+            {
                 return true;
+            }
             if (steps != null)
             {
                 for (int i = 0; i < steps.Count; i++)
@@ -1477,6 +1570,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
     {
         trackedImperialSupplies.RemoveAll(t => t == null || t.Destroyed);
         assignedEngineers.RemoveAll(p => p == null || p.Destroyed);
+        if (masterCraftsman != null && masterCraftsman.Destroyed)
+            masterCraftsman = null;
         deployedBedrolls?.RemoveAll(b => b == null || b.Destroyed);
     }
 
@@ -1500,6 +1595,53 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         {
             Pawn p = assignedEngineers[i];
             if (p != null && !p.Destroyed && p.Spawned && p.Map == Map && !p.Dead && !p.Downed)
+                return true;
+        }
+        return false;
+    }
+
+    private bool IsMasterCraftsman(Pawn pawn)
+    {
+        if (pawn == null)
+            return false;
+        if (pawn == masterCraftsman)
+            return true;
+        return (pawn.skills?.GetSkill(SkillDefOf.Construction)?.Level ?? 0)
+            >= ImperialCivicConstants.MasterCraftsmanConstructionLevel;
+    }
+
+    private bool HasActiveMasterCraftsman()
+    {
+        if (masterCraftsman != null &&
+            !masterCraftsman.Destroyed &&
+            masterCraftsman.Spawned &&
+            masterCraftsman.Map == Map &&
+            !masterCraftsman.Dead &&
+            !masterCraftsman.Downed)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < assignedEngineers.Count; i++)
+        {
+            Pawn p = assignedEngineers[i];
+            if (p != null && !p.Destroyed && p.Spawned && p.Map == Map && !p.Dead && !p.Downed &&
+                IsMasterCraftsman(p))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool HasPendingMasterCraftsmanSteps()
+    {
+        if (steps == null)
+            return false;
+        for (int i = 0; i < steps.Count; i++)
+        {
+            CivicBuildStepState s = steps[i];
+            if (s != null && !s.completed && s.requiresMasterCraftsman)
                 return true;
         }
         return false;
@@ -1537,6 +1679,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         sb.AppendLine("PoluxKeeper_ImperialCivic_Materials".Translate(
             DeliveredSteel, requiredSteel,
             DeliveredCloth, requiredCloth,
+            DeliveredDevilstrand, requiredDevilstrand,
             DeliveredWood, requiredWood,
             DeliveredComponents, requiredComponents));
 
