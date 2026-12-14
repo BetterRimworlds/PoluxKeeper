@@ -1897,6 +1897,7 @@ FertilizerPipelineTests.Run();
 PoluxTeamworkRulesTests.Run();
 SaturationStormRulesTests.Run();
 PollutionHudCycleRulesTests.Run();
+EcoQuestRulesTests.Run();
 
 sealed class TestAutoCleanScanner : IAutoCleanSquareScanner
 {
