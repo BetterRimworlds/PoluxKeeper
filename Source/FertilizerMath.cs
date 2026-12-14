@@ -82,6 +82,37 @@ public static class FertilizerTerrainRules
         }
     }
 
+    /// <summary>
+    /// True when <paramref name="afterDefName"/> is the next fertilizer step
+    /// from <paramref name="beforeDefName"/>. One dissolved pack advances a
+    /// cell by exactly one step, including on a map with no Polux tree.
+    /// </summary>
+    public static bool IsFertilizerAdvancement(string beforeDefName, string afterDefName)
+    {
+        if (string.IsNullOrEmpty(beforeDefName) ||
+            string.IsNullOrEmpty(afterDefName) ||
+            string.Equals(beforeDefName, afterDefName, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string target;
+        switch (beforeDefName)
+        {
+            case "SoftSand": target = "Sand"; break;
+            case "Sand": target = "Gravel"; break;
+            case "Gravel": target = "MossyTerrain"; break;
+            case "MossyTerrain": target = "MarshyTerrain"; break;
+            case "MarshyTerrain": target = "Soil"; break;
+            case "Soil": target = "SoilRich"; break;
+            default:
+                target = IsRoughStone(beforeDefName) ? "Gravel" : null;
+                break;
+        }
+
+        return target != null && string.Equals(target, afterDefName, StringComparison.Ordinal);
+    }
+
     public static int ReferenceBandRadius(string targetDefName)
     {
         switch (targetDefName)
