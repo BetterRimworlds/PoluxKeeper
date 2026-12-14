@@ -93,8 +93,9 @@ the harness first if you want to remove its tree permanently.
 
 ### Biome restoration
 
-As Polux terraformers restore a surface colony's open natural ground cover, the
-map's biome (and its world tile) advances automatically through climate-matched
+As fertilizer restores a surface colony's open natural ground cover, whether
+from a Polux terraformer or from fertilizer packs on a map with no Polux tree,
+the map's biome (and its world tile) advances automatically through climate-matched
 stages (enabled by default in mod settings):
 
 - **Arid ladder**: Extreme Desert → Desert (25% ground cover) → Arid Shrubland

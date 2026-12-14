@@ -12,7 +12,7 @@
 	<PoluxKeeper_PollutionHudCivicReadout>Civic Center: {0} / {1} ({2}%)</PoluxKeeper_PollutionHudCivicReadout>
 	<PoluxKeeper_PollutionHudCycleTooltip>Click to cycle through remaining polluted tiles. Drag to move.</PoluxKeeper_PollutionHudCycleTooltip>
 	<PoluxKeeper_ShowTerraformerTendrils>Show glowing tendrils on Polux terraformers</PoluxKeeper_ShowTerraformerTendrils>
-	<PoluxKeeper_EnableBiomeTransition>Advance map biome as Polux terraformers restore ground cover</PoluxKeeper_EnableBiomeTransition>
+	<PoluxKeeper_EnableBiomeTransition>Advance map biome as fertilizer restores ground cover</PoluxKeeper_EnableBiomeTransition>
 	<PoluxKeeper_ClearPollutionAreaInPoluxRadius>Remove pollution-clearing area inside Polux tree radii</PoluxKeeper_ClearPollutionAreaInPoluxRadius>
 	<PoluxKeeper_ScalePollutionCleaningSpeed>Scale pollution cleaning speed with Movement, Intellectual, and Detoxifier bionics</PoluxKeeper_ScalePollutionCleaningSpeed>
 	<PoluxKeeper_SmartPollutionCleanup>Coordinate pollution cleaners to prevent overlap and wasted work</PoluxKeeper_SmartPollutionCleanup>
@@ -113,7 +113,7 @@
 	<PoluxKeeper_TerraformerEjected>Fertilizer packs ejected: {0}</PoluxKeeper_TerraformerEjected>
 	<PoluxKeeper_TerraformerNoTree>Inactive: no polux tree on this cell.</PoluxKeeper_TerraformerNoTree>
 	<PoluxKeeper_BiomeChangedLetterLabel>Biome transformed: {0}</PoluxKeeper_BiomeChangedLetterLabel>
-	<PoluxKeeper_BiomeChangedLetter>Polux terraforming has restored enough fertile ground ({2}% ground cover) to transform this colony's biome from {0} to {1}.\n\nWild plants, wildlife, and weather patterns will gradually shift to match the new biome, and the world map now reflects the restored terrain.</PoluxKeeper_BiomeChangedLetter>
+	<PoluxKeeper_BiomeChangedLetter>Enough fertile ground has been restored ({2}% ground cover) to transform this colony's biome from {0} to {1}.\n\nWild plants, wildlife, and weather patterns will gradually shift to match the new biome, and the world map now reflects the restored terrain.</PoluxKeeper_BiomeChangedLetter>
 	<PoluxKeeper_BiomeChangedMealRewardNote>In recognition of this ecological milestone, drop-pod food stipends have been queued for this colony: {0} packaged survival meals and {1} lavish meals, delivered in scheduled waves when the skies are clear of toxic rain.</PoluxKeeper_BiomeChangedMealRewardNote>
 	<PoluxKeeper_BiomeMealDropWithRemaining>Biome restoration stipend delivered: {0} {1} arrived by drop pod ({2} remaining in queue).</PoluxKeeper_BiomeMealDropWithRemaining>
 	<PoluxKeeper_BiomeMealDropFinal>Final biome restoration stipend delivered: {0} {1} arrived by drop pod.</PoluxKeeper_BiomeMealDropFinal>

@@ -265,6 +265,8 @@ public sealed class MapComponent_PoluxFertilizerCharge : MapComponent
         return charges.TryGetValue(cell, out int charge) ? charge : 0;
     }
 
+    public bool HasPendingCharges => charges != null && charges.Count > 0;
+
     public bool RecordHit(IntVec3 cell)
     {
         charges.TryGetValue(cell, out int current);
@@ -676,6 +678,17 @@ internal static class PoluxFertilizerTerrainChangePatch
         TerrainDef current = SpreadTerrainAt(__instance, ___map.cellIndices.CellToIndex(__0));
         if (PoluxFertilizerSpread.SpreadRulesChanged(__state, current))
             ___map.GetComponent<MapComponent_PoluxFertilizerCharge>()?.InvalidateSpreadCaches();
+
+        // Map generation writes the fertility table through SetTerrain. Pack
+        // dissolution and the terraformer both advance one fertilizer step
+        // after that, including on a colony with no Polux tree.
+        if (MapGenerator.mapBeingGenerated == ___map)
+            return;
+
+        if (!FertilizerTerrainRules.IsFertilizerAdvancement(__state?.defName, current?.defName))
+            return;
+
+        ___map.GetComponent<BiomeTransitionMapComponent>()?.NotifyTerrainImproved();
     }
 }
 
