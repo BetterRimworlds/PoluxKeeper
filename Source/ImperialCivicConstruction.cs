@@ -41,6 +41,28 @@ public static class ImperialCivicConstructionUtility
                 return tier.ToString();
         }
     }
+
+    public static bool IsIgnoredPlacementBuilding(Thing thing)
+    {
+        return thing?.def != null &&
+               thing.def.defName == ImperialCivicLayoutPlanner.DefHiddenConduit;
+    }
+
+    public static bool HasBlockingStructureAt(Map map, IntVec3 cell)
+    {
+        List<Thing> things = cell.GetThingList(map);
+        for (int i = 0; i < things.Count; i++)
+        {
+            Thing t = things[i];
+            if (t == null || t.Destroyed || !t.Spawned)
+                continue;
+            if (t is Blueprint || t is Frame)
+                return true;
+            if (t is Building && !IsIgnoredPlacementBuilding(t))
+                return true;
+        }
+        return false;
+    }
 }
 
 public sealed class Thing_ImperialCivicCharter : ThingWithComps
@@ -317,9 +339,7 @@ public sealed class Designator_PlaceImperialCivicCompound : Designator
             if (!terrain.affordances.Contains(requiredAffordance))
                 return "PoluxKeeper_ImperialCivic_RejectTerrain".Translate();
 
-            if (c.GetFirstBuilding(Map) != null ||
-                c.GetFirstThing<Blueprint>(Map) != null ||
-                c.GetFirstThing<Frame>(Map) != null)
+            if (ImperialCivicConstructionUtility.HasBlockingStructureAt(Map, c))
             {
                 return "PoluxKeeper_ImperialCivic_RejectBlocked".Translate();
             }
@@ -2294,9 +2314,12 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 }
                 else if (t is Building || t is Blueprint || t is Frame)
                 {
+                    if (t is Building && ImperialCivicConstructionUtility.IsIgnoredPlacementBuilding(t))
+                    {
+                        continue;
+                    }
                     if (builtUpToTier > 0 && t.def != null &&
-                        (t.def.defName == ImperialCivicLayoutPlanner.DefHiddenConduit ||
-                         (allowExistingWall && t.def.defName == ImperialCivicLayoutPlanner.DefWall) ||
+                        ((allowExistingWall && t.def.defName == ImperialCivicLayoutPlanner.DefWall) ||
                          (t is Building_Bed bed && deployedBedrolls != null && deployedBedrolls.Contains(bed))))
                     {
                         continue;
