@@ -213,6 +213,9 @@ public sealed class BiomeMealRewardMapComponent : MapComponent
             allowFogged: false,
             faction: empire);
 
+        map.GetComponent<EcoQuestMapComponent>()
+            ?.NoteBiomeMealsDelivered(isLavish: mealDef != ThingDefOf.MealSurvivalPack, count);
+
         string body = remainingAfterDrop > 0
             ? "PoluxKeeper_BiomeMealDropWithRemaining".Translate(count, mealDef.label, remainingAfterDrop)
             : "PoluxKeeper_BiomeMealDropFinal".Translate(count, mealDef.label);

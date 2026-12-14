@@ -541,6 +541,9 @@ internal static class CompAtomizerDoAtomizePatch
         __instance.parent.MapHeld
             ?.GetComponent<RestorationMapComponent>()
             ?.NoteAtomizedCells(cells);
+        __instance.parent.MapHeld
+            ?.GetComponent<EcoQuestMapComponent>()
+            ?.NotePackAtomized(1);
     }
 }
 

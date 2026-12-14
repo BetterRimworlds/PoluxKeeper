@@ -797,6 +797,7 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
 
         if (spawned > 0)
         {
+            beacon.Map?.GetComponent<EcoQuestMapComponent>()?.NoteFreightMealsDelivered(spawned);
             Messages.Message(
                 "PoluxKeeper_ImperialMsg_MealReward".Translate(spawned, deliveredPacks, dest.LabelCap),
                 new GlobalTargetInfo(beacon),

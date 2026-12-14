@@ -341,7 +341,6 @@ internal static class CompPollutionPumpSuccessPatch
         __state = default;
         if (__instance.parent is not Plant tree || !PoluxTeamworkService.IsPolux(tree) || !tree.Spawned) return;
         Building_PoluxRootEnricher ring = PoluxTerraformerUtility.FindTerraformerAt(tree.Map, tree.Position);
-        if (ring == null) return;
         int count = GenRadial.NumCellsInRadius(__instance.Props.radius);
         for (int i = 0; i < count; i++)
         {
@@ -355,10 +354,15 @@ internal static class CompPollutionPumpSuccessPatch
 
     private static void Postfix(CompPollutionPump __instance, CleanState __state)
     {
-        if (__state.Ring == null || __state.Ring.Destroyed || !__state.Ring.Spawned ||
-            __state.Map.pollutionGrid.IsPolluted(__state.Cell)) return;
+        if (__state.Map == null || __state.Map.pollutionGrid.IsPolluted(__state.Cell)) return;
         if (__instance.parent is not Plant tree || tree.Map != __state.Map) return;
-        tree.Map.GetComponent<PoluxTreeMapComponent>()?.Teamwork.AfterSuccessfulClean(tree, __state.Ring);
-        __state.Ring.HandleSuccessfulClean();
+
+        tree.Map.GetComponent<EcoQuestMapComponent>()?.NotePoluxCellCleaned();
+
+        if (__state.Ring != null && !__state.Ring.Destroyed && __state.Ring.Spawned)
+        {
+            tree.Map.GetComponent<PoluxTreeMapComponent>()?.Teamwork.AfterSuccessfulClean(tree, __state.Ring);
+            __state.Ring.HandleSuccessfulClean();
+        }
     }
 }

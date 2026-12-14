@@ -86,6 +86,7 @@ public sealed class BiomeTransitionMapComponent : MapComponent
     {
         hasTerraformerActivity = true;
         terrainChangedSinceSample = true;
+        map?.GetComponent<EcoQuestMapComponent>()?.NotifyTerrainImproved();
     }
 
     public override void ExposeData()

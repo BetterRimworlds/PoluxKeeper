@@ -528,6 +528,7 @@ public class JobDriver_DeliverWastepack : JobDriver
                 // The same public method the vanilla dissolution tick uses:
                 // it releases pollution for exactly one pack and destroys it.
                 dissolution.TriggerDissolutionEvent(1);
+                pawn.Map?.GetComponent<EcoQuestMapComponent>()?.NotePackRupturedAtPolux(1);
             }
             catch (Exception exception)
             {
