@@ -137,6 +137,29 @@ public sealed class BiomeMealRewardMapComponent : MapComponent
         ProcessDueDrops();
     }
 
+    internal void ForwardPendingMeals()
+    {
+        if (!HasPendingDrops)
+            return;
+
+        Map youngest = null;
+        foreach (Map candidate in Find.Maps)
+        {
+            if (candidate != map && candidate.IsPlayerHome &&
+                (youngest == null || candidate.generationTick > youngest.generationTick))
+                youngest = candidate;
+        }
+
+        var recipient = youngest?.GetComponent<BiomeMealRewardMapComponent>();
+        if (recipient == null)
+            return;
+
+        Faction empire = ImperialLogisticsUtility.GetEmpireFaction();
+        recipient.DeliverMeals(ThingDefOf.MealSurvivalPack, SurvivalMealsRemaining, 0, empire);
+        recipient.DeliverMeals(LavishMealDef ?? ThingDefOf.MealSurvivalPack, LavishMealsRemaining, 0, empire);
+        queue.LoadState(0, 0, -1, -1);
+    }
+
     private void ProcessDueDrops()
     {
         Settings settings = PoluxKeeper.Settings;

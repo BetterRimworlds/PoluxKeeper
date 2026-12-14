@@ -41,6 +41,8 @@ public sealed class QuestPart_PersistentEcoStatus : QuestPart
     {
         get
         {
+            if (!string.IsNullOrEmpty(frozenDescription))
+                return frozenDescription;
             Map liveMap = FindLiveMap();
             if (liveMap != null)
             {
@@ -259,7 +261,7 @@ public static class PersistentEcoQuestFactory
         Find.LetterStack.ReceiveLetter(letter);
     }
 
-    public static void FinalizeQuestOnMapRemoved(
+    public static void FinalizeQuest(
         Quest quest,
         QuestPart_PersistentEcoStatus part,
         string mapLabel,

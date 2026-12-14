@@ -20,9 +20,24 @@ using Verse;
 
 namespace BetterRimworlds.PoluxKeeper;
 
+[HarmonyLib.HarmonyPatch(typeof(SettlementAbandonUtility), "Abandon")]
+internal static class EcoQuestAbandonPatch
+{
+    private static void Prefix(MapParent __0)
+    {
+        Map home = __0.Map;
+        if (home?.IsPlayerHome != true)
+            return;
+
+        home.GetComponent<EcoQuestMapComponent>()?.OnAbandon();
+        home.GetComponent<BiomeMealRewardMapComponent>()?.ForwardPendingMeals();
+    }
+}
+
 public sealed class EcoQuestMapComponent : MapComponent
 {
     private bool ecoQuestCreated;
+    private bool ecoQuestCompleted;
     private Quest mapQuest;
 
     private long baselineRemainingSteps = -1;
@@ -106,6 +121,7 @@ public sealed class EcoQuestMapComponent : MapComponent
     {
         base.ExposeData();
         Scribe_Values.Look(ref ecoQuestCreated, "poluxEcoQuestCreated", false);
+        Scribe_Values.Look(ref ecoQuestCompleted, "poluxEcoQuestCompleted", false);
         Scribe_References.Look(ref mapQuest, "poluxEcoMapQuest");
 
         Scribe_Values.Look(ref baselineRemainingSteps, "poluxEcoBaselineRemainingSteps", -1L);
@@ -149,9 +165,9 @@ public sealed class EcoQuestMapComponent : MapComponent
         EvaluateQuestEligibility();
     }
 
-    public override void MapRemoved()
+    internal void OnAbandon()
     {
-        if (ecoQuestCreated)
+        if (ecoQuestCreated && !ecoQuestCompleted)
         {
             Quest q = (mapQuest != null && !mapQuest.Historical)
                 ? mapQuest
@@ -160,7 +176,7 @@ public sealed class EcoQuestMapComponent : MapComponent
             {
                 QuestPart_PersistentEcoStatus part = PersistentEcoQuestFactory.FindStatusPart(q);
                 string finalSummary = BuildLiveReportDescription(isFinalSnapshot: true);
-                PersistentEcoQuestFactory.FinalizeQuestOnMapRemoved(
+                PersistentEcoQuestFactory.FinalizeQuest(
                     q,
                     part,
                     PersistentEcoQuestFactory.MapDisplayName(map),
@@ -169,7 +185,6 @@ public sealed class EcoQuestMapComponent : MapComponent
             }
         }
 
-        base.MapRemoved();
     }
 
     public double GetTerraformingDoneFraction()
@@ -373,9 +388,16 @@ public sealed class EcoQuestMapComponent : MapComponent
 
     private void EvaluateQuestEligibility()
     {
-        if (map == null || !map.IsPlayerHome)
+        if (map == null || !map.IsPlayerHome || ecoQuestCompleted)
             return;
 
+        if (mapQuest?.State == QuestState.EndedSuccess)
+        {
+            ecoQuestCompleted = true;
+            return;
+        }
+
+        EnsureFreshTerrainSample(force: terrainDirty);
         double fraction = GetTerraformingDoneFraction();
 
         if (!ecoQuestCreated)
@@ -391,7 +413,6 @@ public sealed class EcoQuestMapComponent : MapComponent
             ecoQuestCreated = true;
             string summary = BuildLiveReportDescription(isFinalSnapshot: false);
             PersistentEcoQuestFactory.SendActivationLetter(map, quest, fraction * 100.0, summary);
-            return;
         }
 
         // Ensure quest exists (idempotent recovery if needed) and keep settlement title synced
@@ -408,21 +429,22 @@ public sealed class EcoQuestMapComponent : MapComponent
             if (IsEcoQuestComplete())
             {
                 string finalSummary = BuildLiveReportDescription(isFinalSnapshot: true);
-                PersistentEcoQuestFactory.FinalizeQuestOnMapRemoved(
+                PersistentEcoQuestFactory.FinalizeQuest(
                     mapQuest,
                     PersistentEcoQuestFactory.FindStatusPart(mapQuest),
                     PersistentEcoQuestFactory.MapDisplayName(map),
                     finalSummary,
                     completed: true);
+                ecoQuestCompleted = true;
             }
         }
     }
 
     private bool IsEcoQuestComplete()
     {
-        EnsureFreshTerrainSample(force: true);
         int remainingPollutionCells = map?.pollutionGrid?.TotalPollution ?? int.MaxValue;
-        return EcoQuestRules.IsCompleted(GetTerraformingDoneFraction(), remainingPollutionCells);
+        double fraction = GetTerraformingDoneFraction();
+        return currentRemainingSteps == 0 && EcoQuestRules.IsCompleted(fraction, remainingPollutionCells);
     }
 
     public string BuildLiveReportDescription(bool isFinalSnapshot = false)
@@ -528,7 +550,7 @@ public sealed class EcoQuestMapComponent : MapComponent
 
         if (isFinalSnapshot)
         {
-            sb.AppendLine("• Map archived — no further scheduled deliveries.");
+            sb.AppendLine("• Final quest snapshot.");
             return;
         }
 
