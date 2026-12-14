@@ -1,0 +1,870 @@
+/*
+ * This file is part of BetterRimworlds.PoluxKeeper, a Better Rimworlds Project.
+ *
+ * Copyright © 2026 Theodore R. Smith
+ * Author: Theodore R. Smith <hopeseekr@gmail.com>
+ *   GPG Fingerprint: D8EA 6E4D 5952 159D 7759  2BB4 EEB6 CE72 F441 EC41
+ *   https://github.com/BetterRimworlds/BetterRimworlds.PoluxKeeper
+ *
+ * This file is licensed under the MIT License.
+ *
+ */
+
+using System;
+using System.Collections.Generic;
+using System.Text;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+
+namespace BetterRimworlds.PoluxKeeper;
+
+public sealed class EcoQuestMapComponent : MapComponent
+{
+    private bool ecoQuestCreated;
+    private Quest mapQuest;
+
+    private long baselineRemainingSteps = -1;
+    private double baselineGroundScore = -1.0;
+    private int baselineFertileCells = -1;
+    private int baselineRichSoilCells = -1;
+    private int baselineLandCells = -1;
+
+    private int biomeSurvivalMealsDelivered;
+    private int biomeLavishMealsDelivered;
+    private int freightSurvivalMealsDelivered;
+
+    private long poluxCellsCleaned;
+    private int packsRupturedAtPolux;
+    private int packsAtomized;
+
+    // Cached live terrain sample
+    private long currentRemainingSteps;
+    private double currentGroundScore;
+    private int currentFertileCells;
+    private int currentRichSoilCells;
+    private int currentLandCells;
+    private long fertilizerOnlyTerrainSteps;
+    private bool terrainDirty = true;
+    private int lastSampleTick = -1;
+
+    public EcoQuestMapComponent(Map map) : base(map)
+    {
+    }
+
+    public bool EcoQuestCreated => ecoQuestCreated;
+    public Quest MapQuest => mapQuest;
+
+    public void NotifyTerrainImproved()
+    {
+        terrainDirty = true;
+    }
+
+    public void NoteBiomeMealsDelivered(bool isLavish, int count)
+    {
+        if (count <= 0)
+            return;
+
+        if (isLavish)
+            biomeLavishMealsDelivered += count;
+        else
+            biomeSurvivalMealsDelivered += count;
+    }
+
+    public void NoteFreightMealsDelivered(int count)
+    {
+        if (count > 0)
+            freightSurvivalMealsDelivered += count;
+    }
+
+    public void NotePoluxCellCleaned()
+    {
+        poluxCellsCleaned++;
+    }
+
+    public void NotePackRupturedAtPolux(int count = 1)
+    {
+        if (count > 0)
+            packsRupturedAtPolux += count;
+    }
+
+    public void NotePackAtomized(int count = 1)
+    {
+        if (count > 0)
+            packsAtomized += count;
+    }
+
+    public override void ExposeData()
+    {
+        base.ExposeData();
+        Scribe_Values.Look(ref ecoQuestCreated, "poluxEcoQuestCreated", false);
+        Scribe_References.Look(ref mapQuest, "poluxEcoMapQuest");
+
+        Scribe_Values.Look(ref baselineRemainingSteps, "poluxEcoBaselineRemainingSteps", -1L);
+        Scribe_Values.Look(ref baselineGroundScore, "poluxEcoBaselineGroundScore", -1.0);
+        Scribe_Values.Look(ref baselineFertileCells, "poluxEcoBaselineFertileCells", -1);
+        Scribe_Values.Look(ref baselineRichSoilCells, "poluxEcoBaselineRichSoilCells", -1);
+        Scribe_Values.Look(ref baselineLandCells, "poluxEcoBaselineLandCells", -1);
+
+        Scribe_Values.Look(ref biomeSurvivalMealsDelivered, "poluxEcoBiomeSurvivalMealsDelivered", 0);
+        Scribe_Values.Look(ref biomeLavishMealsDelivered, "poluxEcoBiomeLavishMealsDelivered", 0);
+        Scribe_Values.Look(ref freightSurvivalMealsDelivered, "poluxEcoFreightSurvivalMealsDelivered", 0);
+
+        Scribe_Values.Look(ref poluxCellsCleaned, "poluxEcoPoluxCellsCleaned", 0L);
+        Scribe_Values.Look(ref packsRupturedAtPolux, "poluxEcoPacksRupturedAtPolux", 0);
+        Scribe_Values.Look(ref packsAtomized, "poluxEcoPacksAtomized", 0);
+    }
+
+    public override void MapGenerated()
+    {
+        base.MapGenerated();
+        SampleCurrentTerrain(force: true);
+        baselineRemainingSteps = currentRemainingSteps;
+        baselineGroundScore = currentGroundScore;
+        baselineFertileCells = currentFertileCells;
+        baselineRichSoilCells = currentRichSoilCells;
+        baselineLandCells = currentLandCells;
+    }
+
+    public override void FinalizeInit()
+    {
+        base.FinalizeInit();
+        BackfillLegacySaveIfNeeded();
+        EvaluateQuestEligibility();
+    }
+
+    public override void MapComponentTick()
+    {
+        if (!map.IsHashIntervalTick(EcoQuestConstants.CheckIntervalTicks))
+            return;
+
+        EvaluateQuestEligibility();
+    }
+
+    public override void MapRemoved()
+    {
+        if (ecoQuestCreated)
+        {
+            Quest q = mapQuest ?? PersistentEcoQuestFactory.MakeOrRecoverMapQuest(map, out _);
+            if (q != null)
+            {
+                QuestPart_PersistentEcoStatus part = PersistentEcoQuestFactory.FindStatusPart(q);
+                string finalSummary = BuildLiveReportDescription(isFinalSnapshot: true);
+                PersistentEcoQuestFactory.FinalizeQuestOnMapRemoved(
+                    q,
+                    part,
+                    PersistentEcoQuestFactory.MapDisplayName(map),
+                    finalSummary);
+            }
+        }
+
+        base.MapRemoved();
+    }
+
+    public double GetTerraformingDoneFraction()
+    {
+        EnsureFreshTerrainSample();
+        bool anyActivity = map.GetComponent<BiomeTransitionMapComponent>()?.HasRestorationActivity == true
+            || currentRemainingSteps < baselineRemainingSteps;
+        return EcoQuestRules.ComputeTerraformingFraction(baselineRemainingSteps, currentRemainingSteps, anyActivity);
+    }
+
+    private void EnsureFreshTerrainSample()
+    {
+        int now = Find.TickManager?.TicksGame ?? 0;
+        if (terrainDirty || lastSampleTick < 0 || now - lastSampleTick >= EcoQuestConstants.CheckIntervalTicks)
+            SampleCurrentTerrain(force: true);
+    }
+
+    private void SampleCurrentTerrain(bool force)
+    {
+        if (!force && !terrainDirty && lastSampleTick >= 0)
+            return;
+
+        if (map?.terrainGrid == null)
+            return;
+
+        BiomeTransitionMapComponent biomeComp = map.GetComponent<BiomeTransitionMapComponent>();
+        string generationBiome = biomeComp?.OriginalBiomeDefName ?? map.Biome?.defName;
+
+        int width = map.Size.x;
+        int height = map.Size.z;
+        long remainingSteps = 0;
+        double scoreSum = 0.0;
+        int landCells = 0;
+        int fertileCells = 0;
+        int richSoilCells = 0;
+        long fertSteps = 0;
+
+        for (int z = 0; z < height; z++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                IntVec3 cell = new IntVec3(x, 0, z);
+                TerrainDef ground = PoluxFertilizerSpread.GroundAt(map, cell);
+                if (ground == null)
+                    continue;
+
+                bool hasRock = PoluxFertilizerSpread.HasMineableRock(map, cell);
+                bool isFoundation = ground.isFoundation;
+                bool isFloor = ground.IsFloor;
+
+                int stepIdx = EcoQuestRules.TerrainStepIndex(
+                    ground.defName,
+                    ground.fertility,
+                    ground.natural,
+                    ground.IsWater,
+                    isFoundation,
+                    isFloor,
+                    hasRock,
+                    out bool countsTowardLand);
+
+                if (!countsTowardLand)
+                    continue;
+
+                landCells++;
+                remainingSteps += EcoQuestRules.RemainingStepsForIndex(stepIdx);
+
+                double cellScore = BiomeProgressionRules.TerrainGroundScore(
+                    ground.defName,
+                    ground.fertility,
+                    ground.natural,
+                    ground.IsWater,
+                    isFoundation,
+                    isFloor,
+                    hasRock,
+                    out _);
+                scoreSum += cellScore;
+
+                if (stepIdx >= 5)
+                    fertileCells++;
+                if (stepIdx >= 6)
+                    richSoilCells++;
+
+                if (!string.IsNullOrEmpty(generationBiome)
+                    && BiomeProgressionRules.TerrainShowsFertilizerWork(generationBiome, ground.defName))
+                {
+                    fertSteps += stepIdx;
+                }
+            }
+        }
+
+        currentRemainingSteps = remainingSteps;
+        currentLandCells = landCells;
+        currentFertileCells = fertileCells;
+        currentRichSoilCells = richSoilCells;
+        currentGroundScore = landCells > 0 ? scoreSum / landCells : 0.0;
+        fertilizerOnlyTerrainSteps = fertSteps;
+        terrainDirty = false;
+        lastSampleTick = Find.TickManager?.TicksGame ?? 0;
+    }
+
+    private void BackfillLegacySaveIfNeeded()
+    {
+        EnsureFreshTerrainSample();
+
+        BiomeTransitionMapComponent biomeComp = map.GetComponent<BiomeTransitionMapComponent>();
+        string generationBiome = biomeComp?.OriginalBiomeDefName ?? map.Biome?.defName;
+
+        if (baselineRemainingSteps < 0)
+        {
+            bool reconstructedFromWorld = false;
+            int worldSeed = Find.World?.info?.Seed ?? 0;
+            if (!string.IsNullOrEmpty(generationBiome) && map.Tile.Valid && map.TileInfo != null)
+            {
+                int mapSeed = Gen.HashCombineInt(worldSeed, map.Tile.GetHashCode());
+                byte hilliness = (byte)map.TileInfo.HillinessForElevationGen;
+                TerrainGreening rebuilt = TerrainRebuild.Analyze(
+                    mapSeed,
+                    map.Size.x,
+                    map.Size.z,
+                    hilliness,
+                    generationBiome,
+                    index => AbandonedMapStats.Classify(map.terrainGrid.TopTerrainAt(index)));
+                if (rebuilt?.atGen != null)
+                {
+                    TerrainMix g = rebuilt.atGen;
+                    baselineRemainingSteps = EcoQuestRules.RemainingStepsFromCounts(
+                        g.softSand, g.sand, g.rock, g.gravel, g.mossy, g.mud, g.marshy, g.soil, g.richSoil, g.other);
+                    baselineLandCells = g.softSand + g.sand + g.rock + g.gravel + g.mossy + g.mud + g.marshy + g.soil + g.richSoil + g.other;
+                    baselineFertileCells = g.soil + g.richSoil;
+                    baselineRichSoilCells = g.richSoil;
+                    reconstructedFromWorld = true;
+                }
+            }
+
+            if (!reconstructedFromWorld)
+            {
+                int totalEnricherPacks = SumEnricherPacksApplied();
+                int transitions = biomeComp?.TransitionsApplied ?? 0;
+                long completed = EcoQuestRules.EstimateFallbackCompletedSteps(
+                    totalEnricherPacks,
+                    fertilizerOnlyTerrainSteps,
+                    transitions,
+                    currentRemainingSteps);
+                baselineRemainingSteps = currentRemainingSteps + completed;
+            }
+        }
+
+        // Backfill biome meal deliveries if save already had transitions before EcoQuest existed
+        if (biomeSurvivalMealsDelivered == 0 && biomeLavishMealsDelivered == 0 && biomeComp != null && biomeComp.TransitionsApplied > 0)
+        {
+            string orig = biomeComp.OriginalBiomeDefName;
+            string cur = map.Biome?.defName;
+            if (!string.IsNullOrEmpty(orig) && !string.IsNullOrEmpty(cur) && map.Tile.Valid && Find.WorldGrid != null)
+            {
+                float temp = Find.WorldGrid[map.Tile].temperature;
+                BiomeMealReward earned = BiomeMealRewardRules.RewardForTransition(orig, cur, temp);
+                BiomeMealRewardMapComponent mealComp = map.GetComponent<BiomeMealRewardMapComponent>();
+                int remSurvival = mealComp?.SurvivalMealsRemaining ?? 0;
+                int remLavish = mealComp?.LavishMealsRemaining ?? 0;
+                biomeSurvivalMealsDelivered = Math.Max(0, earned.SurvivalMeals - remSurvival);
+                biomeLavishMealsDelivered = Math.Max(0, earned.LavishMeals - remLavish);
+            }
+        }
+
+        // Backfill Polux cleaned cells from existing Root Enrichers if not yet tracked
+        if (poluxCellsCleaned == 0)
+        {
+            long sumProcessed = SumEnricherPollutionProcessed();
+            if (sumProcessed > 0)
+                poluxCellsCleaned = sumProcessed;
+        }
+    }
+
+    private void EvaluateQuestEligibility()
+    {
+        if (map == null || !map.IsPlayerHome)
+            return;
+
+        double fraction = GetTerraformingDoneFraction();
+
+        if (!ecoQuestCreated)
+        {
+            if (!EcoQuestRules.MeetsQualificationThreshold(fraction))
+                return;
+
+            Quest quest = PersistentEcoQuestFactory.MakeOrRecoverMapQuest(map, out _);
+            if (quest == null)
+                return;
+
+            mapQuest = quest;
+            ecoQuestCreated = true;
+            string summary = BuildLiveReportDescription(isFinalSnapshot: false);
+            PersistentEcoQuestFactory.SendActivationLetter(map, quest, fraction * 100.0, summary);
+            return;
+        }
+
+        // Ensure quest exists (idempotent recovery if needed)
+        if (mapQuest == null || mapQuest.Historical)
+        {
+            Quest recovered = PersistentEcoQuestFactory.MakeOrRecoverMapQuest(map, out _);
+            if (recovered != null)
+                mapQuest = recovered;
+        }
+    }
+
+    public string BuildLiveReportDescription(bool isFinalSnapshot = false)
+    {
+        EnsureFreshTerrainSample();
+
+        var sb = new StringBuilder(1024);
+        int nowTick = Find.TickManager?.TicksGame ?? 0;
+        PlanetTile tile = map.Tile;
+
+        AppendNextMealDeliverySection(sb, nowTick, tile, isFinalSnapshot);
+        sb.AppendLine();
+        AppendGivenMealsSection(sb);
+        sb.AppendLine();
+        AppendTerraformingSection(sb);
+        sb.AppendLine();
+        AppendPollutionSection(sb, tile);
+        sb.AppendLine();
+        AppendCivicCenterSection(sb);
+        sb.AppendLine();
+        AppendWastepackDisposalSection(sb);
+
+        return sb.ToString().TrimEnd();
+    }
+
+    private void AppendNextMealDeliverySection(StringBuilder sb, int nowTick, PlanetTile tile, bool isFinalSnapshot)
+    {
+        sb.AppendLine("Next Meal Delivery");
+
+        BiomeMealRewardMapComponent mealComp = map.GetComponent<BiomeMealRewardMapComponent>();
+        Settings settings = PoluxKeeper.Settings;
+
+        int survivalRem = mealComp?.SurvivalMealsRemaining ?? 0;
+        int lavishRem = mealComp?.LavishMealsRemaining ?? 0;
+        int nextSurvivalTick = mealComp?.NextSurvivalDropTick ?? -1;
+        int nextLavishTick = mealComp?.NextLavishDropTick ?? -1;
+
+        int survivalBatch = BiomeMealRewardRules.SnapSurvivalBatch(settings?.biomeSurvivalMealBatch ?? 1000);
+        int lavishBatch = BiomeMealRewardRules.SnapLavishBatch(settings?.biomeLavishMealBatch ?? 100);
+        int survivalCadence = settings?.biomeSurvivalMealCadenceDays ?? BiomeMealRewardRules.DefaultSurvivalCadenceDays;
+        int lavishCadence = settings?.biomeLavishMealCadenceDays ?? BiomeMealRewardRules.DefaultLavishCadenceDays;
+        bool rewardsEnabled = settings?.enableBiomeMealRewards ?? true;
+
+        Faction empire = ImperialLogisticsUtility.GetEmpireFaction();
+        bool empireHostile = empire != null && empire.HostileTo(Faction.OfPlayer);
+
+        string weatherLabel = null;
+        int weatherTicksLeft = -1;
+        bool weatherBlocked = mealComp != null && mealComp.TryGetBlockingWeatherInfo(out weatherLabel, out weatherTicksLeft);
+
+        ImperialLogisticsWorldComponent logistics = ImperialLogisticsUtility.WorldLogistics;
+        int settlementId = map.Parent?.ID ?? -1;
+        bool hasBeacon = HasSpawnedDef(ImperialLogisticsUtility.ReceivingBeaconDef);
+        int packsPerMeal = settings?.wastepacksPerSurvivalMeal ?? 0;
+        ImperialShipmentEntry inboundEntry = null;
+        bool hasInboundFreight = hasBeacon
+            && packsPerMeal > 0
+            && logistics != null
+            && logistics.TryGetNextInboundShipmentFor(settlementId, out inboundEntry);
+
+        float avgTemp = tile.Valid && Find.WorldGrid != null ? Find.WorldGrid[tile].temperature : 15f;
+        string currentBiomeDef = map.Biome?.defName;
+        BiomeStep? maybeNextStep = BiomeProgressionRules.NextStepFor(currentBiomeDef, avgTemp);
+        BiomeMealReward nextBiomeReward = maybeNextStep.HasValue
+            ? BiomeMealRewardRules.RewardForStep(currentBiomeDef)
+            : default;
+
+        NextMealDeliveryInfo info = EcoQuestRules.ResolveNextMealDelivery(
+            nowTick,
+            survivalRem,
+            lavishRem,
+            nextSurvivalTick,
+            nextLavishTick,
+            survivalBatch,
+            lavishBatch,
+            rewardsEnabled,
+            empireHostile,
+            weatherBlocked,
+            hasInboundFreight,
+            inboundEntry?.ArrivalTick ?? 0,
+            inboundEntry?.PackCount ?? 0,
+            packsPerMeal,
+            maybeNextStep.HasValue,
+            nextBiomeReward.SurvivalMeals,
+            nextBiomeReward.LavishMeals);
+
+        if (isFinalSnapshot)
+        {
+            sb.AppendLine("• Map archived — no further scheduled deliveries.");
+            return;
+        }
+
+        string primaryMealDesc = FormatPrimaryMealBatch(info);
+
+        switch (info.Kind)
+        {
+            case MealDeliveryScheduleKind.DisabledSettingsHold:
+                sb.AppendLine($"• Next delivery: Paused (biome meal rewards are disabled in mod settings; {primaryMealDesc} queued)");
+                break;
+
+            case MealDeliveryScheduleKind.HostileHoldBiomeDrop:
+                sb.AppendLine($"• Next delivery: On hold — Empire is hostile ({primaryMealDesc} queued until hostility ends)");
+                break;
+
+            case MealDeliveryScheduleKind.WeatherDelayedBiomeDrop:
+                if (weatherTicksLeft > 0)
+                {
+                    sb.AppendLine($"• Next delivery: Delayed by toxic rain (~{weatherTicksLeft.ToStringTicksToPeriod()} left) — {primaryMealDesc} drop as soon as skies clear");
+                }
+                else
+                {
+                    string wLabel = string.IsNullOrEmpty(weatherLabel) ? "toxic weather" : weatherLabel;
+                    sb.AppendLine($"• Next delivery: Delayed while {wLabel} is active — {primaryMealDesc} drop as soon as skies clear");
+                }
+                break;
+
+            case MealDeliveryScheduleKind.ImminentBiomeDrop:
+                sb.AppendLine($"• Next delivery: Imminent (within moments) — {primaryMealDesc}");
+                break;
+
+            case MealDeliveryScheduleKind.ScheduledBiomeDrop:
+            {
+                string countdown = info.TicksUntilDue.ToStringTicksToPeriod();
+                string date = PersistentEcoQuestFactory.FormatGameTickDate(info.PrimaryDueTick, tile);
+                string weatherNote = weatherBlocked ? " (will hold if toxic rain is still active)" : string.Empty;
+                sb.AppendLine($"• Next delivery: in {countdown} ({date}) — {primaryMealDesc}{weatherNote}");
+                break;
+            }
+
+            case MealDeliveryScheduleKind.InboundFreightReward:
+            {
+                string countdown = info.TicksUntilDue.ToStringTicksToPeriod();
+                string date = PersistentEcoQuestFactory.FormatGameTickDate(info.PrimaryDueTick, tile);
+                sb.AppendLine($"• Next delivery: in {countdown} ({date}) — +{info.ExpectedFreightMeals:N0} packaged survival meals from inbound freight #{inboundEntry.ShipmentId} ({inboundEntry.PackCount:N0} wastepacks)");
+                break;
+            }
+
+            case MealDeliveryScheduleKind.AwaitingNextBiomeMilestone:
+            {
+                BiomeStep step = maybeNextStep.Value;
+                BiomeDef nextBiome = DefDatabase<BiomeDef>.GetNamedSilentFail(step.TargetBiomeDefName);
+                string nextLabel = nextBiome?.LabelCap.ToString() ?? step.TargetBiomeDefName;
+                double groundPct = currentGroundScore * 100.0;
+                double reqGroundPct = step.RequiredGroundScore * 100.0;
+                double pollPct = (map.GetComponent<BiomeTransitionMapComponent>()?.LastPollutionFraction ?? 0.0) * 100.0;
+                double maxPollPct = step.MaxPollutionFraction * 100.0;
+                string pollNote = pollPct > maxPollPct ? $", pollution {pollPct:0.0}% / <={maxPollPct:0}%" : string.Empty;
+                int firstSurv = Math.Min(nextBiomeReward.SurvivalMeals, survivalBatch);
+                int firstLav = Math.Min(nextBiomeReward.LavishMeals, lavishBatch);
+                sb.AppendLine($"• Next delivery: None queued yet — unlocks at {nextLabel} ({groundPct:0.0}% / {reqGroundPct:0}% ground cover{pollNote}), queuing {nextBiomeReward.SurvivalMeals:N0} survival + {nextBiomeReward.LavishMeals:N0} lavish meals (first {firstSurv:N0} survival drop immediately; first {firstLav:N0} lavish 1 day later)");
+                break;
+            }
+
+            case MealDeliveryScheduleKind.AllBiomeStipendsComplete:
+                sb.AppendLine("• Next delivery: All biome restoration meal stipends delivered");
+                break;
+        }
+
+        if (survivalRem > 0)
+        {
+            int ticksLeft = Math.Max(0, nextSurvivalTick - nowTick);
+            string date = PersistentEcoQuestFactory.FormatGameTickDate(nextSurvivalTick, tile);
+            string when = ticksLeft == 0 ? "due now" : $"in {ticksLeft.ToStringTicksToPeriod()} ({date})";
+            sb.AppendLine($"• Survival stipend queue: next {info.NextSurvivalBatch:N0} {when} · {survivalRem:N0} remaining (every {survivalCadence}d)");
+        }
+
+        if (lavishRem > 0)
+        {
+            int ticksLeft = Math.Max(0, nextLavishTick - nowTick);
+            string date = PersistentEcoQuestFactory.FormatGameTickDate(nextLavishTick, tile);
+            string when = ticksLeft == 0 ? "due now" : $"in {ticksLeft.ToStringTicksToPeriod()} ({date})";
+            sb.AppendLine($"• Lavish stipend queue: next {info.NextLavishBatch:N0} {when} · {lavishRem:N0} remaining (every {lavishCadence}d)");
+        }
+
+        if (info.HasPendingBiomeDrops && info.ExpectedFreightMeals > 0 && inboundEntry != null)
+        {
+            int fTicks = Math.Max(0, inboundEntry.ArrivalTick - nowTick);
+            string fDate = PersistentEcoQuestFactory.FormatGameTickDate(inboundEntry.ArrivalTick, tile);
+            sb.AppendLine($"• Inbound freight meal reward: in {fTicks.ToStringTicksToPeriod()} ({fDate}) — +{info.ExpectedFreightMeals:N0} packaged survival meals on delivery of shipment #{inboundEntry.ShipmentId} ({inboundEntry.PackCount:N0} wastepacks)");
+        }
+    }
+
+    private static string FormatPrimaryMealBatch(NextMealDeliveryInfo info)
+    {
+        if (info.PrimaryIncludesSurvival && info.PrimaryIncludesLavish)
+            return $"{info.NextSurvivalBatch:N0} packaged survival + {info.NextLavishBatch:N0} lavish meals";
+        if (info.PrimaryIncludesSurvival)
+            return $"{info.NextSurvivalBatch:N0} packaged survival meals";
+        if (info.PrimaryIncludesLavish)
+            return $"{info.NextLavishBatch:N0} lavish meals";
+        return "meals";
+    }
+
+    private void AppendGivenMealsSection(StringBuilder sb)
+    {
+        BiomeMealRewardMapComponent mealComp = map.GetComponent<BiomeMealRewardMapComponent>();
+        int queuedTotal = (mealComp?.SurvivalMealsRemaining ?? 0) + (mealComp?.LavishMealsRemaining ?? 0);
+        int totalGiven = biomeSurvivalMealsDelivered + biomeLavishMealsDelivered + freightSurvivalMealsDelivered;
+
+        sb.AppendLine("Given Meals");
+        sb.AppendLine($"• Total meals given on this map: {totalGiven:N0}");
+        sb.AppendLine($"• Biome restoration stipends delivered: {biomeSurvivalMealsDelivered:N0} packaged survival, {biomeLavishMealsDelivered:N0} lavish ({queuedTotal:N0} still queued)");
+        sb.AppendLine($"• Imperial waste-freight rewards delivered: {freightSurvivalMealsDelivered:N0} packaged survival");
+    }
+
+    private void AppendTerraformingSection(StringBuilder sb)
+    {
+        double doneFraction = GetTerraformingDoneFraction();
+        double donePct = doneFraction * 100.0;
+        long completedSteps = Math.Max(0L, baselineRemainingSteps - currentRemainingSteps);
+
+        double fertilePct = currentLandCells > 0 ? (double)currentFertileCells * 100.0 / currentLandCells : 0.0;
+        double richPct = currentLandCells > 0 ? (double)currentRichSoilCells * 100.0 / currentLandCells : 0.0;
+
+        sb.AppendLine("Terraforming");
+        sb.AppendLine($"• Terraforming completed: {donePct:0.0}% toward full Rich Soil ({completedSteps:N0} / {Math.Max(0L, baselineRemainingSteps):N0} steps)");
+
+        if (baselineLandCells > 0 && baselineFertileCells >= 0 && baselineRichSoilCells >= 0)
+        {
+            double genFertilePct = (double)baselineFertileCells * 100.0 / baselineLandCells;
+            double genRichPct = (double)baselineRichSoilCells * 100.0 / baselineLandCells;
+            sb.AppendLine($"• Ground fertility: {fertilePct:0.0}% fertile ({currentFertileCells:N0} / {currentLandCells:N0} land cells; {richPct:0.0}% Rich Soil) — at generation: {genFertilePct:0.0}% fertile ({genRichPct:0.0}% Rich Soil)");
+        }
+        else
+        {
+            sb.AppendLine($"• Ground fertility: {fertilePct:0.0}% fertile ({currentFertileCells:N0} / {currentLandCells:N0} land cells; {richPct:0.0}% Rich Soil)");
+        }
+
+        BiomeTransitionMapComponent biomeComp = map.GetComponent<BiomeTransitionMapComponent>();
+        string currentBiomeName = map.Biome?.LabelCap.ToString() ?? "Unknown";
+        string origDefName = biomeComp?.OriginalBiomeDefName;
+        int transitions = biomeComp?.TransitionsApplied ?? 0;
+        float avgTemp = map.Tile.Valid && Find.WorldGrid != null ? Find.WorldGrid[map.Tile].temperature : 15f;
+        BiomeStep? nextStep = BiomeProgressionRules.NextStepFor(map.Biome?.defName, avgTemp);
+
+        string biomePrefix;
+        if (!string.IsNullOrEmpty(origDefName) && transitions > 0)
+        {
+            BiomeDef origDef = DefDatabase<BiomeDef>.GetNamedSilentFail(origDefName);
+            string origLabel = origDef?.LabelCap.ToString() ?? origDefName;
+            biomePrefix = $"{origLabel} → {currentBiomeName} ({transitions} transition{(transitions == 1 ? string.Empty : "s")})";
+        }
+        else
+        {
+            biomePrefix = currentBiomeName;
+        }
+
+        if (nextStep.HasValue)
+        {
+            BiomeDef nextDef = DefDatabase<BiomeDef>.GetNamedSilentFail(nextStep.Value.TargetBiomeDefName);
+            string nextLabel = nextDef?.LabelCap.ToString() ?? nextStep.Value.TargetBiomeDefName;
+            double groundPct = currentGroundScore * 100.0;
+            double reqPct = nextStep.Value.RequiredGroundScore * 100.0;
+            sb.AppendLine($"• Biome progression: {biomePrefix} · {groundPct:0.0}% / {reqPct:0}% ground cover toward {nextLabel}");
+        }
+        else
+        {
+            sb.AppendLine($"• Biome progression: {biomePrefix} · Lush target biome reached");
+        }
+
+        int poluxTrees = CountSpawnedDef(PoluxWasteUtility.TreeDef);
+        int enrichers = CountSpawnedDef(PoluxTerraformerUtility.BuildingDef);
+        int packsApplied = SumEnricherPacksApplied();
+        int packsEjected = SumEnricherPacksEjected();
+        sb.AppendLine($"• Polux network: {poluxTrees:N0} Polux tree(s), {enrichers:N0} Root Enricher(s) ({packsApplied:N0} fertilizer packs applied, {packsEjected:N0} ejected)");
+    }
+
+    private void AppendPollutionSection(StringBuilder sb, PlanetTile tile)
+    {
+        int mapArea = map.Area;
+        int pollutedCells = map.pollutionGrid?.TotalPollution ?? 0;
+        double pollutedPct = mapArea > 0 ? (double)pollutedCells * 100.0 / mapArea : 0.0;
+
+        sb.AppendLine("Pollution");
+        sb.AppendLine($"• Map ground pollution: {pollutedPct:0.00}% ({pollutedCells:N0} / {mapArea:N0} cells)");
+
+        RestorationMapComponent restComp = map.GetComponent<RestorationMapComponent>();
+        if (restComp != null)
+        {
+            int atGen = restComp.PollutionAtGenCells;
+            double atGenPct = mapArea > 0 ? (double)atGen * 100.0 / mapArea : 0.0;
+            int netDelta = atGen - pollutedCells;
+            string deltaStr = netDelta >= 0
+                ? $"net removed {netDelta:N0} cells"
+                : $"net added {Math.Abs(netDelta):N0} cells (neighboring toxic rain)";
+            sb.AppendLine($"• Since map generation: {atGenPct:0.1}% ({atGen:N0} cells) → {deltaStr}");
+        }
+
+        PlanetRestoration worldRest = Find.World?.GetComponent<PlanetRestoration>();
+        if (tile.Valid && Find.WorldGrid != null)
+        {
+            float tilePoll = Find.WorldGrid[tile].pollution;
+            float removedUnits = worldRest?.GetRemoved(tile) ?? 0f;
+            sb.AppendLine($"• World tile #{tile.tileId}: {tilePoll * 100f:0.1}% current pollution · {removedUnits * 100f:0.1}% tile-units cleaned");
+        }
+    }
+
+    private void AppendCivicCenterSection(StringBuilder sb)
+    {
+        sb.AppendLine("Civic Center Progress");
+
+        ImperialLogisticsWorldComponent logistics = ImperialLogisticsUtility.WorldLogistics;
+        int settlementId = map.Parent?.ID ?? -1;
+        ImperialCivicProgressRecord record = logistics?.GetCivicProgress(settlementId);
+
+        bool hasDispatch = HasSpawnedDef(ImperialLogisticsUtility.DispatchTerminalDef);
+        bool hasBeacon = HasSpawnedDef(ImperialLogisticsUtility.ReceivingBeaconDef);
+        Building_ImperialCivicSite activeSite = FirstSpawnedOf<Building_ImperialCivicSite>(ImperialLogisticsUtility.CivicSiteDef);
+        bool hasCharter = HasSpawnedDef(ImperialLogisticsUtility.CivicCharterDef);
+        ImperialCivicReclamationMapComponent reclamation = map.GetComponent<ImperialCivicReclamationMapComponent>();
+
+        if (!hasDispatch && (record == null || record.cumulativeShippedPacks == 0) && activeSite == null && !hasCharter && (reclamation == null || !reclamation.HasCompound))
+        {
+            if (hasBeacon)
+                sb.AppendLine("• Facility role: Imperial Waste Receiving Hub");
+            else
+                sb.AppendLine("• Status: No Imperial Dispatch Terminal commissioned");
+            return;
+        }
+
+        int shipped = record?.cumulativeShippedPacks ?? 0;
+        int builtTier = reclamation?.HighestBuiltTier ?? 0;
+        CivicTier unlockedTier = ImperialCivicRules.ComputeUnlockedTier(shipped, map.Area);
+        int unlockedNum = (int)unlockedTier;
+
+        string unlockedLabel = unlockedTier != CivicTier.None
+            ? $"Tier {unlockedNum}/5 ({ImperialCivicConstructionUtility.TierLabel(unlockedTier)})"
+            : "Tier 0/5 (None)";
+        string builtLabel = builtTier > 0
+            ? $"Tier {builtTier}/5 ({ImperialCivicConstructionUtility.TierLabel((CivicTier)builtTier)})"
+            : "Tier 0/5 (None)";
+        sb.AppendLine($"• Milestone status: Unlocked {unlockedLabel} · Built {builtLabel}");
+
+        if (activeSite != null)
+        {
+            string targetLabel = ImperialCivicConstructionUtility.TierLabel((CivicTier)activeSite.ActiveTargetTier);
+            int workPct = Mathf.RoundToInt(activeSite.WorkCompletionFraction * 100f);
+            sb.AppendLine($"• Active site: Tier {activeSite.ActiveTargetTier} ({targetLabel}) — {workPct}% complete ({activeSite.CompletedStepCount}/{activeSite.TotalStepCount} steps, phase: {activeSite.CurrentPhaseSummaryLabel})");
+        }
+        else if (hasCharter)
+        {
+            sb.AppendLine("• Civic Charter on map — ready for placement");
+        }
+
+        CivicTier nextTier = ImperialCivicRules.GetNextTier(unlockedTier);
+        if (nextTier != CivicTier.None)
+        {
+            int nextThreshold = ImperialCivicRules.ComputeTierThreshold(map.Area, nextTier);
+            double pct = nextThreshold > 0 ? Math.Min(100.0, (double)shipped * 100.0 / nextThreshold) : 0.0;
+            int inTransit = logistics?.Ledger?.ActivePacksFrom(settlementId) ?? 0;
+            int buffered = SumDispatchBufferedPacks();
+            string extra = string.Empty;
+            if (inTransit > 0 || buffered > 0)
+                extra = $" (+{inTransit:N0} in transit, +{buffered:N0} buffered)";
+            sb.AppendLine($"• Next expansion: Tier {(int)nextTier} ({ImperialCivicConstructionUtility.TierLabel(nextTier)}) — {shipped:N0} / {nextThreshold:N0} wastepacks shipped ({pct:0.1}%){extra}");
+        }
+        else
+        {
+            sb.AppendLine($"• All 5 Civic Center tiers unlocked ({shipped:N0} wastepacks shipped)");
+        }
+
+        if (reclamation != null && reclamation.ReclamationStatus != CivicReclamationStatus.None)
+            sb.AppendLine($"• Zero-pollution reclamation: {reclamation.ReclamationStatus}");
+    }
+
+    private void AppendWastepackDisposalSection(StringBuilder sb)
+    {
+        int cellsPerPack = PoluxWasteUtility.CellsPerDissolution;
+        double poluxEq = EcoQuestRules.ComputePoluxWastepackEquivalents(poluxCellsCleaned, cellsPerPack);
+
+        ImperialLogisticsWorldComponent logistics = ImperialLogisticsUtility.WorldLogistics;
+        int settlementId = map.Parent?.ID ?? -1;
+        int shippedDelivered = logistics?.GetCivicProgress(settlementId)?.cumulativeShippedPacks ?? 0;
+        int inTransit = logistics?.Ledger?.ActivePacksFrom(settlementId) ?? 0;
+        int buffered = SumDispatchBufferedPacks();
+
+        double totalDisposed = EcoQuestRules.ComputeTotalDisposedWastepackEquivalents(
+            poluxCellsCleaned,
+            packsAtomized,
+            shippedDelivered,
+            cellsPerPack);
+
+        int storedOnMap = CountWastepacksOnMap();
+
+        sb.AppendLine("Wastepacks Disposed Of");
+        sb.AppendLine($"• Total eliminated or shipped: {totalDisposed:N0} wastepack eq. ({storedOnMap:N0} packs currently stored on map)");
+        sb.AppendLine($"• Absorbed by Polux trees: {poluxEq:N1} wastepack eq. ({poluxCellsCleaned:N0} polluted cells cleaned; {packsRupturedAtPolux:N0} packs fed to trees)");
+        sb.AppendLine($"• Atomized on-site: {packsAtomized:N0} wastepacks");
+        sb.AppendLine($"• Shipped via Imperial Dispatch: {shippedDelivered:N0} delivered (+{inTransit:N0} in transit, +{buffered:N0} buffered)");
+    }
+
+    private bool HasSpawnedDef(ThingDef def)
+    {
+        return CountSpawnedDef(def) > 0;
+    }
+
+    private int CountSpawnedDef(ThingDef def)
+    {
+        if (map == null || def == null)
+            return 0;
+        List<Thing> list = map.listerThings?.ThingsOfDef(def);
+        return list?.Count ?? 0;
+    }
+
+    private T FirstSpawnedOf<T>(ThingDef def) where T : Thing
+    {
+        if (map == null || def == null)
+            return null;
+        List<Thing> list = map.listerThings?.ThingsOfDef(def);
+        if (list == null)
+            return null;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] is T typed && typed.Spawned)
+                return typed;
+        }
+        return null;
+    }
+
+    private int SumEnricherPacksApplied()
+    {
+        ThingDef def = PoluxTerraformerUtility.BuildingDef;
+        if (map == null || def == null)
+            return 0;
+        List<Thing> list = map.listerThings?.ThingsOfDef(def);
+        if (list == null)
+            return 0;
+        int sum = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] is Building_PoluxRootEnricher enricher)
+                sum += enricher.TotalPacksApplied;
+        }
+        return sum;
+    }
+
+    private int SumEnricherPacksEjected()
+    {
+        ThingDef def = PoluxTerraformerUtility.BuildingDef;
+        if (map == null || def == null)
+            return 0;
+        List<Thing> list = map.listerThings?.ThingsOfDef(def);
+        if (list == null)
+            return 0;
+        int sum = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] is Building_PoluxRootEnricher enricher)
+                sum += enricher.TotalPacksEjected;
+        }
+        return sum;
+    }
+
+    private long SumEnricherPollutionProcessed()
+    {
+        ThingDef def = PoluxTerraformerUtility.BuildingDef;
+        if (map == null || def == null)
+            return 0;
+        List<Thing> list = map.listerThings?.ThingsOfDef(def);
+        if (list == null)
+            return 0;
+        long sum = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] is Building_PoluxRootEnricher enricher)
+                sum += enricher.TotalPollutionProcessed;
+        }
+        return sum;
+    }
+
+    private int SumDispatchBufferedPacks()
+    {
+        ThingDef def = ImperialLogisticsUtility.DispatchTerminalDef;
+        if (map == null || def == null)
+            return 0;
+        List<Thing> list = map.listerThings?.ThingsOfDef(def);
+        if (list == null)
+            return 0;
+        int sum = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] is Building_ImperialDispatchTerminal terminal)
+                sum += terminal.BufferedWastepackCount;
+        }
+        return sum;
+    }
+
+    private int CountWastepacksOnMap()
+    {
+        ThingDef def = PoluxWasteUtility.WastepackDef;
+        if (map == null || def == null)
+            return 0;
+        List<Thing> list = map.listerThings?.ThingsOfDef(def);
+        if (list == null)
+            return 0;
+        int sum = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            Thing t = list[i];
+            if (t != null && t.Spawned)
+                sum += t.stackCount;
+        }
+        return sum;
+    }
+}
