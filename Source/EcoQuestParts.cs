@@ -263,7 +263,8 @@ public static class PersistentEcoQuestFactory
         Quest quest,
         QuestPart_PersistentEcoStatus part,
         string mapLabel,
-        string finalSummary)
+        string finalSummary,
+        bool completed)
     {
         if (part != null)
         {
@@ -272,7 +273,7 @@ public static class PersistentEcoQuestFactory
         }
 
         if (quest != null && !quest.Historical)
-            quest.End(QuestEndOutcome.Success, sendLetter: false);
+            quest.End(completed ? QuestEndOutcome.Success : QuestEndOutcome.Fail, sendLetter: false);
     }
 
     public static string FormatGameTickDate(int targetTicksGame, PlanetTile tile)

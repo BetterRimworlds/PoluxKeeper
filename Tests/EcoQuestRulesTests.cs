@@ -51,6 +51,9 @@ static class EcoQuestRulesTests
         Near(0.05, forest5Pct, "3,250 / 65,000 -> 5.0%");
         Assert(EcoQuestRules.MeetsQualificationThreshold(forest5Pct), "TemperateForest 5.0% meets threshold");
         Near(1.0, EcoQuestRules.ComputeTerraformingFraction(temperateForestGen, 0, true), "All land SoilRich -> 100%");
+        Assert(!EcoQuestRules.IsCompleted(1.0, 1), "Remaining pollution prevents completion");
+        Assert(!EcoQuestRules.IsCompleted(0.999, 0), "Incomplete terraforming prevents completion");
+        Assert(EcoQuestRules.IsCompleted(1.0, 0), "Full terraforming and restoration completes quest");
 
         // 4b. Untouched mountainous Desert legacy delta (rock cancels out between atGen and now)
         long mountainAtGen = EcoQuestRules.RemainingStepsFromCounts(0, 47500, 15000, 0, 0, 0, 0, 0, 0, 0);

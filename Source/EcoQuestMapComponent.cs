@@ -164,7 +164,8 @@ public sealed class EcoQuestMapComponent : MapComponent
                     q,
                     part,
                     PersistentEcoQuestFactory.MapDisplayName(map),
-                    finalSummary);
+                    finalSummary,
+                    IsEcoQuestComplete());
             }
         }
 
@@ -402,7 +403,26 @@ public sealed class EcoQuestMapComponent : MapComponent
         }
 
         if (mapQuest != null)
+        {
             PersistentEcoQuestFactory.SyncQuestTitle(mapQuest, map);
+            if (IsEcoQuestComplete())
+            {
+                string finalSummary = BuildLiveReportDescription(isFinalSnapshot: true);
+                PersistentEcoQuestFactory.FinalizeQuestOnMapRemoved(
+                    mapQuest,
+                    PersistentEcoQuestFactory.FindStatusPart(mapQuest),
+                    PersistentEcoQuestFactory.MapDisplayName(map),
+                    finalSummary,
+                    completed: true);
+            }
+        }
+    }
+
+    private bool IsEcoQuestComplete()
+    {
+        EnsureFreshTerrainSample(force: true);
+        int remainingPollutionCells = map?.pollutionGrid?.TotalPollution ?? int.MaxValue;
+        return EcoQuestRules.IsCompleted(GetTerraformingDoneFraction(), remainingPollutionCells);
     }
 
     public string BuildLiveReportDescription(bool isFinalSnapshot = false)

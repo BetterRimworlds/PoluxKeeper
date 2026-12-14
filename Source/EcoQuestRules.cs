@@ -187,6 +187,11 @@ public static class EcoQuestRules
         return terraformingFraction >= EcoQuestConstants.QualificationThreshold;
     }
 
+    public static bool IsCompleted(double terraformingFraction, int remainingPollutionCells)
+    {
+        return terraformingFraction >= 1.0 && remainingPollutionCells <= 0;
+    }
+
     public static NextMealDeliveryInfo ResolveNextMealDelivery(
         int nowTick,
         int survivalRemaining,
