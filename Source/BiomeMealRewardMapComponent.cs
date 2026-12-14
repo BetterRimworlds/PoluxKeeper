@@ -143,15 +143,15 @@ public sealed class BiomeMealRewardMapComponent : MapComponent
             allowFogged: false,
             faction: empire);
 
-        string msg = remainingAfterDrop > 0
+        string body = remainingAfterDrop > 0
             ? "PoluxKeeper_BiomeMealDropWithRemaining".Translate(count, mealDef.label, remainingAfterDrop)
             : "PoluxKeeper_BiomeMealDropFinal".Translate(count, mealDef.label);
 
-        Messages.Message(
-            msg,
-            new LookTargets(dropSpot, map),
-            MessageTypeDefOf.PositiveEvent,
-            historical: false);
+        Find.LetterStack?.ReceiveLetter(
+            "PoluxKeeper_BiomeMealDropLetterLabel".Translate(),
+            body,
+            LetterDefOf.PositiveEvent,
+            new LookTargets(dropSpot, map));
     }
 
     private IntVec3 FindDropSpot()

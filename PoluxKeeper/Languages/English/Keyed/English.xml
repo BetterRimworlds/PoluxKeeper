@@ -115,6 +115,7 @@
 	<PoluxKeeper_BiomeChangedLetterLabel>Biome transformed: {0}</PoluxKeeper_BiomeChangedLetterLabel>
 	<PoluxKeeper_BiomeChangedLetter>Enough fertile ground has been restored ({2}% ground cover) to transform this colony's biome from {0} to {1}.\n\nWild plants, wildlife, and weather patterns will gradually shift to match the new biome, and the world map now reflects the restored terrain.</PoluxKeeper_BiomeChangedLetter>
 	<PoluxKeeper_BiomeChangedMealRewardNote>In recognition of this ecological milestone, drop-pod food stipends have been queued for this colony: {0} packaged survival meals and {1} lavish meals, delivered in scheduled waves when the skies are clear of toxic rain.</PoluxKeeper_BiomeChangedMealRewardNote>
+	<PoluxKeeper_BiomeMealDropLetterLabel>Biome restoration stipend delivered</PoluxKeeper_BiomeMealDropLetterLabel>
 	<PoluxKeeper_BiomeMealDropWithRemaining>Biome restoration stipend delivered: {0} {1} arrived by drop pod ({2} remaining in queue).</PoluxKeeper_BiomeMealDropWithRemaining>
 	<PoluxKeeper_BiomeMealDropFinal>Final biome restoration stipend delivered: {0} {1} arrived by drop pod.</PoluxKeeper_BiomeMealDropFinal>
 	<PoluxKeeper_BiomeProgress>Biome restoration: {1}% / {2}% ground cover toward {0}</PoluxKeeper_BiomeProgress>
