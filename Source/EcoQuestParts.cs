@@ -171,9 +171,8 @@ public static class PersistentEcoQuestFactory
         return null;
     }
 
-    public static Quest MakeOrRecoverMapQuest(Map map, out bool createdNew)
+    public static Quest FindExistingMapQuest(Map map)
     {
-        createdNew = false;
         if (map == null || Find.QuestManager == null)
             return null;
 
@@ -188,6 +187,35 @@ public static class PersistentEcoQuestFactory
             if (part != null && part.mapUniqueId == map.uniqueID)
                 return q;
         }
+
+        return null;
+    }
+
+    public static void SyncQuestTitle(Quest quest, Map map)
+    {
+        if (quest == null || map == null || quest.Historical)
+            return;
+
+        string label = MapDisplayName(map);
+        QuestPart_PersistentEcoStatus part = FindStatusPart(quest);
+        if (part != null && part.mapLabel == label)
+            return;
+
+        quest.name = "PoluxKeeper_EcoQuest_Title".Translate(label);
+        quest.description = "PoluxKeeper_EcoQuest_Intro".Translate(label);
+        if (part != null)
+            part.mapLabel = label;
+    }
+
+    public static Quest MakeOrRecoverMapQuest(Map map, out bool createdNew)
+    {
+        createdNew = false;
+        if (map == null || Find.QuestManager == null)
+            return null;
+
+        Quest existingQuest = FindExistingMapQuest(map);
+        if (existingQuest != null)
+            return existingQuest;
 
         string label = MapDisplayName(map);
         Quest quest = Quest.MakeRaw();

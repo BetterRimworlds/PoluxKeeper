@@ -29,7 +29,7 @@ static class EcoQuestRulesTests
         Assert(EcoQuestRules.TerrainStepIndex("Soil", 1.0f, true, false, false, false, false, out bool cSoil) == 5 && cSoil, "Soil -> 5");
         Assert(EcoQuestRules.TerrainStepIndex("SoilRich", 1.4f, true, false, false, false, false, out bool cRich) == 6 && cRich, "SoilRich -> 6");
         Assert(EcoQuestRules.TerrainStepIndex("Riverbank", 1.4f, true, false, false, false, false, out bool cRiver) == 6 && cRiver, "Riverbank -> 6");
-        Assert(!EcoQuestRules.TerrainStepIndex("WaterShallow", 0f, true, true, false, false, false, out bool cWater).Equals(-1) && !cWater, "Water excluded");
+        Assert(EcoQuestRules.TerrainStepIndex("WaterShallow", 0f, true, true, false, false, false, out bool cWater) == 0 && !cWater, "Water excluded");
         Assert(EcoQuestRules.TerrainStepIndex("Soil", 1.0f, true, false, false, false, true, out bool cRock) == 0 && !cRock, "Mineable rock excluded");
 
         // 2. Untouched baselines on any biome are 0.0% (zero false positives)
@@ -51,6 +51,14 @@ static class EcoQuestRulesTests
         Near(0.05, forest5Pct, "3,250 / 65,000 -> 5.0%");
         Assert(EcoQuestRules.MeetsQualificationThreshold(forest5Pct), "TemperateForest 5.0% meets threshold");
         Near(1.0, EcoQuestRules.ComputeTerraformingFraction(temperateForestGen, 0, true), "All land SoilRich -> 100%");
+
+        // 4b. Untouched mountainous Desert legacy delta (rock cancels out between atGen and now)
+        long mountainAtGen = EcoQuestRules.RemainingStepsFromCounts(0, 47500, 15000, 0, 0, 0, 0, 0, 0, 0);
+        long mountainNow = EcoQuestRules.RemainingStepsFromCounts(0, 47500, 15000, 0, 0, 0, 0, 0, 0, 0);
+        long openLandNow = EcoQuestRules.RemainingStepsFromCounts(0, 47500, 0, 0, 0, 0, 0, 0, 0, 0);
+        long mountainGained = Math.Max(0L, mountainAtGen - mountainNow);
+        Near(0.0, EcoQuestRules.ComputeTerraformingFraction(openLandNow + mountainGained, openLandNow, false),
+            "Untouched mountainous Desert legacy delta -> 0%");
 
         // 5. Fallback step reconstruction for existing saves
         Assert(EcoQuestRules.EstimateFallbackCompletedSteps(0, 0, 0, 300000) == 0, "Untouched existing save -> 0 steps");

@@ -39,6 +39,9 @@ public sealed class EcoQuestMapComponent : MapComponent
     private int packsRupturedAtPolux;
     private int packsAtomized;
 
+    private const int DirtyResampleCooldownTicks = 250;
+    private const int ReportCacheDurationTicks = 60;
+
     // Cached live terrain sample
     private long currentRemainingSteps;
     private double currentGroundScore;
@@ -48,6 +51,10 @@ public sealed class EcoQuestMapComponent : MapComponent
     private long fertilizerOnlyTerrainSteps;
     private bool terrainDirty = true;
     private int lastSampleTick = -1;
+
+    // Cached formatted report text to avoid per-frame OnGUI allocations
+    private string cachedReportText;
+    private int cachedReportTick = -1;
 
     public EcoQuestMapComponent(Map map) : base(map)
     {
@@ -146,7 +153,9 @@ public sealed class EcoQuestMapComponent : MapComponent
     {
         if (ecoQuestCreated)
         {
-            Quest q = mapQuest ?? PersistentEcoQuestFactory.MakeOrRecoverMapQuest(map, out _);
+            Quest q = (mapQuest != null && !mapQuest.Historical)
+                ? mapQuest
+                : PersistentEcoQuestFactory.FindExistingMapQuest(map);
             if (q != null)
             {
                 QuestPart_PersistentEcoStatus part = PersistentEcoQuestFactory.FindStatusPart(q);
@@ -170,11 +179,21 @@ public sealed class EcoQuestMapComponent : MapComponent
         return EcoQuestRules.ComputeTerraformingFraction(baselineRemainingSteps, currentRemainingSteps, anyActivity);
     }
 
-    private void EnsureFreshTerrainSample()
+    private void EnsureFreshTerrainSample(bool force = false)
     {
         int now = Find.TickManager?.TicksGame ?? 0;
-        if (terrainDirty || lastSampleTick < 0 || now - lastSampleTick >= EcoQuestConstants.CheckIntervalTicks)
+        if (force || lastSampleTick < 0)
+        {
             SampleCurrentTerrain(force: true);
+            return;
+        }
+
+        int elapsed = now - lastSampleTick;
+        if (elapsed >= EcoQuestConstants.CheckIntervalTicks
+            || (terrainDirty && elapsed >= DirtyResampleCooldownTicks))
+        {
+            SampleCurrentTerrain(force: true);
+        }
     }
 
     private void SampleCurrentTerrain(bool force)
@@ -245,7 +264,7 @@ public sealed class EcoQuestMapComponent : MapComponent
                 if (!string.IsNullOrEmpty(generationBiome)
                     && BiomeProgressionRules.TerrainShowsFertilizerWork(generationBiome, ground.defName))
                 {
-                    fertSteps += stepIdx;
+                    fertSteps += Math.Max(0, stepIdx - 1);
                 }
             }
         }
@@ -262,7 +281,7 @@ public sealed class EcoQuestMapComponent : MapComponent
 
     private void BackfillLegacySaveIfNeeded()
     {
-        EnsureFreshTerrainSample();
+        EnsureFreshTerrainSample(force: true);
 
         BiomeTransitionMapComponent biomeComp = map.GetComponent<BiomeTransitionMapComponent>();
         string generationBiome = biomeComp?.OriginalBiomeDefName ?? map.Biome?.defName;
@@ -273,23 +292,41 @@ public sealed class EcoQuestMapComponent : MapComponent
             int worldSeed = Find.World?.info?.Seed ?? 0;
             if (!string.IsNullOrEmpty(generationBiome) && map.Tile.Valid && map.TileInfo != null)
             {
-                int mapSeed = Gen.HashCombineInt(worldSeed, map.Tile.GetHashCode());
-                byte hilliness = (byte)map.TileInfo.HillinessForElevationGen;
-                TerrainGreening rebuilt = TerrainRebuild.Analyze(
-                    mapSeed,
-                    map.Size.x,
-                    map.Size.z,
-                    hilliness,
-                    generationBiome,
-                    index => AbandonedMapStats.Classify(map.terrainGrid.TopTerrainAt(index)));
-                if (rebuilt?.atGen != null)
+                TerrainGreening rebuilt = null;
+                try
+                {
+                    int mapSeed = Gen.HashCombineInt(worldSeed, map.Tile.GetHashCode());
+                    byte hilliness = (byte)map.TileInfo.HillinessForElevationGen;
+                    int sizeX = map.Size.x;
+                    rebuilt = TerrainRebuild.Analyze(
+                        mapSeed,
+                        sizeX,
+                        map.Size.z,
+                        hilliness,
+                        generationBiome,
+                        index => AbandonedMapStats.Classify(
+                            PoluxFertilizerSpread.GroundAt(map, new IntVec3(index % sizeX, 0, index / sizeX))));
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning("PoluxKeeper: EcoQuest could not rebuild terrain baseline for map "
+                        + map.uniqueID + ": " + ex.Message);
+                }
+
+                if (rebuilt?.atGen != null && rebuilt.now != null)
                 {
                     TerrainMix g = rebuilt.atGen;
-                    baselineRemainingSteps = EcoQuestRules.RemainingStepsFromCounts(
+                    TerrainMix n = rebuilt.now;
+                    long atGenSteps = EcoQuestRules.RemainingStepsFromCounts(
                         g.softSand, g.sand, g.rock, g.gravel, g.mossy, g.mud, g.marshy, g.soil, g.richSoil, g.other);
-                    baselineLandCells = g.softSand + g.sand + g.rock + g.gravel + g.mossy + g.mud + g.marshy + g.soil + g.richSoil + g.other;
-                    baselineFertileCells = g.soil + g.richSoil;
-                    baselineRichSoilCells = g.richSoil;
+                    long nowSteps = EcoQuestRules.RemainingStepsFromCounts(
+                        n.softSand, n.sand, n.rock, n.gravel, n.mossy, n.mud, n.marshy, n.soil, n.richSoil, n.other);
+                    long gainedSteps = Math.Max(0L, atGenSteps - nowSteps);
+
+                    baselineRemainingSteps = currentRemainingSteps + gainedSteps;
+                    baselineLandCells = currentLandCells;
+                    baselineFertileCells = Math.Max(0, Math.Min(currentLandCells, currentFertileCells - Math.Max(0, rebuilt.growableGained)));
+                    baselineRichSoilCells = Math.Max(0, Math.Min(baselineFertileCells, currentRichSoilCells - Math.Max(0, rebuilt.richGained)));
                     reconstructedFromWorld = true;
                 }
             }
@@ -356,21 +393,32 @@ public sealed class EcoQuestMapComponent : MapComponent
             return;
         }
 
-        // Ensure quest exists (idempotent recovery if needed)
+        // Ensure quest exists (idempotent recovery if needed) and keep settlement title synced
         if (mapQuest == null || mapQuest.Historical)
         {
             Quest recovered = PersistentEcoQuestFactory.MakeOrRecoverMapQuest(map, out _);
             if (recovered != null)
                 mapQuest = recovered;
         }
+
+        if (mapQuest != null)
+            PersistentEcoQuestFactory.SyncQuestTitle(mapQuest, map);
     }
 
     public string BuildLiveReportDescription(bool isFinalSnapshot = false)
     {
-        EnsureFreshTerrainSample();
+        int nowTick = Find.TickManager?.TicksGame ?? 0;
+        if (!isFinalSnapshot
+            && cachedReportText != null
+            && cachedReportTick >= 0
+            && nowTick - cachedReportTick < ReportCacheDurationTicks)
+        {
+            return cachedReportText;
+        }
+
+        EnsureFreshTerrainSample(force: isFinalSnapshot);
 
         var sb = new StringBuilder(1024);
-        int nowTick = Find.TickManager?.TicksGame ?? 0;
         PlanetTile tile = map.Tile;
 
         AppendNextMealDeliverySection(sb, nowTick, tile, isFinalSnapshot);
@@ -385,7 +433,14 @@ public sealed class EcoQuestMapComponent : MapComponent
         sb.AppendLine();
         AppendWastepackDisposalSection(sb);
 
-        return sb.ToString().TrimEnd();
+        string report = sb.ToString().TrimEnd();
+        if (!isFinalSnapshot)
+        {
+            cachedReportText = report;
+            cachedReportTick = nowTick;
+        }
+
+        return report;
     }
 
     private void AppendNextMealDeliverySection(StringBuilder sb, int nowTick, PlanetTile tile, bool isFinalSnapshot)
@@ -402,8 +457,10 @@ public sealed class EcoQuestMapComponent : MapComponent
 
         int survivalBatch = BiomeMealRewardRules.SnapSurvivalBatch(settings?.biomeSurvivalMealBatch ?? 1000);
         int lavishBatch = BiomeMealRewardRules.SnapLavishBatch(settings?.biomeLavishMealBatch ?? 100);
-        int survivalCadence = settings?.biomeSurvivalMealCadenceDays ?? BiomeMealRewardRules.DefaultSurvivalCadenceDays;
-        int lavishCadence = settings?.biomeLavishMealCadenceDays ?? BiomeMealRewardRules.DefaultLavishCadenceDays;
+        int survivalCadence = BiomeMealRewardRules.SnapCadenceDays(
+            settings?.biomeSurvivalMealCadenceDays ?? BiomeMealRewardRules.DefaultSurvivalCadenceDays);
+        int lavishCadence = BiomeMealRewardRules.SnapCadenceDays(
+            settings?.biomeLavishMealCadenceDays ?? BiomeMealRewardRules.DefaultLavishCadenceDays);
         bool rewardsEnabled = settings?.enableBiomeMealRewards ?? true;
 
         Faction empire = ImperialLogisticsUtility.GetEmpireFaction();
@@ -507,7 +564,9 @@ public sealed class EcoQuestMapComponent : MapComponent
                 string nextLabel = nextBiome?.LabelCap.ToString() ?? step.TargetBiomeDefName;
                 double groundPct = currentGroundScore * 100.0;
                 double reqGroundPct = step.RequiredGroundScore * 100.0;
-                double pollPct = (map.GetComponent<BiomeTransitionMapComponent>()?.LastPollutionFraction ?? 0.0) * 100.0;
+                double pollPct = map.Area > 0
+                    ? (double)(map.pollutionGrid?.TotalPollution ?? 0) * 100.0 / map.Area
+                    : 0.0;
                 double maxPollPct = step.MaxPollutionFraction * 100.0;
                 string pollNote = pollPct > maxPollPct ? $", pollution {pollPct:0.0}% / <={maxPollPct:0}%" : string.Empty;
                 int firstSurv = Math.Min(nextBiomeReward.SurvivalMeals, survivalBatch);
@@ -521,11 +580,15 @@ public sealed class EcoQuestMapComponent : MapComponent
                 break;
         }
 
+        string dueNowLabel = !rewardsEnabled || empireHostile
+            ? "on hold"
+            : (weatherBlocked ? "delayed by toxic weather" : "due now");
+
         if (survivalRem > 0)
         {
             int ticksLeft = Math.Max(0, nextSurvivalTick - nowTick);
             string date = PersistentEcoQuestFactory.FormatGameTickDate(nextSurvivalTick, tile);
-            string when = ticksLeft == 0 ? "due now" : $"in {ticksLeft.ToStringTicksToPeriod()} ({date})";
+            string when = ticksLeft == 0 ? dueNowLabel : $"in {ticksLeft.ToStringTicksToPeriod()} ({date})";
             sb.AppendLine($"• Survival stipend queue: next {info.NextSurvivalBatch:N0} {when} · {survivalRem:N0} remaining (every {survivalCadence}d)");
         }
 
@@ -533,7 +596,7 @@ public sealed class EcoQuestMapComponent : MapComponent
         {
             int ticksLeft = Math.Max(0, nextLavishTick - nowTick);
             string date = PersistentEcoQuestFactory.FormatGameTickDate(nextLavishTick, tile);
-            string when = ticksLeft == 0 ? "due now" : $"in {ticksLeft.ToStringTicksToPeriod()} ({date})";
+            string when = ticksLeft == 0 ? dueNowLabel : $"in {ticksLeft.ToStringTicksToPeriod()} ({date})";
             sb.AppendLine($"• Lavish stipend queue: next {info.NextLavishBatch:N0} {when} · {lavishRem:N0} remaining (every {lavishCadence}d)");
         }
 
@@ -616,7 +679,14 @@ public sealed class EcoQuestMapComponent : MapComponent
             string nextLabel = nextDef?.LabelCap.ToString() ?? nextStep.Value.TargetBiomeDefName;
             double groundPct = currentGroundScore * 100.0;
             double reqPct = nextStep.Value.RequiredGroundScore * 100.0;
-            sb.AppendLine($"• Biome progression: {biomePrefix} · {groundPct:0.0}% / {reqPct:0}% ground cover toward {nextLabel}");
+            double pollPct = map.Area > 0
+                ? (double)(map.pollutionGrid?.TotalPollution ?? 0) * 100.0 / map.Area
+                : 0.0;
+            double maxPollPct = nextStep.Value.MaxPollutionFraction * 100.0;
+            string pollWarn = pollPct > maxPollPct
+                ? $" (pollution gate: {pollPct:0.0}% / <={maxPollPct:0}%)"
+                : string.Empty;
+            sb.AppendLine($"• Biome progression: {biomePrefix} · {groundPct:0.0}% / {reqPct:0}% ground cover toward {nextLabel}{pollWarn}");
         }
         else
         {
@@ -657,6 +727,16 @@ public sealed class EcoQuestMapComponent : MapComponent
             float tilePoll = Find.WorldGrid[tile].pollution;
             float removedUnits = worldRest?.GetRemoved(tile) ?? 0f;
             sb.AppendLine($"• World tile #{tile.tileId}: {tilePoll * 100f:0.1}% current pollution · {removedUnits * 100f:0.1}% tile-units cleaned");
+        }
+
+        BiomeMealRewardMapComponent mealComp = map.GetComponent<BiomeMealRewardMapComponent>();
+        if (mealComp != null && mealComp.TryGetBlockingWeatherInfo(out string activeWeatherLabel, out int activeWeatherTicksLeft))
+        {
+            string label = string.IsNullOrEmpty(activeWeatherLabel) ? "Toxic weather" : activeWeatherLabel;
+            if (activeWeatherTicksLeft > 0)
+                sb.AppendLine($"• Active toxic weather: {label} (~{activeWeatherTicksLeft.ToStringTicksToPeriod()} remaining)");
+            else
+                sb.AppendLine($"• Active toxic weather: {label}");
         }
     }
 
