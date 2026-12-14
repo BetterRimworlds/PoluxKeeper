@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!-- Persistent per-map ecological restoration quest. Created in code once a map reaches 5% terraforming. -->
+  <QuestScriptDef>
+    <defName>PoluxKeeper_PersistentEcoQuest</defName>
+    <autoAccept>true</autoAccept>
+    <defaultChallengeRating>1</defaultChallengeRating>
+    <isRootSpecial>true</isRootSpecial>
+    <questDescriptionAndNameRules>
+      <rulesStrings>
+        <li>questName->Ecological Restoration</li>
+        <li>questDescription->Live ecological restoration, meal stipend schedule, pollution cleanup, Imperial Civic Center milestones, and wastepack disposal telemetry for this settlement.</li>
+      </rulesStrings>
+    </questDescriptionAndNameRules>
+    <root Class="BetterRimworlds.PoluxKeeper.QuestNode_PersistentEcoQuest" />
+  </QuestScriptDef>
+</Defs>

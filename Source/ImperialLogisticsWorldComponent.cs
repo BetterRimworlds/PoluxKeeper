@@ -870,6 +870,32 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
         return list;
     }
 
+    public bool TryGetNextInboundShipmentFor(
+        int destinationSettlementId,
+        out ImperialShipmentEntry earliestInTransit)
+    {
+        earliestInTransit = null;
+        if (destinationSettlementId < 0)
+            return false;
+
+        IReadOnlyList<ImperialShipmentEntry> entries = ledger.Entries;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            ImperialShipmentEntry entry = entries[i];
+            if (entry == null
+                || entry.State != ImperialShipmentState.InTransit
+                || entry.DestinationSettlementId != destinationSettlementId)
+            {
+                continue;
+            }
+
+            if (earliestInTransit == null || entry.ArrivalTick < earliestInTransit.ArrivalTick)
+                earliestInTransit = entry;
+        }
+
+        return earliestInTransit != null;
+    }
+
     private ImperialFacilityRecord FindFacilityRecord(int settlementId, ImperialFacilityRole role)
     {
         for (int i = 0; i < facilities.Count; i++)

@@ -541,6 +541,67 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         MissingWood == 0 &&
         MissingComponents == 0;
 
+    public int TotalStepCount => steps?.Count ?? 0;
+
+    public int CompletedStepCount
+    {
+        get
+        {
+            if (steps == null || steps.Count == 0)
+                return 0;
+
+            int completed = 0;
+            for (int i = 0; i < steps.Count; i++)
+            {
+                if (steps[i]?.completed == true)
+                    completed++;
+            }
+            return completed;
+        }
+    }
+
+    public float WorkCompletionFraction
+    {
+        get
+        {
+            if (steps == null || steps.Count == 0)
+                return 0f;
+
+            float totalWork = 0f;
+            float doneWork = 0f;
+            for (int i = 0; i < steps.Count; i++)
+            {
+                CivicBuildStepState s = steps[i];
+                if (s == null)
+                    continue;
+
+                float w = Mathf.Max(1f, s.workTotal);
+                totalWork += w;
+                doneWork += s.completed ? w : Mathf.Clamp(s.workDone, 0f, w);
+            }
+
+            return totalWork > 0f ? Mathf.Clamp01(doneWork / totalWork) : 0f;
+        }
+    }
+
+    public string CurrentPhaseSummaryLabel
+    {
+        get
+        {
+            if (steps == null || steps.Count == 0)
+                return state.ToString();
+
+            for (int i = 0; i < steps.Count; i++)
+            {
+                CivicBuildStepState s = steps[i];
+                if (s != null && !s.completed)
+                    return s.phase.ToString();
+            }
+
+            return "Complete";
+        }
+    }
+
     public Building_ImperialCivicSite()
     {
         materialContainer = new ThingOwner<Thing>(this, oneStackOnly: false, LookMode.Deep);

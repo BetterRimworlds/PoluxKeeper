@@ -37,7 +37,70 @@ public sealed class BiomeMealRewardMapComponent : MapComponent
 
     public int SurvivalMealsRemaining => queue.SurvivalMealsRemaining;
     public int LavishMealsRemaining => queue.LavishMealsRemaining;
+    public int NextSurvivalDropTick => queue.NextSurvivalDropTick;
+    public int NextLavishDropTick => queue.NextLavishDropTick;
     public bool HasPendingDrops => queue.HasPendingDrops;
+
+    public bool IsWeatherBlocked() => IsToxicRainActive();
+
+    public bool TryGetBlockingWeatherInfo(out string weatherLabel, out int ticksRemaining)
+    {
+        weatherLabel = null;
+        ticksRemaining = -1;
+
+        WeatherDef curWeather = map.weatherManager?.curWeather;
+        WeatherDef rainWeather = ToxicRainWeatherDef;
+        WeatherDef stormWeather = SaturationStormWeatherDef;
+
+        GameConditionManager conditionManager = map.gameConditionManager;
+        if (conditionManager != null)
+        {
+            GameConditionDef incidentDef = PoluxKeeperDefOf.ToxicRain;
+            GameConditionDef weatherDef = PoluxKeeperDefOf.ToxicRainWeather;
+            GameConditionDef saturationDef = PoluxKeeperDefOf.SaturationStorm;
+
+            activeConditionsBuffer.Clear();
+            try
+            {
+                conditionManager.GetAllGameConditionsAffectingMap(map, activeConditionsBuffer);
+                for (int i = 0; i < activeConditionsBuffer.Count; i++)
+                {
+                    GameCondition cond = activeConditionsBuffer[i];
+                    GameConditionDef def = cond?.def;
+                    if (def == null)
+                        continue;
+
+                    if ((incidentDef != null && def == incidentDef)
+                        || (weatherDef != null && def == weatherDef)
+                        || (saturationDef != null && def == saturationDef))
+                    {
+                        weatherLabel = def.LabelCap.ToString();
+                        if (!cond.Permanent && cond.TicksLeft > 0)
+                            ticksRemaining = cond.TicksLeft;
+                        return true;
+                    }
+                }
+            }
+            finally
+            {
+                activeConditionsBuffer.Clear();
+            }
+        }
+
+        if (rainWeather != null && curWeather == rainWeather)
+        {
+            weatherLabel = rainWeather.LabelCap.ToString();
+            return true;
+        }
+
+        if (stormWeather != null && curWeather == stormWeather)
+        {
+            weatherLabel = stormWeather.LabelCap.ToString();
+            return true;
+        }
+
+        return false;
+    }
 
     public void EnqueueReward(BiomeMealReward reward)
     {

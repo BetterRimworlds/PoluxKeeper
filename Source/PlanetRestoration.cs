@@ -241,6 +241,8 @@ public sealed class RestorationMapComponent : MapComponent
 
     public RestorationMapComponent(Map map) : base(map) { }
 
+    public int PollutionAtGenCells => atGenCells >= 0 ? atGenCells : ReadPollutionAtGen(map);
+
     public override void ExposeData()
     {
         base.ExposeData();
