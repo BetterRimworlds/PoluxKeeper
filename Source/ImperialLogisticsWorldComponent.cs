@@ -101,6 +101,22 @@ public sealed class ImperialShipmentScribe : IExposable
     }
 }
 
+public sealed class ImperialCivicProgressRecord : IExposable
+{
+    public int settlementId = -1;
+    public int cumulativeShippedPacks;
+    public bool charterAwarded;
+    public bool charterDropped;
+
+    public void ExposeData()
+    {
+        Scribe_Values.Look(ref settlementId, "settlementId", -1);
+        Scribe_Values.Look(ref cumulativeShippedPacks, "cumulativeShippedPacks", 0);
+        Scribe_Values.Look(ref charterAwarded, "charterAwarded", false);
+        Scribe_Values.Look(ref charterDropped, "charterDropped", false);
+    }
+}
+
 public sealed class ImperialLogisticsWorldComponent : WorldComponent
 {
     private const int TickInterval = 60;
@@ -108,6 +124,7 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
     private readonly ImperialShipmentLedger ledger = new ImperialShipmentLedger();
     private List<ImperialFacilityRecord> facilities = new List<ImperialFacilityRecord>();
     private List<ImperialShipmentScribe> scribeShipments = new List<ImperialShipmentScribe>();
+    private List<ImperialCivicProgressRecord> civicGrants = new List<ImperialCivicProgressRecord>();
     private int savedNextShipmentId = 1;
 
     public ImperialShipmentLedger Ledger => ledger;
@@ -129,6 +146,7 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
         Scribe_Values.Look(ref savedNextShipmentId, "nextShipmentId", 1);
         Scribe_Collections.Look(ref facilities, "facilities", LookMode.Deep);
         Scribe_Collections.Look(ref scribeShipments, "shipments", LookMode.Deep);
+        Scribe_Collections.Look(ref civicGrants, "civicGrants", LookMode.Deep);
 
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
@@ -136,6 +154,8 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
                 facilities = new List<ImperialFacilityRecord>();
             if (scribeShipments == null)
                 scribeShipments = new List<ImperialShipmentScribe>();
+            if (civicGrants == null)
+                civicGrants = new List<ImperialCivicProgressRecord>();
 
             var loaded = new List<ImperialShipmentEntry>(scribeShipments.Count);
             for (int i = 0; i < scribeShipments.Count; i++)
@@ -183,6 +203,29 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
                      entry.NextRetryTick > 0 && now >= entry.NextRetryTick)
             {
                 TryDeliverShipment(entry);
+            }
+        }
+
+        // Evaluate & drop any pending Civic Charters once their origin settlement map is loaded.
+        for (int i = 0; i < civicGrants.Count; i++)
+        {
+            ImperialCivicProgressRecord record = civicGrants[i];
+            if (record == null || record.charterDropped)
+                continue;
+
+            if (!record.charterAwarded && record.cumulativeShippedPacks > 0)
+            {
+                Settlement origin = ImperialLogisticsUtility.FindSettlementById(record.settlementId);
+                if (origin != null && !origin.Destroyed && origin.HasMap && origin.Map != null &&
+                    record.cumulativeShippedPacks >= GetCivicThresholdForMap(origin.Map))
+                {
+                    record.charterAwarded = true;
+                }
+            }
+
+            if (record.charterAwarded && !record.charterDropped)
+            {
+                TryDropCivicCharter(record);
             }
         }
     }
@@ -539,7 +582,216 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
             MessageTypeDefOf.NeutralEvent,
             historical: false);
 
+        AwardSurvivalMealsForDelivery(beacon, dest, placed);
+        RecordOriginPacksDelivered(entry.OriginSettlementId, placed);
+
         return true;
+    }
+
+    public ImperialCivicProgressRecord GetCivicProgress(int settlementId)
+    {
+        if (settlementId < 0 || civicGrants == null)
+            return null;
+        for (int i = 0; i < civicGrants.Count; i++)
+        {
+            ImperialCivicProgressRecord r = civicGrants[i];
+            if (r != null && r.settlementId == settlementId)
+                return r;
+        }
+        return null;
+    }
+
+    public static int GetCivicThresholdForMap(Map map, CivicTier tier = CivicTier.MessHall)
+    {
+        int mapArea = map != null ? map.Area : 0;
+        return ImperialCivicRules.ComputeTierThreshold(
+            mapArea, tier, ImperialCivicConstants.DefaultCellsPerWastepack);
+    }
+
+    public CivicTier GetCivicUnlockedTierForMap(Map map)
+    {
+        if (map == null)
+            return CivicTier.None;
+        Settlement origin = ImperialLogisticsUtility.SettlementForMap(map);
+        if (origin == null)
+            return CivicTier.None;
+        ImperialCivicProgressRecord record = GetCivicProgress(origin.ID);
+        int shipped = record != null ? record.cumulativeShippedPacks : 0;
+        return ImperialCivicRules.ComputeUnlockedTier(
+            shipped, map.Area, ImperialCivicConstants.DefaultCellsPerWastepack);
+    }
+
+    private ImperialCivicProgressRecord GetOrCreateCivicProgress(int settlementId)
+    {
+        ImperialCivicProgressRecord existing = GetCivicProgress(settlementId);
+        if (existing != null)
+            return existing;
+
+        var record = new ImperialCivicProgressRecord
+        {
+            settlementId = settlementId,
+            cumulativeShippedPacks = 0,
+            charterAwarded = false,
+            charterDropped = false
+        };
+        civicGrants.Add(record);
+        return record;
+    }
+
+    private void RecordOriginPacksDelivered(int originSettlementId, int deliveredPacks)
+    {
+        if (originSettlementId < 0 || deliveredPacks <= 0)
+            return;
+
+        ImperialCivicProgressRecord record = GetOrCreateCivicProgress(originSettlementId);
+        record.cumulativeShippedPacks += deliveredPacks;
+
+        if (record.charterAwarded)
+            return;
+
+        Settlement origin = ImperialLogisticsUtility.FindSettlementById(originSettlementId);
+        int threshold = origin != null && origin.HasMap && origin.Map != null
+            ? GetCivicThresholdForMap(origin.Map)
+            : ImperialCivicConstants.MaxMilestoneWastepacks;
+
+        if (record.cumulativeShippedPacks >= threshold)
+        {
+            record.charterAwarded = true;
+            TryDropCivicCharter(record);
+        }
+    }
+
+    private bool TryDropCivicCharter(ImperialCivicProgressRecord record)
+    {
+        if (record == null || record.charterDropped)
+            return false;
+
+        ThingDef charterDef = ImperialLogisticsUtility.CivicCharterDef;
+        if (charterDef == null)
+            return false;
+
+        if (ImperialLogisticsUtility.CheckOperationalServiceStatus() != EligibilityRejectionReason.None)
+            return false;
+
+        Settlement origin = ImperialLogisticsUtility.FindSettlementById(record.settlementId);
+        if (origin == null || origin.Destroyed || origin.Faction != Faction.OfPlayer ||
+            !origin.HasMap || origin.Map == null)
+        {
+            return false;
+        }
+
+        Map map = origin.Map;
+        Building_ImperialDispatchTerminal terminal =
+            ImperialLogisticsUtility.FindDispatchTerminalOnMap(map);
+        IntVec3 anchor = terminal != null ? terminal.Position : DropCellFinder.TradeDropSpot(map);
+
+        if (!DropCellFinder.TryFindDropSpotNear(
+                anchor, map, out IntVec3 dropSpot,
+                allowFogged: false, canRoofPunch: false, allowIndoors: false))
+        {
+            dropSpot = DropCellFinder.TradeDropSpot(map);
+        }
+
+        if (!dropSpot.IsValid || !dropSpot.InBounds(map))
+            return false;
+
+        Thing charter = ThingMaker.MakeThing(charterDef);
+
+        Faction empire = ImperialLogisticsUtility.GetEmpireFaction();
+        DropPodUtility.DropThingsNear(
+            dropSpot,
+            map,
+            new List<Thing> { charter },
+            openDelay: 60,
+            canInstaDropDuringInit: false,
+            leaveSlag: false,
+            canRoofPunch: false,
+            forbid: false,
+            allowFogged: false,
+            faction: empire);
+
+        record.charterDropped = true;
+
+        TaggedString grantBody = "PoluxKeeper_ImperialCivic_LetterGrantBody".Translate(
+            origin.LabelCap, record.cumulativeShippedPacks);
+        LookTargets lookTargets = new LookTargets(dropSpot, map);
+
+        Find.LetterStack.ReceiveLetter(
+            "PoluxKeeper_ImperialCivic_LetterGrantTitle".Translate(),
+            grantBody,
+            LetterDefOf.PositiveEvent,
+            lookTargets);
+
+        PresentCivicGrantAnnouncement(grantBody);
+
+        return true;
+    }
+
+    private static void PresentCivicGrantAnnouncement(TaggedString body)
+    {
+        Find.TickManager?.Pause();
+        if (Find.WindowStack == null)
+            return;
+
+        var dialog = new Dialog_MessageBox(
+            text: body,
+            buttonAText: "PoluxKeeper_ImperialCivic_DialogAccept".Translate(),
+            buttonAAction: null,
+            title: "PoluxKeeper_ImperialCivic_DialogGrantTitle".Translate())
+        {
+            forcePause = true,
+            absorbInputAroundWindow = true,
+            closeOnClickedOutside = false,
+            interactionDelay = 0.75f
+        };
+
+        Find.WindowStack.Add(dialog);
+    }
+
+    private static void AwardSurvivalMealsForDelivery(
+        Building_ImperialReceivingBeacon beacon,
+        Settlement dest,
+        int deliveredPacks)
+    {
+        int ratio = PoluxKeeper.Settings?.wastepacksPerSurvivalMeal ?? 0;
+        if (ratio <= 0 || deliveredPacks <= 0 || beacon == null || beacon.Map == null)
+            return;
+
+        int mealCount = deliveredPacks / ratio;
+        if (mealCount <= 0)
+            return;
+
+        ThingDef mealDef = ThingDefOf.MealSurvivalPack;
+        if (mealDef == null)
+            return;
+
+        int remaining = mealCount;
+        int spawned = 0;
+        while (remaining > 0)
+        {
+            int stack = System.Math.Min(remaining, mealDef.stackLimit);
+            Thing meal = ThingMaker.MakeThing(mealDef);
+            meal.stackCount = stack;
+            if (GenPlace.TryPlaceThing(meal, beacon.Position, beacon.Map, ThingPlaceMode.Near))
+            {
+                spawned += stack;
+            }
+            else
+            {
+                meal.Destroy(DestroyMode.Vanish);
+                break;
+            }
+            remaining -= stack;
+        }
+
+        if (spawned > 0)
+        {
+            Messages.Message(
+                "PoluxKeeper_ImperialMsg_MealReward".Translate(spawned, deliveredPacks, dest.LabelCap),
+                new GlobalTargetInfo(beacon),
+                MessageTypeDefOf.PositiveEvent,
+                historical: false);
+        }
     }
 
     public bool TryRerouteHoldingShipment(int shipmentId, Settlement newDestination)

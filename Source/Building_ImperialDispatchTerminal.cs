@@ -195,7 +195,7 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
 
         FleckMaker.ThrowSmoke(DrawPos, Map, 2.5f);
         FleckMaker.ThrowMicroSparks(DrawPos, Map);
-        ThingDef leavingDef = DefDatabase<ThingDef>.GetNamedSilentFail("DropPodLeaving");
+        ThingDef leavingDef = DefDatabase<ThingDef>.GetNamedSilentFail("PoluxKeeper_ImperialDropPodLeaving");
         if (leavingDef != null && Position.InBounds(Map))
             SkyfallerMaker.SpawnSkyfaller(leavingDef, Position, Map);
     }
@@ -324,6 +324,24 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
             int active = logistics.Ledger.CountActiveFrom(origin.ID);
             if (active > 0)
                 sb.AppendLine("PoluxKeeper_ImperialTerminal_ActiveShipments".Translate(active));
+
+            ImperialCivicProgressRecord civic = logistics.GetCivicProgress(origin.ID);
+            int shipped = civic != null ? civic.cumulativeShippedPacks : 0;
+            CivicTier unlockedTier = ImperialCivicRules.ComputeUnlockedTier(shipped, Map.Area);
+            CivicTier nextTier = ImperialCivicRules.GetNextTier(unlockedTier);
+            if (nextTier == CivicTier.None)
+            {
+                sb.AppendLine("PoluxKeeper_ImperialCivic_InspectAllTiersAwarded".Translate());
+            }
+            else
+            {
+                int threshold = ImperialLogisticsWorldComponent.GetCivicThresholdForMap(Map, nextTier);
+                sb.AppendLine("PoluxKeeper_ImperialCivic_InspectTierProgress".Translate(
+                    (int)nextTier,
+                    ImperialCivicConstructionUtility.TierLabel(nextTier),
+                    shipped.ToString("N0"),
+                    threshold.ToString("N0")));
+            }
         }
 
         if (!string.IsNullOrEmpty(blockedReason))

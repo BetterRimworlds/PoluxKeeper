@@ -11,6 +11,7 @@
  */
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using RimWorld;
@@ -44,10 +45,14 @@ public sealed class BiomeTransitionMapComponent : MapComponent
     private int transitionsApplied;
     private bool hasTerraformerActivity;
 
+    private static FieldInfo cbcFertilizerChargesField;
+    private static bool lookedUpCbcFertilizerCharges;
+
     private double lastGroundScore;
     private double lastPollutionFraction;
     private bool hasSample;
     private bool terrainChangedSinceSample = true;
+    private bool fertilizerWorkSeen;
 
     public BiomeTransitionMapComponent(Map map) : base(map)
     {
@@ -97,7 +102,7 @@ public sealed class BiomeTransitionMapComponent : MapComponent
             return null;
 
         if (!hasSample)
-            SampleGroundCover();
+            SampleGroundCover(tile.PrimaryBiome.defName);
 
         string groundPct = Mathf.RoundToInt((float)(lastGroundScore * 100.0)).ToString();
         string requiredPct = Mathf.RoundToInt((float)(step.RequiredGroundScore * 100.0)).ToString();
@@ -130,16 +135,23 @@ public sealed class BiomeTransitionMapComponent : MapComponent
         if (!BiomeProgressionRules.NextStepFor(currentBiome.defName, tile.temperature).HasValue)
             return;
 
+        bool sampled = !hasSample || terrainChangedSinceSample;
+        if (sampled)
+            SampleGroundCover(currentBiome.defName);
+
+        // Fertilizer packs enrich ground without a Polux tree or terraformer.
+        // A transforming strike records activity immediately. A map that is
+        // already past the threshold still qualifies when the ground, or a
+        // stored pack charge, shows that work.
         if (!hasTerraformerActivity)
         {
-            if (!DetectExistingTerraformerActivity())
+            if (fertilizerWorkSeen || DetectExistingRestorationActivity())
+                hasTerraformerActivity = true;
+            else
                 return;
-            hasTerraformerActivity = true;
         }
 
-        if (!hasSample || terrainChangedSinceSample)
-            SampleGroundCover();
-        else
+        if (!sampled)
             RefreshPollutionFraction();
 
         string targetDefName = BiomeProgressionRules.EvaluateTargetBiome(
@@ -172,6 +184,17 @@ public sealed class BiomeTransitionMapComponent : MapComponent
         return true;
     }
 
+    private bool DetectExistingRestorationActivity()
+    {
+        if (DetectExistingTerraformerActivity())
+            return true;
+
+        if (map.GetComponent<MapComponent_PoluxFertilizerCharge>()?.HasPendingCharges == true)
+            return true;
+
+        return CbcFertilizerChargesPending(map);
+    }
+
     private bool DetectExistingTerraformerActivity()
     {
         ThingDef def = PoluxTerraformerUtility.BuildingDef;
@@ -190,12 +213,51 @@ public sealed class BiomeTransitionMapComponent : MapComponent
         return false;
     }
 
-    private void SampleGroundCover()
+    private static bool CbcFertilizerChargesPending(Map map)
+    {
+        if (map?.components == null)
+            return false;
+
+        if (!lookedUpCbcFertilizerCharges)
+        {
+            lookedUpCbcFertilizerCharges = true;
+            for (int i = 0; i < map.components.Count; i++)
+            {
+                MapComponent candidate = map.components[i];
+                if (candidate == null || candidate.GetType().Name != "MapComponent_FertilizerCharge")
+                    continue;
+
+                cbcFertilizerChargesField = candidate.GetType().GetField(
+                    "charges",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                break;
+            }
+        }
+
+        if (cbcFertilizerChargesField == null)
+            return false;
+
+        for (int i = 0; i < map.components.Count; i++)
+        {
+            MapComponent candidate = map.components[i];
+            if (candidate == null || candidate.GetType().Name != "MapComponent_FertilizerCharge")
+                continue;
+
+            return cbcFertilizerChargesField.GetValue(candidate) is IDictionary charges &&
+                charges.Count > 0;
+        }
+
+        return false;
+    }
+
+    private void SampleGroundCover(string biomeDefName)
     {
         int sizeX = map.Size.x;
         int sizeZ = map.Size.z;
         double scoreSum = 0.0;
         int landCells = 0;
+        int richSoilCells = 0;
+        bool fertilizerTerrain = false;
 
         for (int z = 0; z < sizeZ; z++)
         {
@@ -205,6 +267,12 @@ public sealed class BiomeTransitionMapComponent : MapComponent
                 TerrainDef ground = PoluxFertilizerSpread.GroundAt(map, cell);
                 if (ground == null)
                     continue;
+
+                if (!fertilizerTerrain &&
+                    BiomeProgressionRules.TerrainShowsFertilizerWork(biomeDefName, ground.defName))
+                {
+                    fertilizerTerrain = true;
+                }
 
                 double score = BiomeProgressionRules.TerrainGroundScore(
                     ground.defName,
@@ -221,7 +289,18 @@ public sealed class BiomeTransitionMapComponent : MapComponent
 
                 landCells++;
                 scoreSum += score;
+                if (ground.defName == "SoilRich")
+                    richSoilCells++;
             }
+        }
+
+        if (fertilizerTerrain ||
+            (landCells > 0 &&
+             BiomeProgressionRules.RichSoilFractionShowsFertilizerWork(
+                 biomeDefName,
+                 (double)richSoilCells / landCells)))
+        {
+            fertilizerWorkSeen = true;
         }
 
         lastGroundScore = landCells > 0 ? scoreSum / landCells : 0.0;
@@ -263,9 +342,26 @@ public sealed class BiomeTransitionMapComponent : MapComponent
         map.GetComponent<RestorationMapComponent>()?.RecordSnapshot();
 
         string groundPct = Mathf.RoundToInt((float)(lastGroundScore * 100.0)).ToString();
+        string letterBody = "PoluxKeeper_BiomeChangedLetter".Translate(oldBiome.label, targetBiome.label, groundPct);
+
+        if (PoluxKeeper.Settings?.enableBiomeMealRewards == true)
+        {
+            BiomeMealReward reward = BiomeMealRewardRules.RewardForTransition(
+                oldBiome.defName,
+                targetBiome.defName,
+                tile.temperature);
+            if (reward.TotalMeals > 0)
+            {
+                map.GetComponent<BiomeMealRewardMapComponent>()?.EnqueueReward(reward);
+                letterBody += "\n\n" + "PoluxKeeper_BiomeChangedMealRewardNote".Translate(
+                    reward.SurvivalMeals,
+                    reward.LavishMeals);
+            }
+        }
+
         Find.LetterStack?.ReceiveLetter(
             "PoluxKeeper_BiomeChangedLetterLabel".Translate(targetBiome.LabelCap),
-            "PoluxKeeper_BiomeChangedLetter".Translate(oldBiome.label, targetBiome.label, groundPct),
+            letterBody,
             LetterDefOf.PositiveEvent,
             new LookTargets(map.Parent));
     }

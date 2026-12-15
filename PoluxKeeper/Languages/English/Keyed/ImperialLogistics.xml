@@ -98,21 +98,82 @@
   <PoluxKeeper_ImperialMsg_Dispatched>Imperial freight dispatched {0} toxic wastepacks from {1} to {2}.</PoluxKeeper_ImperialMsg_Dispatched>
   <PoluxKeeper_ImperialMsg_Delivered>Imperial freight unloaded {0} toxic wastepacks at {1}.</PoluxKeeper_ImperialMsg_Delivered>
   <PoluxKeeper_ImperialMsg_Rerouted>Holding Imperial freight ({0} wastepacks) rerouted to {1}.</PoluxKeeper_ImperialMsg_Rerouted>
-  <!-- Passenger shuttle -->
-  <PoluxKeeper_Shuttle_Dismiss>Dismiss empty shuttle</PoluxKeeper_Shuttle_Dismiss>
-  <PoluxKeeper_Shuttle_DismissDesc>Release this shuttle so its landing space is available again.</PoluxKeeper_Shuttle_DismissDesc>
-  <PoluxKeeper_Shuttle_Launch>Launch passenger shuttle</PoluxKeeper_Shuttle_Launch>
-  <PoluxKeeper_Shuttle_LaunchDesc>Send boarded colonists and area-managed colony animals to any loaded colony map with a commissioned Dispatch Terminal or Receiving Beacon. There is no passenger mass limit. Passenger flights do not carry wastepacks or require a freight shipment.</PoluxKeeper_Shuttle_LaunchDesc>
-  <PoluxKeeper_Shuttle_WaitForPassengers>Use Set to load to choose passengers, then wait for them all to board. Pen animals cannot board.</PoluxKeeper_Shuttle_WaitForPassengers>
-  <PoluxKeeper_Shuttle_WaitForAssisted>Waiting for assisted passengers to be carried aboard.</PoluxKeeper_Shuttle_WaitForAssisted>
-  <PoluxKeeper_Shuttle_NoCarrier>No capable colonist is available to carry assisted passengers.</PoluxKeeper_Shuttle_NoCarrier>
-  <PoluxKeeper_Shuttle_NoDestination>No eligible colony map has a clear landing area.</PoluxKeeper_Shuttle_NoDestination>
-  <PoluxKeeper_Shuttle_NoDepartureCell>The shuttle needs a clear outdoor spot near this facility.</PoluxKeeper_Shuttle_NoDepartureCell>
-  <PoluxKeeper_Shuttle_Arrived>The Imperial logistics shuttle has unloaded its passengers at {0}.</PoluxKeeper_Shuttle_Arrived>
-  <PoluxKeeper_Shuttle_Manifest>Passengers aboard: {0}</PoluxKeeper_Shuttle_Manifest>
-  <PoluxKeeper_Shuttle_Holding>Holding with passengers aboard: the destination facility or its landing area is unavailable.</PoluxKeeper_Shuttle_Holding>
-  <PoluxKeeper_Shuttle_EmergencyLanding>Choose emergency landing</PoluxKeeper_Shuttle_EmergencyLanding>
-  <PoluxKeeper_Shuttle_EmergencyLandingDesc>Disembark at a clear outdoor spot on a loaded player-owned map if the original destination is unavailable.</PoluxKeeper_Shuttle_EmergencyLandingDesc>
-  <PoluxKeeper_Shuttle_SelectAllColonists>Select all colonists</PoluxKeeper_Shuttle_SelectAllColonists>
-  <PoluxKeeper_Shuttle_SelectAllColonistsDesc>Select or deselect every colonist for this passenger shuttle.</PoluxKeeper_Shuttle_SelectAllColonistsDesc>
+  <PoluxKeeper_ImperialMsg_MealReward>The Empire rewarded {0} packaged survival meals for delivering {1} wastepacks to {2}.</PoluxKeeper_ImperialMsg_MealReward>
+
+  <!-- Imperial Civic Grant: Civic Center -->
+  <PoluxKeeper_ImperialCivic_Tier1Name>Mess Hall</PoluxKeeper_ImperialCivic_Tier1Name>
+  <PoluxKeeper_ImperialCivic_Tier2Name>Toxifier &amp; Lighting</PoluxKeeper_ImperialCivic_Tier2Name>
+  <PoluxKeeper_ImperialCivic_Tier3Name>Library</PoluxKeeper_ImperialCivic_Tier3Name>
+  <PoluxKeeper_ImperialCivic_Tier4Name>Game Room</PoluxKeeper_ImperialCivic_Tier4Name>
+  <PoluxKeeper_ImperialCivic_Tier5Name>Movie Room</PoluxKeeper_ImperialCivic_Tier5Name>
+  <PoluxKeeper_ImperialCivic_InspectProgress>Imperial Civic Grant: {0} / {1} wastepacks shipped</PoluxKeeper_ImperialCivic_InspectProgress>
+  <PoluxKeeper_ImperialCivic_InspectAwarded>Imperial Civic Grant: Civic Charter Awarded</PoluxKeeper_ImperialCivic_InspectAwarded>
+  <PoluxKeeper_ImperialCivic_InspectTierProgress>Civic Center Tier {0} ({1}): {2} / {3} wastepacks shipped</PoluxKeeper_ImperialCivic_InspectTierProgress>
+  <PoluxKeeper_ImperialCivic_InspectAllTiersAwarded>Civic Center: All 5 tiers unlocked</PoluxKeeper_ImperialCivic_InspectAllTiersAwarded>
+  <PoluxKeeper_ImperialCivic_CharterInspect>Sized for this colony: {0} Mess Hall dining chairs (expands in 5 tiers: Mess Hall, Power &amp; Lighting, Library, Game Room, Movie Room).</PoluxKeeper_ImperialCivic_CharterInspect>
+  <PoluxKeeper_ImperialCivic_PlaceGizmo>Place Civic Center</PoluxKeeper_ImperialCivic_PlaceGizmo>
+  <PoluxKeeper_ImperialCivic_PlaceGizmoDesc>Choose the exact location and 4-way rotation (Q/E/R) for the Empire-funded Civic Center. Reserves the full 4-room footprint and builds all currently unlocked tiers (starting with Tier 1: Mess Hall).</PoluxKeeper_ImperialCivic_PlaceGizmoDesc>
+  <PoluxKeeper_ImperialCivic_PlaceAllGizmo>Place Civic Center (All Tiers - Dev)</PoluxKeeper_ImperialCivic_PlaceAllGizmo>
+  <PoluxKeeper_ImperialCivic_PlaceAllGizmoDesc>[God Mode] Place and construct all 5 Civic Center tiers (Mess Hall, Toxifier &amp; Lighting, Library, Game Room, and Movie Room) at once.</PoluxKeeper_ImperialCivic_PlaceAllGizmoDesc>
+  <PoluxKeeper_ImperialCivic_ExpandAllGizmo>Expand All Remaining Tiers (Dev)</PoluxKeeper_ImperialCivic_ExpandAllGizmo>
+  <PoluxKeeper_ImperialCivic_ExpandAllGizmoDesc>[God Mode] Immediately dispatch Imperial crews to construct all remaining Civic Center tiers at once.</PoluxKeeper_ImperialCivic_ExpandAllGizmoDesc>
+  <PoluxKeeper_ImperialCivic_SiteActiveTier>Building through Tier {0}/{1}: {2}</PoluxKeeper_ImperialCivic_SiteActiveTier>
+  <PoluxKeeper_ImperialCivic_SiteTierComplete>Civic Center Tier {0}/{1} complete.</PoluxKeeper_ImperialCivic_SiteTierComplete>
+  <PoluxKeeper_ImperialCivic_SiteNextTier>Next expansion: Tier {0} ({1}) at {2} wastepacks shipped.</PoluxKeeper_ImperialCivic_SiteNextTier>
+  <PoluxKeeper_ImperialCivic_LetterExpansionTitle>Civic Center Expansion: Tier {0} ({1})</PoluxKeeper_ImperialCivic_LetterExpansionTitle>
+  <PoluxKeeper_ImperialCivic_LetterExpansionBody>Your settlement has reached the pollution-removal milestone for Civic Center Tier {0} ({1})! An Imperial engineering crew and supplies are being dispatched to expand your Civic Center.</PoluxKeeper_ImperialCivic_LetterExpansionBody>
+  <PoluxKeeper_ImperialCivic_LetterExpansionNeedsClear>Your settlement has reached the pollution-removal milestone for Civic Center Tier {0} ({1}). Colonists have been ordered to clear plants, rock, items, and blocking structures from the expansion. Imperial supplies and engineers will arrive once that ground is clear.</PoluxKeeper_ImperialCivic_LetterExpansionNeedsClear>
+  <PoluxKeeper_ImperialCivic_LetterTierCompleteTitle>Civic Center Tier {0} Complete ({1})</PoluxKeeper_ImperialCivic_LetterTierCompleteTitle>
+  <PoluxKeeper_ImperialCivic_LetterTierCompleteBody>The Imperial engineering crew has finished Civic Center Tier {0} ({1}) and is now departing.\n\nKeep shipping toxic wastepacks to unlock Tier {2} ({3}) at {4} cumulative wastepacks shipped.</PoluxKeeper_ImperialCivic_LetterTierCompleteBody>
+  <PoluxKeeper_ImperialCivic_CancelGizmo>Cancel &amp; refund charter</PoluxKeeper_ImperialCivic_CancelGizmo>
+  <PoluxKeeper_ImperialCivic_CancelGizmoDesc>Cancel construction, remove unconsumed Imperial supplies, and refund the Civic Charter item at this location so you can place it elsewhere.</PoluxKeeper_ImperialCivic_CancelGizmoDesc>
+  <PoluxKeeper_ImperialCivic_CancelConfirm>Imperial civic construction is already underway. Cancel construction, remove unconsumed Imperial supplies, and refund the Civic Charter at this location?</PoluxKeeper_ImperialCivic_CancelConfirm>
+  <PoluxKeeper_ImperialCivic_ActivePhase>Current phase: {0}</PoluxKeeper_ImperialCivic_ActivePhase>
+  <PoluxKeeper_ImperialCivic_PhaseHauling>Hauling supplies</PoluxKeeper_ImperialCivic_PhaseHauling>
+  <PoluxKeeper_ImperialCivic_Materials>Imperial materials delivered: {0}/{1} steel, {2}/{3} cloth, {4}/{5} devilstrand, {6}/{7} wood, {8}/{9} components</PoluxKeeper_ImperialCivic_Materials>
+  <PoluxKeeper_ImperialCivic_SiteClearRequired>SITE MUST BE CLEARED FIRST: Colonists have been ordered to clear plants, rock, stone chunks, items, and blocking structures from the marked area. Imperial supplies and engineers arrive once that ground is clear.</PoluxKeeper_ImperialCivic_SiteClearRequired>
+  <PoluxKeeper_ImperialCivic_SiteClearRemaining>Remaining to clear: {0}</PoluxKeeper_ImperialCivic_SiteClearRemaining>
+  <PoluxKeeper_ImperialCivic_SiteClearPlants>{0} plants</PoluxKeeper_ImperialCivic_SiteClearPlants>
+  <PoluxKeeper_ImperialCivic_SiteClearItems>{0} stone chunks/items</PoluxKeeper_ImperialCivic_SiteClearItems>
+  <PoluxKeeper_ImperialCivic_SiteClearStructures>{0} structures</PoluxKeeper_ImperialCivic_SiteClearStructures>
+  <PoluxKeeper_ImperialCivic_SitePlaced>Imperial Civic Grant site established. Supplies, 4 engineers, and 6 Master Craftsmen are inbound.</PoluxKeeper_ImperialCivic_SitePlaced>
+  <PoluxKeeper_ImperialCivic_SitePlacedNeedsClear>Imperial Civic Grant site marked. Colonists have been ordered to clear plants, rock, stone chunks, items, and blocking structures before Imperial engineers will arrive.</PoluxKeeper_ImperialCivic_SitePlacedNeedsClear>
+  <PoluxKeeper_ImperialCivic_SiteCleared>Imperial Civic Grant site cleared! Supplies, 4 engineers, and 6 Master Craftsmen are now inbound.</PoluxKeeper_ImperialCivic_SiteCleared>
+  <PoluxKeeper_ImperialCivic_CrewArrived>An Imperial civic engineering crew ({0} workers, including Level 20 Master Craftsmen) has arrived to build your Civic Center.</PoluxKeeper_ImperialCivic_CrewArrived>
+  <PoluxKeeper_ImperialCivic_SiteCancelled>Imperial civic construction cancelled. The Civic Charter has been refunded at the site.</PoluxKeeper_ImperialCivic_SiteCancelled>
+  <PoluxKeeper_ImperialCivic_LetterGrantTitle>Imperial Civic Grant: Civic Center</PoluxKeeper_ImperialCivic_LetterGrantTitle>
+  <PoluxKeeper_ImperialCivic_DialogGrantTitle>CONGRATULATIONS!!</PoluxKeeper_ImperialCivic_DialogGrantTitle>
+  <PoluxKeeper_ImperialCivic_DialogAccept>Accept</PoluxKeeper_ImperialCivic_DialogAccept>
+  <PoluxKeeper_ImperialCivic_LetterGrantBody>Congratulations on doing your civic duty to turn this polluted wastedump of a planet into a veritable Urbworld!\n\nCitizens of {0}, rejoice! The Office of Imperial Beautification and Waste Reallocation has taken official note of your extraordinary devotion to planetary ecology. By shipping {1} toxic wastepacks off this wretched frontier, your humble settlement has proven itself worthy of the Empire's most prestigious Civic Grant!\n\nTo celebrate your triumph of order over filth, an Imperial Civic Charter is descending by drop pod near your Waste Dispatch Terminal at this very moment. Do take a moment to admire it.\n\nThe Empire will spare no expense: four Imperial engineers, and a Master Craftsman will arrive to construct your Civic Center, complete with Master-crafted Devilstrand armchairs fit for the Capitol itself!\n\nOnward to progress, prosperity, and pristinity — and may the climate forever be bent in your favor!</PoluxKeeper_ImperialCivic_LetterGrantBody>
+  <PoluxKeeper_ImperialCivic_LetterCompleteTitle>Imperial Civic Compound Complete</PoluxKeeper_ImperialCivic_LetterCompleteTitle>
+  <PoluxKeeper_ImperialCivic_LetterCompleteBody>The Imperial engineering crew has finished constructing your self-powered Mess Hall and Rec Room compound and is now departing the area.</PoluxKeeper_ImperialCivic_LetterCompleteBody>
+  <PoluxKeeper_ImperialCivic_RejectInvalidCharter>The Civic Charter is no longer available on this map.</PoluxKeeper_ImperialCivic_RejectInvalidCharter>
+  <PoluxKeeper_ImperialCivic_RejectBounds>Entire compound must fit inside the buildable map area.</PoluxKeeper_ImperialCivic_RejectBounds>
+  <PoluxKeeper_ImperialCivic_RejectFogged>Cannot place over fogged cells.</PoluxKeeper_ImperialCivic_RejectFogged>
+  <PoluxKeeper_ImperialCivic_RejectRoofed>Entire compound footprint must be unroofed.</PoluxKeeper_ImperialCivic_RejectRoofed>
+  <PoluxKeeper_ImperialCivic_RejectTerrain>Terrain cannot support the compound foundation and generator.</PoluxKeeper_ImperialCivic_RejectTerrain>
+  <PoluxKeeper_ImperialCivic_RejectBlocked>Compound footprint is blocked by an existing building, blueprint, or frame.</PoluxKeeper_ImperialCivic_RejectBlocked>
+
+  <!-- Imperial Civic Reclamation (0.00% map pollution) -->
+  <PoluxKeeper_ImperialCivic_ReclaimDialogTitle>Imperial Civic Reclamation Notice</PoluxKeeper_ImperialCivic_ReclaimDialogTitle>
+  <PoluxKeeper_ImperialCivic_ReclaimDialogBody>Ground pollution on this map has reached 0.00% (0 polluted tiles).\n\nBecause the Imperial Civic Center was granted as a temporary ecological remediation incentive, the Office of Imperial Beautification and Waste Reallocation is reclaiming the facility and will dispatch an Imperial engineering crew to disassemble it completely.\n\nIf your colony wishes to retain permanent ownership of the Civic Center, you may purchase the Imperial title for {0} silver or the equivalent in gold ({1} gold).</PoluxKeeper_ImperialCivic_ReclaimDialogBody>
+  <PoluxKeeper_ImperialCivic_ReclaimTreasury>Available on this map: {0} silver, {1} gold</PoluxKeeper_ImperialCivic_ReclaimTreasury>
+  <PoluxKeeper_ImperialCivic_ReclaimPaySilver>Pay {0} Silver to keep Civic Center</PoluxKeeper_ImperialCivic_ReclaimPaySilver>
+  <PoluxKeeper_ImperialCivic_ReclaimPaySilverInsufficient>Pay {0} Silver to keep Civic Center (Have: {1})</PoluxKeeper_ImperialCivic_ReclaimPaySilverInsufficient>
+  <PoluxKeeper_ImperialCivic_ReclaimPayGold>Pay {0} Gold to keep Civic Center</PoluxKeeper_ImperialCivic_ReclaimPayGold>
+  <PoluxKeeper_ImperialCivic_ReclaimPayGoldInsufficient>Pay {0} Gold to keep Civic Center (Have: {1})</PoluxKeeper_ImperialCivic_ReclaimPayGoldInsufficient>
+  <PoluxKeeper_ImperialCivic_ReclaimPayCombined>Pay {0} Silver + {1} Gold to keep Civic Center</PoluxKeeper_ImperialCivic_ReclaimPayCombined>
+  <PoluxKeeper_ImperialCivic_ReclaimDecline>Allow the Empire to disassemble the Civic Center</PoluxKeeper_ImperialCivic_ReclaimDecline>
+  <PoluxKeeper_ImperialCivic_BuyoutPaidSilver>{0} silver</PoluxKeeper_ImperialCivic_BuyoutPaidSilver>
+  <PoluxKeeper_ImperialCivic_BuyoutPaidGold>{0} gold</PoluxKeeper_ImperialCivic_BuyoutPaidGold>
+  <PoluxKeeper_ImperialCivic_BuyoutPaidCombined>{0} silver and {1} gold</PoluxKeeper_ImperialCivic_BuyoutPaidCombined>
+  <PoluxKeeper_ImperialCivic_LetterBuyoutTitle>Civic Center Title Purchased</PoluxKeeper_ImperialCivic_LetterBuyoutTitle>
+  <PoluxKeeper_ImperialCivic_LetterBuyoutBody>The Empire has accepted your payment of {0} and transferred permanent ownership of the Civic Center to your colony. Imperial crews will not reclaim it.</PoluxKeeper_ImperialCivic_LetterBuyoutBody>
+  <PoluxKeeper_ImperialCivic_LetterReclaimStartTitle>Imperial Civic Reclamation Underway</PoluxKeeper_ImperialCivic_LetterReclaimStartTitle>
+  <PoluxKeeper_ImperialCivic_LetterReclaimStartBody>With ground pollution eliminated on this map, the Empire has dispatched an engineering crew to disassemble and reclaim the Civic Center completely.</PoluxKeeper_ImperialCivic_LetterReclaimStartBody>
+  <PoluxKeeper_ImperialCivic_DisassemblyCrewArrived>An Imperial reclamation crew ({0} engineers) has arrived to disassemble the Civic Center.</PoluxKeeper_ImperialCivic_DisassemblyCrewArrived>
+  <PoluxKeeper_ImperialCivic_DisassemblyPhase>Disassembling phase: {0}</PoluxKeeper_ImperialCivic_DisassemblyPhase>
+  <PoluxKeeper_ImperialCivic_DisassemblyProgress>Disassembly progress: {0}%</PoluxKeeper_ImperialCivic_DisassemblyProgress>
+  <PoluxKeeper_ImperialCivic_LetterDisassembledTitle>Imperial Civic Center Disassembled</PoluxKeeper_ImperialCivic_LetterDisassembledTitle>
+  <PoluxKeeper_ImperialCivic_LetterDisassembledBody>The Imperial engineering crew has finished disassembling the Civic Center and is now departing the area.</PoluxKeeper_ImperialCivic_LetterDisassembledBody>
 </LanguageData>
