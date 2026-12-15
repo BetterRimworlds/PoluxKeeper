@@ -265,6 +265,54 @@ static class ImperialCivicRulesTests
         Check(!ImperialCivicRules.IsSiteClearForImperialArrival(0, 0, 1),
             "Site with remaining blocking structures is not clear");
 
+        string[] conduitOnly = { ImperialCivicLayoutPlanner.DefHiddenConduit };
+        string[] lampOnly = { ImperialCivicLayoutPlanner.DefWallLamp };
+        string[] doorOnly = { ImperialCivicLayoutPlanner.DefDoor };
+        string[] floorAndDoor =
+        {
+            ImperialCivicLayoutPlanner.DefMetalTile,
+            ImperialCivicLayoutPlanner.DefDoor
+        };
+        string[] generatorOnly = { ImperialCivicLayoutPlanner.DefToxifierGenerator };
+        string[] roofOnly = { ImperialCivicLayoutPlanner.DefRoofConstructed };
+
+        Check(!ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefWall, false, true, conduitOnly),
+            "Mess Hall wall under a hidden conduit stays");
+        Check(!ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefDoor, false, true, conduitOnly),
+            "Mess Hall door under a hidden conduit stays");
+        Check(!ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefDiningChair, false, true, conduitOnly),
+            "Furniture under a hidden conduit stays");
+        Check(ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefWall, true, true, conduitOnly),
+            "Mineable rock on a conduit cell still has to be cleared");
+        Check(ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefWall, false, true, lampOnly),
+            "A wall on a wall-lamp cell has to be cleared");
+        Check(ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefWall, false, true, generatorOnly),
+            "A wall on the toxifier pad has to be cleared");
+        Check(!ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefWall, false, true, doorOnly),
+            "Expansion door replaces an existing wall without a colonist deconstruct");
+        Check(ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefWall, false, false, doorOnly),
+            "Initial placement still clears a wall where a door will be built");
+        Check(ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefWall, false, true, floorAndDoor),
+            "A floor step on a doorway still requires the wall to be cleared");
+        Check(!ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefWall, false, true, roofOnly),
+            "A roof step does not require the wall under it to be cleared");
+        Check(ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefWall, false, true, Array.Empty<string>()),
+            "Reserved footprint with no pending step still requires clearance");
+        Check(!ImperialCivicRules.BuildingDefBlocksSiteClear(
+                ImperialCivicLayoutPlanner.DefHiddenConduit, false, true, lampOnly),
+            "An existing hidden conduit never blocks clearance");
+
         // 8. Zero-pollution Imperial Civic Reclamation & Buyout rules
         Check(ImperialCivicConstants.BuyoutSilverCost == 25000,
             "Buyout silver cost must be 25,000");

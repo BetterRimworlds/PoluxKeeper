@@ -401,6 +401,65 @@ public static class ImperialCivicRules
     }
 
     /// <summary>
+    /// A building, blueprint, or frame on a clearance cell has to go when any pending
+    /// step on that cell cannot be built over it. Hidden conduits are placed under
+    /// existing walls, doors, and furniture, so those stay. Mineable rock does not.
+    /// An empty pending list means the cell is only reserved footprint, and anything
+    /// standing there has to go. An existing hidden conduit never blocks.
+    /// </summary>
+    public static bool BuildingDefBlocksSiteClear(
+        string existingDefName,
+        bool existingIsMineable,
+        bool expansionInProgress,
+        IReadOnlyList<string> pendingStepDefNames)
+    {
+        if (string.IsNullOrEmpty(existingDefName) ||
+            existingDefName == ImperialCivicLayoutPlanner.DefHiddenConduit)
+        {
+            return false;
+        }
+
+        if (pendingStepDefNames == null || pendingStepDefNames.Count == 0)
+            return true;
+
+        for (int i = 0; i < pendingStepDefNames.Count; i++)
+        {
+            if (StepRequiresClearingExisting(
+                    pendingStepDefNames[i],
+                    existingDefName,
+                    existingIsMineable,
+                    expansionInProgress))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool StepRequiresClearingExisting(
+        string stepDefName,
+        string existingDefName,
+        bool existingIsMineable,
+        bool expansionInProgress)
+    {
+        if (stepDefName == ImperialCivicLayoutPlanner.DefHiddenConduit)
+            return existingIsMineable;
+
+        if (stepDefName == ImperialCivicLayoutPlanner.DefRoofConstructed)
+            return false;
+
+        if (expansionInProgress &&
+            stepDefName == ImperialCivicLayoutPlanner.DefDoor &&
+            existingDefName == ImperialCivicLayoutPlanner.DefWall)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Computes the number of Gold units equivalent to the given silver buyout cost.
     /// In vanilla RimWorld (Gold market value = 10), 25,000 silver = 2,500 Gold.
     /// </summary>

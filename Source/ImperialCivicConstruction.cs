@@ -461,6 +461,19 @@ public sealed class CivicBuildStepState : IExposable
     }
 }
 
+public enum CivicSiteClearOrder
+{
+    None = 0,
+    CutPlant,
+    Haul,
+    BlockedItem,
+    Deconstruct,
+    Uninstall,
+    Mine,
+    CancelBlueprint,
+    BlockedStructure,
+}
+
 public sealed class Building_ImperialCivicSite : Building, IThingHolder
 {
     private const int ClaimDurationTicks = 2500;
@@ -565,6 +578,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         {
             state = ImperialConstructionState.AwaitingSiteClear;
             nextActionTick = Find.TickManager.TicksGame;
+            IssueSiteClearOrders();
             Messages.Message(
                 "PoluxKeeper_ImperialCivic_SitePlacedNeedsClear".Translate(),
                 this,
@@ -593,7 +607,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         LoadPlanSteps(plan);
 
         int now = Find.TickManager.TicksGame;
-        if (IsSiteClear())
+        bool siteClear = IsSiteClear();
+        if (siteClear)
         {
             state = ImperialConstructionState.AwaitingSupplies;
             nextActionTick = now + ImperialCivicConstants.InitialDispatchDelayTicks;
@@ -602,14 +617,18 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         {
             state = ImperialConstructionState.AwaitingSiteClear;
             nextActionTick = now;
+            IssueSiteClearOrders();
         }
 
         if (Map != null)
         {
+            string bodyKey = siteClear
+                ? "PoluxKeeper_ImperialCivic_LetterExpansionBody"
+                : "PoluxKeeper_ImperialCivic_LetterExpansionNeedsClear";
             Find.LetterStack.ReceiveLetter(
                 "PoluxKeeper_ImperialCivic_LetterExpansionTitle".Translate(
                     clampedTarget, ImperialCivicConstructionUtility.TierLabel(endTier)),
-                "PoluxKeeper_ImperialCivic_LetterExpansionBody".Translate(
+                bodyKey.Translate(
                     clampedTarget, ImperialCivicConstructionUtility.TierLabel(endTier)),
                 LetterDefOf.PositiveEvent,
                 new LookTargets(Position, Map));
@@ -870,6 +889,10 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                     this,
                     MessageTypeDefOf.PositiveEvent,
                     historical: false);
+            }
+            else
+            {
+                IssueSiteClearOrders();
             }
             return;
         }
@@ -2260,25 +2283,96 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         return cells;
     }
 
-    private bool IsPlannedDoorReplacementCell(IntVec3 c)
+    private static readonly List<string> NoPendingClearSteps = new List<string>();
+
+    private Dictionary<IntVec3, List<string>> PendingClearStepDefs()
     {
-        if (builtUpToTier <= 0 || steps == null)
-            return false;
+        var pending = new Dictionary<IntVec3, List<string>>();
+        if (steps == null)
+            return pending;
+
         for (int i = 0; i < steps.Count; i++)
         {
-            CivicBuildStepState s = steps[i];
-            if (s != null && !s.completed &&
-                s.phase == CivicBuildPhase.Structure &&
-                s.defName == ImperialCivicLayoutPlanner.DefDoor &&
-                StepCell(s) == c)
+            CivicBuildStepState step = steps[i];
+            if (step == null || step.completed || string.IsNullOrEmpty(step.defName))
+                continue;
+
+            List<(int Dx, int Dz)> occupied = ImperialCivicLayoutPlanner.GetOccupiedCells(step.ToBlueprintStep());
+            for (int j = 0; j < occupied.Count; j++)
             {
-                return true;
+                IntVec3 cell = Position + new IntVec3(occupied[j].Dx, 0, occupied[j].Dz);
+                if (!pending.TryGetValue(cell, out List<string> defs))
+                {
+                    defs = new List<string>(2);
+                    pending[cell] = defs;
+                }
+                defs.Add(step.defName);
             }
         }
-        return false;
+
+        return pending;
     }
 
-    public void CountSiteObstructions(out int plants, out int items, out int structures)
+    private CivicSiteClearOrder ClassifyClearance(Thing thing, IReadOnlyList<string> pendingSteps)
+    {
+        if (thing is Plant)
+            return CivicSiteClearOrder.CutPlant;
+
+        if (thing.def.category == ThingCategory.Item && !IsTrackedImperialSupply(thing))
+            return thing.def.EverHaulable ? CivicSiteClearOrder.Haul : CivicSiteClearOrder.BlockedItem;
+
+        if (thing is not Building && thing is not Blueprint && thing is not Frame)
+            return CivicSiteClearOrder.None;
+
+        if (thing is Building && ImperialCivicConstructionUtility.IsIgnoredPlacementBuilding(thing))
+            return CivicSiteClearOrder.None;
+
+        if (builtUpToTier > 0 &&
+            thing is Building_Bed bed &&
+            deployedBedrolls != null &&
+            deployedBedrolls.Contains(bed))
+        {
+            return CivicSiteClearOrder.None;
+        }
+
+        string existingDef = ClearanceDefName(thing);
+        bool mineable = ClearanceIsMineable(thing);
+        if (!ImperialCivicRules.BuildingDefBlocksSiteClear(
+                existingDef, mineable, builtUpToTier > 0, pendingSteps))
+        {
+            return CivicSiteClearOrder.None;
+        }
+
+        if (mineable && thing is not Blueprint && thing is not Frame)
+            return CivicSiteClearOrder.Mine;
+        if (thing is Blueprint)
+            return CivicSiteClearOrder.CancelBlueprint;
+        if (thing.def.Minifiable)
+            return CivicSiteClearOrder.Uninstall;
+        if (thing.def.building != null && !thing.def.building.IsDeconstructible)
+            return CivicSiteClearOrder.BlockedStructure;
+
+        return CivicSiteClearOrder.Deconstruct;
+    }
+
+    private static string ClearanceDefName(Thing thing)
+    {
+        if (thing.def?.entityDefToBuild != null && (thing is Blueprint || thing is Frame))
+            return thing.def.entityDefToBuild.defName;
+        return thing.def?.defName ?? string.Empty;
+    }
+
+    private static bool ClearanceIsMineable(Thing thing)
+    {
+        if (thing is Blueprint || thing is Frame)
+        {
+            ThingDef built = thing.def?.entityDefToBuild as ThingDef;
+            return built != null && built.mineable;
+        }
+        return thing.def != null && thing.def.mineable;
+    }
+
+    private void ScanSiteClearance(bool issueOrders, out int plants, out int items, out int structures)
     {
         plants = 0;
         items = 0;
@@ -2290,43 +2384,126 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         if (cellsToCheck == null)
             return;
 
+        Dictionary<IntVec3, List<string>> pendingByCell = PendingClearStepDefs();
         var counted = new HashSet<Thing>();
+        List<Thing> blueprintsToCancel = null;
         for (int i = 0; i < cellsToCheck.Count; i++)
         {
-            IntVec3 c = cellsToCheck[i];
-            if (!c.InBounds(Map))
+            IntVec3 cell = cellsToCheck[i];
+            if (!cell.InBounds(Map))
                 continue;
-            bool allowExistingWall = IsPlannedDoorReplacementCell(c);
-            List<Thing> things = c.GetThingList(Map);
+
+            if (!pendingByCell.TryGetValue(cell, out List<string> pendingSteps))
+                pendingSteps = NoPendingClearSteps;
+
+            List<Thing> things = cell.GetThingList(Map);
             for (int j = 0; j < things.Count; j++)
             {
-                Thing t = things[j];
-                if (t == null || t == this || t.Destroyed || !t.Spawned || !counted.Add(t))
+                Thing thing = things[j];
+                if (thing == null || thing == this || thing.Destroyed || !thing.Spawned || !counted.Add(thing))
                     continue;
 
-                if (t is Plant)
+                CivicSiteClearOrder order = ClassifyClearance(thing, pendingSteps);
+                switch (order)
                 {
-                    plants++;
-                }
-                else if (t.def.category == ThingCategory.Item && !IsTrackedImperialSupply(t))
-                {
-                    items++;
-                }
-                else if (t is Building || t is Blueprint || t is Frame)
-                {
-                    if (t is Building && ImperialCivicConstructionUtility.IsIgnoredPlacementBuilding(t))
-                    {
+                    case CivicSiteClearOrder.CutPlant:
+                        plants++;
+                        break;
+                    case CivicSiteClearOrder.Haul:
+                    case CivicSiteClearOrder.BlockedItem:
+                        items++;
+                        break;
+                    case CivicSiteClearOrder.Deconstruct:
+                    case CivicSiteClearOrder.Uninstall:
+                    case CivicSiteClearOrder.Mine:
+                    case CivicSiteClearOrder.CancelBlueprint:
+                    case CivicSiteClearOrder.BlockedStructure:
+                        structures++;
+                        break;
+                    default:
                         continue;
-                    }
-                    if (builtUpToTier > 0 && t.def != null &&
-                        ((allowExistingWall && t.def.defName == ImperialCivicLayoutPlanner.DefWall) ||
-                         (t is Building_Bed bed && deployedBedrolls != null && deployedBedrolls.Contains(bed))))
-                    {
-                        continue;
-                    }
-                    structures++;
+                }
+
+                if (!issueOrders)
+                    continue;
+
+                if (order == CivicSiteClearOrder.CancelBlueprint)
+                {
+                    blueprintsToCancel ??= new List<Thing>();
+                    blueprintsToCancel.Add(thing);
+                }
+                else
+                {
+                    ApplyClearOrder(thing, cell, order);
                 }
             }
+        }
+
+        if (blueprintsToCancel == null)
+            return;
+
+        for (int i = 0; i < blueprintsToCancel.Count; i++)
+        {
+            Thing blueprint = blueprintsToCancel[i];
+            if (blueprint != null && !blueprint.Destroyed)
+                blueprint.Destroy(DestroyMode.Cancel);
+        }
+    }
+
+    public void CountSiteObstructions(out int plants, out int items, out int structures)
+    {
+        ScanSiteClearance(issueOrders: false, out plants, out items, out structures);
+    }
+
+    private void IssueSiteClearOrders()
+    {
+        ScanSiteClearance(issueOrders: true, out _, out _, out _);
+    }
+
+    private void ApplyClearOrder(Thing thing, IntVec3 cell, CivicSiteClearOrder order)
+    {
+        if (order == CivicSiteClearOrder.CancelBlueprint)
+        {
+            if (!thing.Destroyed)
+                thing.Destroy(DestroyMode.Cancel);
+            return;
+        }
+
+        DesignationDef designation = ClearOrderDesignation(order);
+        if (designation == null || Map?.designationManager == null)
+            return;
+
+        if (Faction.OfPlayer != null && thing.IsForbidden(Faction.OfPlayer))
+            thing.SetForbidden(false, false);
+
+        DesignationManager designations = Map.designationManager;
+        if (order == CivicSiteClearOrder.Mine)
+        {
+            if (designations.DesignationAt(cell, designation) == null)
+                designations.AddDesignation(new Designation(cell, designation));
+            return;
+        }
+
+        if (designations.DesignationOn(thing, designation) == null)
+            designations.AddDesignation(new Designation(thing, designation));
+    }
+
+    private static DesignationDef ClearOrderDesignation(CivicSiteClearOrder order)
+    {
+        switch (order)
+        {
+            case CivicSiteClearOrder.CutPlant:
+                return DesignationDefOf.CutPlant;
+            case CivicSiteClearOrder.Haul:
+                return DesignationDefOf.Haul;
+            case CivicSiteClearOrder.Deconstruct:
+                return DesignationDefOf.Deconstruct;
+            case CivicSiteClearOrder.Uninstall:
+                return DesignationDefOf.Uninstall;
+            case CivicSiteClearOrder.Mine:
+                return DesignationDefOf.Mine;
+            default:
+                return null;
         }
     }
 
