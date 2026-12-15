@@ -122,6 +122,7 @@
   <PoluxKeeper_ImperialCivic_SiteNextTier>Next expansion: Tier {0} ({1}) at {2} wastepacks shipped.</PoluxKeeper_ImperialCivic_SiteNextTier>
   <PoluxKeeper_ImperialCivic_LetterExpansionTitle>Civic Center Expansion: Tier {0} ({1})</PoluxKeeper_ImperialCivic_LetterExpansionTitle>
   <PoluxKeeper_ImperialCivic_LetterExpansionBody>Your settlement has reached the pollution-removal milestone for Civic Center Tier {0} ({1})! An Imperial engineering crew and supplies are being dispatched to expand your Civic Center.</PoluxKeeper_ImperialCivic_LetterExpansionBody>
+  <PoluxKeeper_ImperialCivic_LetterExpansionNeedsClear>Your settlement has reached the pollution-removal milestone for Civic Center Tier {0} ({1}). Colonists have been ordered to clear plants, rock, items, and blocking structures from the expansion. Imperial supplies and engineers will arrive once that ground is clear.</PoluxKeeper_ImperialCivic_LetterExpansionNeedsClear>
   <PoluxKeeper_ImperialCivic_LetterTierCompleteTitle>Civic Center Tier {0} Complete ({1})</PoluxKeeper_ImperialCivic_LetterTierCompleteTitle>
   <PoluxKeeper_ImperialCivic_LetterTierCompleteBody>The Imperial engineering crew has finished Civic Center Tier {0} ({1}) and is now departing.\n\nKeep shipping toxic wastepacks to unlock Tier {2} ({3}) at {4} cumulative wastepacks shipped.</PoluxKeeper_ImperialCivic_LetterTierCompleteBody>
   <PoluxKeeper_ImperialCivic_CancelGizmo>Cancel &amp; refund charter</PoluxKeeper_ImperialCivic_CancelGizmo>
@@ -130,13 +131,13 @@
   <PoluxKeeper_ImperialCivic_ActivePhase>Current phase: {0}</PoluxKeeper_ImperialCivic_ActivePhase>
   <PoluxKeeper_ImperialCivic_PhaseHauling>Hauling supplies</PoluxKeeper_ImperialCivic_PhaseHauling>
   <PoluxKeeper_ImperialCivic_Materials>Imperial materials delivered: {0}/{1} steel, {2}/{3} cloth, {4}/{5} devilstrand, {6}/{7} wood, {8}/{9} components</PoluxKeeper_ImperialCivic_Materials>
-  <PoluxKeeper_ImperialCivic_SiteClearRequired>SITE MUST BE CLEARED FIRST: Colonists must clear all plants, stone chunks, and items from the marked area before Imperial supplies and engineers will arrive.</PoluxKeeper_ImperialCivic_SiteClearRequired>
+  <PoluxKeeper_ImperialCivic_SiteClearRequired>SITE MUST BE CLEARED FIRST: Colonists have been ordered to clear plants, rock, stone chunks, items, and blocking structures from the marked area. Imperial supplies and engineers arrive once that ground is clear.</PoluxKeeper_ImperialCivic_SiteClearRequired>
   <PoluxKeeper_ImperialCivic_SiteClearRemaining>Remaining to clear: {0}</PoluxKeeper_ImperialCivic_SiteClearRemaining>
   <PoluxKeeper_ImperialCivic_SiteClearPlants>{0} plants</PoluxKeeper_ImperialCivic_SiteClearPlants>
   <PoluxKeeper_ImperialCivic_SiteClearItems>{0} stone chunks/items</PoluxKeeper_ImperialCivic_SiteClearItems>
   <PoluxKeeper_ImperialCivic_SiteClearStructures>{0} structures</PoluxKeeper_ImperialCivic_SiteClearStructures>
   <PoluxKeeper_ImperialCivic_SitePlaced>Imperial Civic Grant site established. Supplies, 4 engineers, and 6 Master Craftsmen are inbound.</PoluxKeeper_ImperialCivic_SitePlaced>
-  <PoluxKeeper_ImperialCivic_SitePlacedNeedsClear>Imperial Civic Grant site marked. Colonists must clear all plants, stone chunks, and items from the site before Imperial engineers will arrive.</PoluxKeeper_ImperialCivic_SitePlacedNeedsClear>
+  <PoluxKeeper_ImperialCivic_SitePlacedNeedsClear>Imperial Civic Grant site marked. Colonists have been ordered to clear plants, rock, stone chunks, items, and blocking structures before Imperial engineers will arrive.</PoluxKeeper_ImperialCivic_SitePlacedNeedsClear>
   <PoluxKeeper_ImperialCivic_SiteCleared>Imperial Civic Grant site cleared! Supplies, 4 engineers, and 6 Master Craftsmen are now inbound.</PoluxKeeper_ImperialCivic_SiteCleared>
   <PoluxKeeper_ImperialCivic_CrewArrived>An Imperial civic engineering crew ({0} workers, including Level 20 Master Craftsmen) has arrived to build your Civic Center.</PoluxKeeper_ImperialCivic_CrewArrived>
   <PoluxKeeper_ImperialCivic_SiteCancelled>Imperial civic construction cancelled. The Civic Charter has been refunded at the site.</PoluxKeeper_ImperialCivic_SiteCancelled>
