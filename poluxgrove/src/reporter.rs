@@ -65,10 +65,13 @@ pub fn write_text(saves: &[SaveStats], options: &Options) {
         }
 
         if options.only_map.is_none() {
-            for map in &save.abandoned_maps {
-                if map.ground_percent() >= options.min_pollution {
-                    write_abandoned(map, use_color);
-                }
+            let abandoned: Vec<&AbandonedMap> = save
+                .abandoned_maps
+                .iter()
+                .filter(|m| m.ground_percent() >= options.min_pollution)
+                .collect();
+            if !abandoned.is_empty() {
+                write_abandoned_section(&abandoned, use_color);
             }
         }
 
@@ -242,52 +245,142 @@ fn format_biome(biome: &str, original_biome: Option<&str>) -> String {
     }
 }
 
-fn write_abandoned(map: &AbandonedMap, use_color: bool) {
-    let mut title = format!(
-        "Abandoned map · uniqueID {} · {}×{}",
-        map.unique_id, map.size_x, map.size_z
-    );
-    let biome_display = format_biome(&map.biome, map.original_biome.as_deref());
-    if !biome_display.is_empty() {
-        title.push_str(" · ");
-        title.push_str(&biome_display);
-    }
-    if map.tile >= 0 {
-        title.push_str(&format!(" · tile {}", map.tile));
-    }
-
+fn write_abandoned_section(maps: &[&AbandonedMap], use_color: bool) {
     println!();
-    println!("{}", paint(&title, "1;33", use_color));
+    println!("{}", paint("Abandoned maps", "1;33", use_color));
+    println!();
+    for line in abandoned_table_lines(maps) {
+        println!("{line}");
+    }
+}
 
-    let total = map.total_cells();
-    let at_gen = if map.at_gen_percent() >= 0.0 {
-        format!(
-            "{}%  ({} cells)",
-            format_n(map.at_gen_percent(), 1),
-            format_n(map.pollution_at_gen, 0)
-        )
+fn abandoned_table_lines(maps: &[&AbandonedMap]) -> Vec<String> {
+    const HEADERS: &[&str] = &[
+        "Index",
+        "Tile ID",
+        "Time Settled",
+        "Initial Pollution %",
+        "Removed Pollution % (Net)",
+        "Fertile %",
+        "Rich Soil %",
+        "Soft %",
+        "Original Biome",
+        "Current Biome",
+    ];
+    let rows: Vec<Vec<String>> = maps.iter().map(|map| abandoned_row(map)).collect();
+    format_markdown_table(HEADERS, &rows)
+}
+
+fn abandoned_row(map: &AbandonedMap) -> Vec<String> {
+    let tile_id = if map.tile >= 0 {
+        map.tile.to_string()
     } else {
         "n/a".to_string()
     };
-    println!(
-        "  Ground pollution  {}%  ({} / {} cells)    at generation {}    net removed {}",
-        format_n(map.ground_percent(), 1),
-        format_n(map.pollution_now as f64, 0),
-        format_n(total as f64, 0),
-        at_gen,
-        format_n(map.net_removed() as f64, 0)
-    );
-
-    if let Some(greening) = &map.greening {
-        write_greening_parts(
-            &greening.at_gen,
-            &greening.now,
-            greening.growable_gained,
-            total,
-        );
+    let time_settled = map
+        .settled_days()
+        .map(|days| format_duration_compact(days, 1))
+        .unwrap_or_else(|| "n/a".to_string());
+    let initial_pollution = if map.at_gen_percent() >= 0.0 {
+        format!("{}%", format_n(map.at_gen_percent(), 1))
     } else {
-        println!("  Terrain           not recorded for this map");
+        "n/a".to_string()
+    };
+    let removed_pollution = match map.cumulative_removed {
+        Some(removed) => format!("{}%", format_n(removed * 100.0, 1)),
+        None if map.tile >= 0 => "0.0%".to_string(),
+        None => "n/a".to_string(),
+    };
+
+    let total = map.total_cells();
+    let (fertile, rich_soil, soft) = match &map.greening {
+        Some(greening) => {
+            let gen = &greening.at_gen;
+            let now = &greening.now;
+            (
+                format_transition(
+                    gen.percent(gen.soil + gen.rich_soil + gen.mossy + gen.marshy, total),
+                    now.percent(now.soil + now.rich_soil + now.mossy + now.marshy, total),
+                ),
+                format_transition(
+                    gen.percent(gen.rich_soil, total),
+                    now.percent(now.rich_soil, total),
+                ),
+                format_transition(
+                    gen.percent(gen.soft_sand + gen.mud + gen.marshy, total),
+                    now.percent(now.soft_sand + now.mud + now.marshy, total),
+                ),
+            )
+        }
+        None => ("n/a".to_string(), "n/a".to_string(), "n/a".to_string()),
+    };
+
+    let original_biome = map
+        .original_biome
+        .as_deref()
+        .filter(|biome| !biome.is_empty())
+        .unwrap_or(&map.biome);
+    let original_biome = if original_biome.is_empty() {
+        "n/a".to_string()
+    } else {
+        original_biome.to_string()
+    };
+    let current_biome = if map.biome.is_empty() {
+        "n/a".to_string()
+    } else {
+        map.biome.clone()
+    };
+
+    vec![
+        map.unique_id.to_string(),
+        tile_id,
+        time_settled,
+        initial_pollution,
+        removed_pollution,
+        fertile,
+        rich_soil,
+        soft,
+        original_biome,
+        current_biome,
+    ]
+}
+
+fn format_transition(before: f64, after: f64) -> String {
+    format!("{} → {}", percent(before), percent(after))
+}
+
+fn format_markdown_table(headers: &[&str], rows: &[Vec<String>]) -> Vec<String> {
+    let mut widths: Vec<usize> = headers.iter().map(|h| h.chars().count()).collect();
+    for row in rows {
+        for (idx, cell) in row.iter().enumerate() {
+            if idx < widths.len() {
+                widths[idx] = widths[idx].max(cell.chars().count());
+            }
+        }
     }
+
+    let format_row = |cells: &[String]| -> String {
+        let padded: Vec<String> = cells
+            .iter()
+            .enumerate()
+            .map(|(i, cell)| {
+                let len = cell.chars().count();
+                let pad = widths[i].saturating_sub(len);
+                format!("{cell}{}", " ".repeat(pad))
+            })
+            .collect();
+        format!("| {} |", padded.join(" | "))
+    };
+
+    let mut lines = Vec::with_capacity(rows.len() + 2);
+    let header_cells: Vec<String> = headers.iter().map(|h| (*h).to_string()).collect();
+    lines.push(format_row(&header_cells));
+    let sep_cells: Vec<String> = widths.iter().map(|w| "-".repeat(*w)).collect();
+    lines.push(format_row(&sep_cells));
+    for row in rows {
+        lines.push(format_row(row));
+    }
+    lines
 }
 
 fn terrain_line(gen: &TerrainMix, now: &TerrainMix, total: i32) -> String {
@@ -348,6 +441,89 @@ mod terrain_tests {
             "Fertile 13.0% → 37.0% (Rich Soil 1.0% → 5.0%) · Soft Ground 22.0% → 22.0%");
         assert_eq!(terrain_line(&original, &now, 0),
             "Fertile 0.0% → 0.0% (Rich Soil 0.0% → 0.0%) · Soft Ground 0.0% → 0.0%");
+    }
+
+    #[test]
+    fn formats_abandoned_maps_as_markdown_table() {
+        let original = TerrainMix {
+            sand: 70, soft_sand: 10, gravel: 0, rock: 0,
+            soil: 5, rich_soil: 1, mossy: 2, mud: 7, marshy: 5, other: 0,
+        };
+        let now = TerrainMix { soil: 25, rich_soil: 5, sand: 46, ..original };
+        let full = AbandonedMap {
+            unique_id: 12,
+            tile: 26607,
+            layer_id: 0,
+            size_x: 10,
+            size_z: 10,
+            biome: "AridShrubland".to_string(),
+            original_biome: Some("Desert".to_string()),
+            hilliness: "Flat".to_string(),
+            generation_tick: 60_000,
+            removed_tick: 60_000 + 3_900_000, // 65.0 days = 1y 0q 5.0d
+            pollution_at_gen: 80.0,
+            pollution_now: 10,
+            cumulative_removed: Some(3.047),
+            greening: Some(crate::save::AbandonedGreening {
+                at_gen: original,
+                now,
+                growable_gained: 24,
+                rich_gained: 4,
+                soil_gained: 20,
+                natural_cells: 100,
+                natural_matched: 100,
+            }),
+        };
+        let legacy = AbandonedMap {
+            unique_id: 4,
+            tile: 999,
+            layer_id: 0,
+            size_x: 10,
+            size_z: 10,
+            biome: "Desert".to_string(),
+            original_biome: None,
+            hilliness: "Flat".to_string(),
+            generation_tick: -1,
+            removed_tick: -1,
+            pollution_at_gen: -1.0,
+            pollution_now: 0,
+            cumulative_removed: None,
+            greening: None,
+        };
+
+        let lines = abandoned_table_lines(&[&full, &legacy]);
+        assert_eq!(lines.len(), 4);
+        assert!(lines[0].starts_with("| Index | Tile ID | Time Settled | Initial Pollution % | Removed Pollution % (Net) | Fertile %"));
+        assert!(lines[0].ends_with("| Original Biome | Current Biome |"));
+        assert!(lines[1].starts_with("| ---"));
+
+        let row1: Vec<&str> = lines[2].split('|').map(str::trim).filter(|s| !s.is_empty()).collect();
+        assert_eq!(row1, vec![
+            "12",
+            "26607",
+            "1y 5.0d",
+            "80.0%",
+            "304.7%",
+            "13.0% → 37.0%",
+            "1.0% → 5.0%",
+            "22.0% → 22.0%",
+            "Desert",
+            "AridShrubland",
+        ]);
+
+        let row2: Vec<&str> = lines[3].split('|').map(str::trim).filter(|s| !s.is_empty()).collect();
+        assert_eq!(row2, vec![
+            "4",
+            "999",
+            "n/a",
+            "n/a",
+            "0.0%",
+            "n/a",
+            "n/a",
+            "n/a",
+            "Desert",
+            "Desert",
+        ]);
     }
 }
 
@@ -798,6 +974,14 @@ fn abandoned_json(m: &AbandonedMap) -> Value {
         }
     }
 
+    if m.settled_days().is_some() {
+        item.insert("generationTick".into(), Value::from(m.generation_tick));
+        item.insert("removedTick".into(), Value::from(m.removed_tick));
+        if let Some(days) = m.settled_days() {
+            item.insert("settledDays".into(), rounded(days, 2));
+        }
+    }
+
     let total = m.total_cells();
     let mut pollution = Map::new();
     pollution.insert("cells".into(), Value::from(m.pollution_now));
@@ -808,6 +992,9 @@ fn abandoned_json(m: &AbandonedMap) -> Value {
         pollution.insert("atGenerationPercent".into(), rounded(m.at_gen_percent(), 2));
     }
     pollution.insert("netRemoved".into(), Value::from(m.net_removed()));
+    if let Some(removed) = m.cumulative_removed {
+        pollution.insert("cumulativeRemovedPercent".into(), rounded(removed * 100.0, 2));
+    }
     item.insert("pollution".into(), Value::Object(pollution));
 
     if let Some(greening) = &m.greening {
