@@ -2707,7 +2707,22 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                         quality.SetQuality(q, ArtGenerationContext.Colony);
                     }
 
-                    GenSpawn.Spawn(built, cell, Map, new Rot4(step.rotationByte), WipeMode.Vanish);
+                    Rot4 rot = new Rot4(step.rotationByte);
+                    IntVec3 spawnCell = cell;
+                    if (def.building != null && def.building.isAttachment &&
+                        !TryResolveAttachmentCell(cell, rot, out spawnCell))
+                    {
+                        // Spawning it anyway makes PowerConnectionMaker null-ref on the
+                        // missing wall and Map.MapUpdate dies every frame (black map).
+                        built.Destroy(DestroyMode.Cancel);
+                        Log.Warning(
+                            "[PoluxKeeper] Skipped " + def.defName + " at " + cell +
+                            ": nothing there can hold a wall attachment.");
+                    }
+                    else
+                    {
+                        GenSpawn.Spawn(built, spawnCell, Map, rot, WipeMode.Vanish);
+                    }
 
                     if (built is Building_Bookcase bookcase)
                     {
@@ -2720,6 +2735,41 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         if (AreAllStepsCompleted())
             CompleteCompound();
+    }
+
+    private bool TryResolveAttachmentCell(IntVec3 preferred, Rot4 rot, out IntVec3 cell)
+    {
+        foreach ((int x, int z) in ImperialCivicRules.AttachmentSpawnCandidates(
+                     preferred.x, preferred.z, rot.AsInt))
+        {
+            IntVec3 candidate = new IntVec3(x, 0, z);
+            if (WallAttachmentSupported(candidate, rot))
+            {
+                cell = candidate;
+                return true;
+            }
+        }
+
+        cell = preferred;
+        return false;
+    }
+
+    private bool WallAttachmentSupported(IntVec3 cell, Rot4 rot)
+    {
+        if (Map == null || !cell.InBounds(Map) || !cell.Standable(Map))
+            return false;
+
+        List<Thing> things = cell.GetThingList(Map);
+        for (int i = 0; i < things.Count; i++)
+        {
+            Thing thing = things[i];
+            if (thing?.def?.building == null)
+                continue;
+            if (thing.def.building.isAttachment || thing.def.IsEdifice())
+                return false;
+        }
+
+        return GenConstruct.GetWallAttachedTo(cell, rot, Map) != null;
     }
 
     private static void StockBookcaseWithNovels(Building_Bookcase bookcase)
