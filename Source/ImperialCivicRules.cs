@@ -460,6 +460,50 @@ public static class ImperialCivicRules
     }
 
     /// <summary>
+    /// Cells to try when placing a wall attachment, preferred cell first.
+    /// Later cells slide along the wall (perpendicular to the attachment's facing)
+    /// so a door cut into the planned wall does not leave the lamp with nothing to mount on.
+    /// </summary>
+    public static IEnumerable<(int X, int Z)> AttachmentSpawnCandidates(
+        int originX,
+        int originZ,
+        int rotationSteps90,
+        int maxSlide = 4)
+    {
+        yield return (originX, originZ);
+        AttachmentSlide(rotationSteps90, out int slideX, out int slideZ);
+        int limit = maxSlide < 0 ? 0 : maxSlide;
+        for (int dist = 1; dist <= limit; dist++)
+        {
+            yield return (originX + slideX * dist, originZ + slideZ * dist);
+            yield return (originX - slideX * dist, originZ - slideZ * dist);
+        }
+    }
+
+    public static void AttachmentSlide(int rotationSteps90, out int slideX, out int slideZ)
+    {
+        switch (ImperialCivicLayoutPlanner.NormalizeRotation(rotationSteps90))
+        {
+            case 1: // facing east, wall is +x, slide along z
+                slideX = 0;
+                slideZ = -1;
+                return;
+            case 2: // facing south, wall is -z, slide along x
+                slideX = -1;
+                slideZ = 0;
+                return;
+            case 3: // facing west, wall is -x, slide along z
+                slideX = 0;
+                slideZ = 1;
+                return;
+            default: // facing north, wall is +z, slide along x
+                slideX = 1;
+                slideZ = 0;
+                return;
+        }
+    }
+
+    /// <summary>
     /// Computes the number of Gold units equivalent to the given silver buyout cost.
     /// In vanilla RimWorld (Gold market value = 10), 25,000 silver = 2,500 Gold.
     /// </summary>

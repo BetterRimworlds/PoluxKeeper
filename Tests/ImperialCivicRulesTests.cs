@@ -313,6 +313,17 @@ static class ImperialCivicRulesTests
                 ImperialCivicLayoutPlanner.DefHiddenConduit, false, true, lampOnly),
             "An existing hidden conduit never blocks clearance");
 
+        // A lamp that faces a door (player cut one into the mess-hall wall) must
+        // slide along that wall instead of spawning with nothing to mount on.
+        var eastFacing = new List<(int X, int Z)>(
+            ImperialCivicRules.AttachmentSpawnCandidates(69, 114, rotationSteps90: 1, maxSlide: 2));
+        Check(eastFacing.Count == 5, "East-facing attachment tries the planned cell plus two slides each way");
+        Check(eastFacing[0].X == 69 && eastFacing[0].Z == 114, "First attachment candidate is the planned cell");
+        Check(eastFacing[1].X == 69 && eastFacing[1].Z == 113, "East-facing lamp slides south along the wall");
+        Check(eastFacing[2].X == 69 && eastFacing[2].Z == 115, "East-facing lamp slides north along the wall");
+        ImperialCivicRules.AttachmentSlide(0, out int northSlideX, out int northSlideZ);
+        Check(northSlideX == 1 && northSlideZ == 0, "North-facing lamp slides along x");
+
         // 8. Zero-pollution Imperial Civic Reclamation & Buyout rules
         Check(ImperialCivicConstants.BuyoutSilverCost == 25000,
             "Buyout silver cost must be 25,000");
