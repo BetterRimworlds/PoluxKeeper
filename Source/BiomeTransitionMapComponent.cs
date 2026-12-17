@@ -290,6 +290,10 @@ public sealed class BiomeTransitionMapComponent : MapComponent
                 if (ground == null)
                     continue;
 
+                bool isMountain = PoluxFertilizerSpread.IsMountainCell(map, cell, ground);
+                if (isMountain)
+                    continue;
+
                 if (!fertilizerTerrain &&
                     BiomeProgressionRules.TerrainShowsFertilizerWork(biomeDefName, ground.defName))
                 {
@@ -304,6 +308,7 @@ public sealed class BiomeTransitionMapComponent : MapComponent
                     ground.isFoundation,
                     ground.IsFloor,
                     PoluxFertilizerSpread.HasMineableRock(map, cell),
+                    isMountain,
                     out bool counts);
 
                 if (!counts)

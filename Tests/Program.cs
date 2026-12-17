@@ -581,6 +581,10 @@ BiomeMealRewardRulesTests.Run();
         "Mineable rock excluded from land count");
     Assert(BiomeProgressionRules.TerrainGroundScore("WoodPlankFloor", 0f, false, false, false, true, false, out bool cFloor) == 0.0 && !cFloor,
         "Artificial floor without natural under-terrain excluded");
+    Assert(BiomeProgressionRules.TerrainGroundScore("Granite_Rough", 0f, false, false, false, false, false, isMountain: true, out bool cMountain) == 0.0 && !cMountain,
+        "Mountain tile excluded from ground cover");
+    Assert(BiomeProgressionRules.TerrainGroundScore("SoilRich", 1.4f, true, false, false, false, false, isMountain: true, out bool cMountainRich) == 0.0 && !cMountainRich,
+        "Roofed mountain tile excluded from ground cover even when rich");
 
     // 2. Requires terraformer activity before changing any biome
     Assert(BiomeProgressionRules.EvaluateTargetBiome("ExtremeDesert", 20f, 0.95, 0.0, false) == null,

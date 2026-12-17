@@ -31,6 +31,8 @@ static class EcoQuestRulesTests
         Assert(EcoQuestRules.TerrainStepIndex("Riverbank", 1.4f, true, false, false, false, false, out bool cRiver) == 6 && cRiver, "Riverbank -> 6");
         Assert(EcoQuestRules.TerrainStepIndex("WaterShallow", 0f, true, true, false, false, false, out bool cWater) == 0 && !cWater, "Water excluded");
         Assert(EcoQuestRules.TerrainStepIndex("Soil", 1.0f, true, false, false, false, true, out bool cRock) == 0 && !cRock, "Mineable rock excluded");
+        Assert(EcoQuestRules.TerrainStepIndex("Granite_Rough", 0f, false, false, false, false, false, isMountain: true, out bool cMountain) == 0 && !cMountain, "Mountain tile excluded");
+        Assert(EcoQuestRules.TerrainStepIndex("SoilRich", 1.4f, true, false, false, false, false, isMountain: true, out bool cMountainRich) == 0 && !cMountainRich, "Roofed mountain tile excluded even when rich");
 
         // 2. Untouched baselines on any biome are 0.0% (zero false positives)
         long extremeDesertGen = EcoQuestRules.RemainingStepsFromCounts(0, 60000, 0, 0, 0, 0, 0, 0, 0, 0); // 300,000 steps

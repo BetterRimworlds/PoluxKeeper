@@ -244,6 +244,7 @@ public sealed class EcoQuestMapComponent : MapComponent
                 bool hasRock = PoluxFertilizerSpread.HasMineableRock(map, cell);
                 bool isFoundation = ground.isFoundation;
                 bool isFloor = ground.IsFloor;
+                bool isMountain = PoluxFertilizerSpread.IsMountainCell(map, cell, ground);
 
                 int stepIdx = EcoQuestRules.TerrainStepIndex(
                     ground.defName,
@@ -253,6 +254,7 @@ public sealed class EcoQuestMapComponent : MapComponent
                     isFoundation,
                     isFloor,
                     hasRock,
+                    isMountain,
                     out bool countsTowardLand);
 
                 if (!countsTowardLand)
@@ -269,6 +271,7 @@ public sealed class EcoQuestMapComponent : MapComponent
                     isFoundation,
                     isFloor,
                     hasRock,
+                    isMountain,
                     out _);
                 scoreSum += cellScore;
 
@@ -321,7 +324,15 @@ public sealed class EcoQuestMapComponent : MapComponent
                         hilliness,
                         generationBiome,
                         index => AbandonedMapStats.Classify(
-                            PoluxFertilizerSpread.GroundAt(map, new IntVec3(index % sizeX, 0, index / sizeX))));
+                            PoluxFertilizerSpread.GroundAt(map, new IntVec3(index % sizeX, 0, index / sizeX))),
+                        index =>
+                        {
+                            IntVec3 cell = new IntVec3(index % sizeX, 0, index / sizeX);
+                            return PoluxFertilizerSpread.IsMountainCell(
+                                map,
+                                cell,
+                                PoluxFertilizerSpread.GroundAt(map, cell));
+                        });
                 }
                 catch (Exception ex)
                 {

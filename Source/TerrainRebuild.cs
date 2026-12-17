@@ -143,7 +143,8 @@ public static class TerrainRebuild
         int sizeZ,
         byte hilliness,
         string biome,
-        Func<int, TerrainSurface> currentAt)
+        Func<int, TerrainSurface> currentAt,
+        Func<int, bool> ignoreCell = null)
     {
         if (sizeX <= 0 || sizeZ <= 0 || currentAt == null)
         {
@@ -183,6 +184,9 @@ public static class TerrainRebuild
 
         for (int index = 0; index < count; index++)
         {
+            if (ignoreCell != null && ignoreCell(index))
+                continue;
+
             TerrainSurface gen = generated[index];
             TerrainSurface cur = currentAt(index);
 
