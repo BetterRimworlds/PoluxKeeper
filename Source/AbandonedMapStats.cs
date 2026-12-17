@@ -73,6 +73,8 @@ public sealed class AbandonedMapStats : IExposable
     public string biome = "";
     public string originalBiome = "";
     public string hilliness = "";
+    public int generationTick = -1;
+    public int removedTick = -1;
 
     public string GenerationBiome =>
         !string.IsNullOrEmpty(originalBiome) ? originalBiome : biome;
@@ -101,6 +103,8 @@ public sealed class AbandonedMapStats : IExposable
         Scribe_Values.Look(ref biome, "biome", "");
         Scribe_Values.Look(ref originalBiome, "originalBiome", "");
         Scribe_Values.Look(ref hilliness, "hilliness", "");
+        Scribe_Values.Look(ref generationTick, "generationTick", -1);
+        Scribe_Values.Look(ref removedTick, "removedTick", -1);
         Scribe_Values.Look(ref pollutionAtGen, "pollutionAtGen", -1f);
         Scribe_Values.Look(ref pollutionNow, "pollutionNow", -1);
         Scribe_Values.Look(ref terrainKnown, "terrainKnown", false);
@@ -141,6 +145,8 @@ public sealed class AbandonedMapStats : IExposable
             sizeZ = map.Size.z,
             biome = currentBiome,
             originalBiome = original,
+            generationTick = map.generationTick,
+            removedTick = Find.TickManager?.TicksGame ?? -1,
             pollutionAtGen = pollutionAtGen,
             pollutionNow = map.pollutionGrid.TotalPollution
         };
