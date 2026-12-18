@@ -125,7 +125,7 @@ public sealed class AbandonedMapStats : IExposable
         }
     }
 
-    public static AbandonedMapStats Capture(Map map, float pollutionAtGen)
+    public static AbandonedMapStats Capture(Map map, float pollutionAtGen, bool isRemoval = false)
     {
         if (map?.pollutionGrid == null || map.TileInfo == null)
             return null;
@@ -146,7 +146,7 @@ public sealed class AbandonedMapStats : IExposable
             biome = currentBiome,
             originalBiome = original,
             generationTick = map.generationTick,
-            removedTick = Find.TickManager?.TicksGame ?? -1,
+            removedTick = isRemoval ? (Find.TickManager?.TicksGame ?? -1) : -1,
             pollutionAtGen = pollutionAtGen,
             pollutionNow = map.pollutionGrid.TotalPollution
         };

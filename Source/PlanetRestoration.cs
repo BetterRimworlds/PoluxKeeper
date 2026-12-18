@@ -349,7 +349,7 @@ public sealed class RestorationMapComponent : MapComponent
         try
         {
             Find.World?.GetComponent<PlanetRestoration>()
-                ?.RecordSnapshot(CaptureStats());
+                ?.RecordSnapshot(CaptureStats(isRemoval: false));
         }
         catch (Exception ex)
         {
@@ -363,7 +363,7 @@ public sealed class RestorationMapComponent : MapComponent
         try
         {
             Find.World?.GetComponent<PlanetRestoration>()
-                ?.RecordAbandonedMap(CaptureStats());
+                ?.RecordAbandonedMap(CaptureStats(isRemoval: true));
         }
         catch (Exception ex)
         {
@@ -372,10 +372,10 @@ public sealed class RestorationMapComponent : MapComponent
         }
     }
 
-    private AbandonedMapStats CaptureStats()
+    private AbandonedMapStats CaptureStats(bool isRemoval)
     {
         float atGen = atGenCells >= 0 ? atGenCells : ReadPollutionAtGen(map);
-        return AbandonedMapStats.Capture(map, atGen);
+        return AbandonedMapStats.Capture(map, atGen, isRemoval);
     }
 
     // PollutionInfo keeps this private, and only an old colony needs the

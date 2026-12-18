@@ -403,7 +403,7 @@ the installation, commission it, and depart the map.
 ### Passenger shuttles
 
 The Imperial passenger shuttle service now lives in the separate
-[ImperialShuttle](https://github.com/BetterRimworlds/BetterRimworlds.ImperialShuttle)
+[ImperialShuttle](https://github.com/BetterRimworlds/ImperialShuttle)
 mod. PoluxKeeper continues to provide the Dispatch Terminal and Receiving Beacon
 facilities that the shuttle uses as destinations.
 

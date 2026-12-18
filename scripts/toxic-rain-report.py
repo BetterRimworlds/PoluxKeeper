@@ -84,6 +84,7 @@ class MapSnapshot:
     settlement_id: str
     settlement_name: str
     tile_id: str
+    layer_id: int
     size_x: int
     size_z: int
     created_tick: int
@@ -128,10 +129,26 @@ class SaveData:
         return self.ticks_game / TICKS_PER_DAY
 
 
-def clean_tile_id(raw: Optional[str]) -> str:
+def parse_tile_and_layer(raw: Optional[str]) -> Tuple[str, int]:
     if not raw:
-        return "?"
-    return raw.split(",")[0].strip()
+        return ("?", 0)
+    parts = [p.strip() for p in raw.split(",")]
+    tile_id = parts[0] or "?"
+    layer_id = 0
+    if len(parts) > 1 and parts[1]:
+        try:
+            layer_id = int(parts[1])
+        except ValueError:
+            layer_id = 0
+    return (tile_id, layer_id)
+
+
+def storm_map_key(ev: ToxicRainEvent) -> str:
+    return f"uid:{ev.map_uid}" if ev.map_uid else f"name:{ev.settlement_name.lower()}"
+
+
+def clipped_duration(ev: ToxicRainEvent, window_start: float, window_end: float) -> float:
+    return max(0.0, min(window_end, ev.end_day) - max(window_start, ev.start_day))
 
 
 def parse_size(raw: Optional[str]) -> Tuple[int, int]:
@@ -172,19 +189,19 @@ def parse_save(path: str) -> SaveData:
     )
 
     # World objects (settlements)
-    wo_info: Dict[str, Tuple[str, str, int]] = {}  # WorldObject_ID -> (name, tile, createdTick)
+    wo_info: Dict[str, Tuple[str, str, int, int]] = {}  # WorldObject_ID -> (name, tile, layerId, createdTick)
     for wo in game.findall("world/worldObjects/worldObjects/li"):
         wo_id = wo.findtext("ID")
         if not wo_id:
             continue
         name = wo.findtext("nameInt") or wo.findtext("name") or f"WorldObject_{wo_id}"
-        tile = clean_tile_id(wo.findtext("tile"))
+        tile, layer_id = parse_tile_and_layer(wo.findtext("tile"))
         created = int(wo.findtext("creationGameTicks") or "0")
-        wo_info[f"WorldObject_{wo_id}"] = (name, tile, created)
+        wo_info[f"WorldObject_{wo_id}"] = (name, tile, layer_id, created)
 
     # PlanetRestoration world component (snapshots + cumulative RestoredTile)
     pr_snapshots: Dict[str, Dict[str, str]] = {}
-    pr_tiles: Dict[str, float] = {}
+    pr_tiles: Dict[Tuple[str, int], float] = {}
     for wc in game.findall("world/components/li"):
         cls = wc.attrib.get("Class", "")
         if "PlanetRestoration" in cls:
@@ -197,7 +214,8 @@ def parse_save(path: str) -> SaveData:
             for rt in wc.findall("tiles/li"):
                 tid = rt.findtext("tileId")
                 if tid:
-                    pr_tiles[tid] = float(rt.findtext("removed") or "0")
+                    lid = int(rt.findtext("layerId") or "0")
+                    pr_tiles[(tid, lid)] = float(rt.findtext("removed") or "0")
         elif "ImperialLogistics" in cls:
             shipments_el = wc.find("shipments")
             if shipments_el is not None:
@@ -221,7 +239,7 @@ def parse_save(path: str) -> SaveData:
             uid = m.findtext("uniqueID") or str(idx)
             parent = m.findtext("mapInfo/parent") or ""
             size_x, size_z = parse_size(m.findtext("mapInfo/size"))
-            name, tile_id, created_tick = wo_info.get(parent, (parent or f"Map {idx}", "?", 0))
+            name, tile_id, layer_id, created_tick = wo_info.get(parent, (parent or f"Map {idx}", "?", 0, 0))
             settlement_id = parent.replace("WorldObject_", "") if parent.startswith("WorldObject_") else ""
 
             attractors = 0
@@ -237,22 +255,32 @@ def parse_save(path: str) -> SaveData:
                     imperial_buildings.append(tdef)
 
             pollution_at_gen = 0
-            pollution_now = 0
+            pollution_now: Optional[int] = None
+            live_poll = m.findtext("pollutionGrid/grid/trueCount")
+            if live_poll is not None:
+                try:
+                    val = int(live_poll)
+                    if val >= 0:
+                        pollution_now = val
+                except ValueError:
+                    pass
             original_biome = None
             biome_transitions = 0
             adjacent_tiles: List[AdjacentTileRecord] = []
 
             for c in m.findall("components/li"):
                 cls = c.attrib.get("Class", "")
-                if cls == "PollutionInfo":
+                if cls == "PollutionInfo" or cls.endswith(".PollutionInfo"):
                     pollution_at_gen = int(float(c.findtext("pollutionAtGen") or "0"))
                 elif "BiomeTransitionMapComponent" in cls:
                     original_biome = c.findtext("poluxBiomeOriginal")
                     biome_transitions = int(c.findtext("poluxBiomeTransitions") or "0")
                 elif "RestorationMapComponent" in cls:
                     baseline = c.findtext("baselineCells")
-                    if baseline is not None:
-                        pollution_now = int(baseline)
+                    if pollution_now is None and baseline is not None:
+                        bval = int(baseline)
+                        if bval >= 0:
+                            pollution_now = bval
                     at_gen = c.findtext("atGenCells")
                     if at_gen is not None and int(at_gen) >= 0:
                         pollution_at_gen = int(at_gen)
@@ -261,18 +289,27 @@ def parse_save(path: str) -> SaveData:
                             AdjacentTileRecord(
                                 tile_id=at.findtext("tileId") or "?",
                                 removed=float(at.findtext("removed") or "0"),
-                                cleared=(at.findtext("cleared") == "True"),
+                                cleared=((at.findtext("cleared") or "").strip().lower() == "true"),
                             )
                         )
 
             snap = pr_snapshots.get(uid, {})
+            if layer_id == 0 and snap.get("layerId"):
+                try:
+                    layer_id = int(snap["layerId"])
+                except ValueError:
+                    pass
             current_biome = snap.get("biome")
             if not original_biome:
                 original_biome = snap.get("originalBiome")
             rich_gained = int(snap.get("richGained") or "0")
             growable_gained = int(snap.get("growableGained") or "0")
-            if pollution_now == 0 and snap.get("pollutionNow"):
-                pollution_now = int(snap["pollutionNow"])
+            if pollution_now is None and snap.get("pollutionNow"):
+                sval = int(snap["pollutionNow"])
+                if sval >= 0:
+                    pollution_now = sval
+            if pollution_now is None:
+                pollution_now = 0
 
             active_conditions: List[Tuple[str, float, float]] = []
             for gc in m.findall("gameConditionManager/activeConditions/li"):
@@ -298,6 +335,7 @@ def parse_save(path: str) -> SaveData:
                 settlement_id=settlement_id,
                 settlement_name=name,
                 tile_id=tile_id,
+                layer_id=layer_id,
                 size_x=size_x,
                 size_z=size_z,
                 created_tick=created_tick,
@@ -309,7 +347,7 @@ def parse_save(path: str) -> SaveData:
                 biome_transitions=biome_transitions,
                 pollution_at_gen=pollution_at_gen,
                 pollution_now=pollution_now,
-                ground_cleaned_total_frac=pr_tiles.get(tile_id, 0.0),
+                ground_cleaned_total_frac=pr_tiles.get((tile_id, layer_id), 0.0),
                 rich_gained=rich_gained,
                 growable_gained=growable_gained,
                 adjacent_tiles=sorted(adjacent_tiles, key=lambda a: -a.removed),
@@ -375,7 +413,7 @@ def compute_exact_overlap(
         s = max(window_start, ev.start_day)
         e = min(window_end, ev.end_day)
         if e > s:
-            clamped.append((s, e, ev.settlement_name))
+            clamped.append((s, e, storm_map_key(ev)))
             boundaries.add(s)
             boundaries.add(e)
 
@@ -384,7 +422,7 @@ def compute_exact_overlap(
     for i in range(len(pts) - 1):
         a, b = pts[i], pts[i + 1]
         mid = 0.5 * (a + b)
-        active = {name for s, e, name in clamped if s <= mid < e}
+        active = {mkey for s, e, mkey in clamped if s <= mid < e}
         k = len(active)
         durations[k] = durations.get(k, 0.0) + (b - a)
     return durations
@@ -468,7 +506,7 @@ def generate_markdown(saves: List[SaveData], map_filters: List[str]) -> str:
     merged_biome: Dict[Tuple[int, str], BiomeEvent] = {}
     for s in saves:
         for ev in s.toxic_events:
-            merged_toxic[(ev.start_tick, ev.label)] = ev
+            merged_toxic[(ev.start_tick, ev.map_uid or ev.label)] = ev
         for bev in s.biome_events:
             merged_biome[(bev.tick, bev.label)] = bev
 
@@ -614,38 +652,63 @@ def generate_markdown(saves: List[SaveData], map_filters: List[str]) -> str:
         # Neighbor breakdown table
         if ms.adjacent_tiles:
             out.append("")
-            out.append("| Neighbor Tile | Pollution Washed Onto Map | Cleared |")
+            out.append("| Neighbor Tile | Pollution Washed Onto Map | Ever Cleared |")
             out.append("| :--- | :---: | :---: |")
             for at in ms.adjacent_tiles:
-                status = "Yes" if at.cleared else "Still polluted"
+                status = "Yes" if at.cleared else "No"
                 out.append(f"| `{at.tile_id}` | `{at.removed * 100:.2f}%` | {status} |")
 
         # Imperial shuttle throughput & treadmill ratio
-        out_ships = [s for s in latest.shipments if s.origin_id == ms.settlement_id]
-        in_ships = [s for s in latest.shipments if s.dest_id == ms.settlement_id]
-        if out_ships or in_ships:
+        out_all = [s for s in latest.shipments if s.origin_id == ms.settlement_id]
+        in_all = [s for s in latest.shipments if s.dest_id == ms.settlement_id]
+        if out_all or in_all:
             out.append("")
-            if out_ships:
-                tot_packs = sum(s.packs for s in out_ships)
-                t0 = min(s.departure_tick for s in out_ships) / TICKS_PER_DAY
-                t1 = max(s.departure_tick for s in out_ships) / TICKS_PER_DAY
-                span_s = max(t1 - t0, 1.0)
-                rate_p = tot_packs / span_s
-                rate_pct = (rate_p * CELLS_PER_WASTEPACK / ms.area) * 100.0
-                out.append(
-                    f"* **Imperial Shuttle Exports (recent ledger):** `{len(out_ships)}` shipments, "
-                    f"`{tot_packs:,}` packs over `{span_s:.1f}` days (**`{rate_p:.1f}` packs/day** = "
-                    f"`-{rate_pct:.2f}%` map/day; ~`{tot_packs // 5:,}` survival meals at 5:1)."
-                )
-            if in_ships:
-                tot_packs = sum(s.packs for s in in_ships)
-                t0 = min(s.departure_tick for s in in_ships) / TICKS_PER_DAY
-                t1 = max(s.departure_tick for s in in_ships) / TICKS_PER_DAY
-                span_s = max(t1 - t0, 1.0)
-                out.append(
-                    f"* **Imperial Shuttle Imports (recent ledger):** `{len(in_ships)}` shipments, "
-                    f"`{tot_packs:,}` packs over `{span_s:.1f}` days (**`{tot_packs / span_s:.1f}` packs/day**)."
-                )
+            if out_all:
+                out_deliv = [s for s in out_all if s.state == "Delivered"]
+                out_pend = [s for s in out_all if s.state in ("InTransit", "Holding")]
+                out_canc = [s for s in out_all if s.state == "Cancelled"]
+                extras = []
+                if out_pend:
+                    extras.append(f"{len(out_pend)} pending, {sum(s.packs for s in out_pend):,} packs")
+                if out_canc:
+                    extras.append(f"{len(out_canc)} cancelled")
+                extra_str = f" ({'; '.join(extras)})" if extras else ""
+                if out_deliv:
+                    tot_packs = sum(s.packs for s in out_deliv)
+                    t0 = min(s.departure_tick for s in out_deliv) / TICKS_PER_DAY
+                    t1 = max(s.departure_tick for s in out_deliv) / TICKS_PER_DAY
+                    span_s = max(t1 - t0, 1.0)
+                    rate_p = tot_packs / span_s
+                    rate_pct = (rate_p * CELLS_PER_WASTEPACK / ms.area) * 100.0
+                    out.append(
+                        f"* **Imperial Shuttle Exports (delivered ledger):** `{len(out_deliv)}` delivered, "
+                        f"`{tot_packs:,}` ledger packs over `{span_s:.1f}` days (**`{rate_p:.1f}` packs/day** = "
+                        f"`-{rate_pct:.2f}%` map/day; ~`{tot_packs // 5:,}` survival meals at 5:1){extra_str}."
+                    )
+                else:
+                    out.append(f"* **Imperial Shuttle Exports (ledger):** `0` delivered{extra_str}.")
+            if in_all:
+                in_deliv = [s for s in in_all if s.state == "Delivered"]
+                in_pend = [s for s in in_all if s.state in ("InTransit", "Holding")]
+                in_canc = [s for s in in_all if s.state == "Cancelled"]
+                extras = []
+                if in_pend:
+                    extras.append(f"{len(in_pend)} pending, {sum(s.packs for s in in_pend):,} packs")
+                if in_canc:
+                    extras.append(f"{len(in_canc)} cancelled")
+                extra_str = f" ({'; '.join(extras)})" if extras else ""
+                if in_deliv:
+                    tot_packs = sum(s.packs for s in in_deliv)
+                    ticks = [s.arrival_tick if s.arrival_tick > 0 else s.departure_tick for s in in_deliv]
+                    t0 = min(ticks) / TICKS_PER_DAY
+                    t1 = max(ticks) / TICKS_PER_DAY
+                    span_s = max(t1 - t0, 1.0)
+                    out.append(
+                        f"* **Imperial Shuttle Imports (delivered ledger):** `{len(in_deliv)}` delivered, "
+                        f"`{tot_packs:,}` ledger packs over `{span_s:.1f}` days (**`{tot_packs / span_s:.1f}` packs/day**){extra_str}."
+                    )
+                else:
+                    out.append(f"* **Imperial Shuttle Imports (ledger):** `0` delivered{extra_str}.")
 
         # Treadmill calculation between saves
         if prev_ms is not None:
@@ -657,25 +720,26 @@ def generate_markdown(saves: List[SaveData], map_filters: List[str]) -> str:
                 out.append(
                     f"* **Treadmill Ratio (`{earliest.filename}` → `{latest.filename}`):** "
                     f"Cleared `{gross_cleared_pct:.1f}%` gross (`{net_cleared_pct:+.1f}%` net + `{rain_added_pct:.1f}%` fresh rain) — "
-                    f"**`{treadmill_share:.1f}%`** of all cleaning work went solely to erasing fresh Toxic Rain."
+                    f"rain-to-cleanup ratio of **`{treadmill_share:.1f}%`** (fresh rain load divided by gross cleanup)."
                 )
 
         # Per-map storm table from merged archive
         map_storms = [
             e for e in all_toxic
-            if e.map_uid == ms.unique_id or e.settlement_name.lower() == ms.settlement_name.lower()
+            if (e.map_uid == ms.unique_id)
+            or (e.map_uid is None and e.settlement_name.lower() == ms.settlement_name.lower())
         ]
         if map_storms:
-            tot_d = sum(e.duration_days for e in map_storms)
+            tot_d = sum(clipped_duration(e, win_start, win_end) for e in map_storms)
             tot_p = sum(e.pct_points for e in map_storms)
             pct_time = (tot_d / win_span * 100.0) if win_span > 0 else 0.0
             out.append("")
             out.append(
                 f"**Recorded Storms in Window (`{len(map_storms)}` storms, `{tot_d:.1f}` days raining = "
-                f"`{pct_time:.1f}%` of calendar, `+{tot_p:.2f}%` total / ~`{int(round(tot_p / 100.0 * ms.area / CELLS_PER_WASTEPACK)):,}` packs):**"
+                f"`{pct_time:.1f}%` of calendar, up to `+{tot_p:.2f}%` budget / ~`{int(round(tot_p / 100.0 * ms.area / CELLS_PER_WASTEPACK)):,}` packs):**"
             )
             out.append("")
-            out.append("| Start Day | End Day | Duration | Pollution Dumped | Rate | Dry Gap Before |")
+            out.append("| Start Day | End Day | Duration | Pollution Budget (Up To) | Max Rate | Dry Gap Before |")
             out.append("| :---: | :---: | :---: | :---: | :---: | :---: |")
             prev_end: Optional[float] = None
             for ev in map_storms:
@@ -696,15 +760,27 @@ def generate_markdown(saves: List[SaveData], map_filters: List[str]) -> str:
         out.append("")
         return "\n".join(out)
 
-    # Summary table per map
-    storm_maps = sorted({e.settlement_name for e in all_toxic})
+    # Summary table per map (grouped by map identity, displayed by latest settlement name)
+    storms_by_map: Dict[str, List[ToxicRainEvent]] = {}
+    for ev in all_toxic:
+        storms_by_map.setdefault(storm_map_key(ev), []).append(ev)
+
+    def display_map_name(mkey: str, mevs: List[ToxicRainEvent]) -> str:
+        uid = mevs[-1].map_uid
+        if uid and uid in latest.maps:
+            return latest.maps[uid].settlement_name
+        return mevs[-1].settlement_name
+
+    summary_entries = sorted(
+        ((display_map_name(mkey, mevs), mkey, mevs) for mkey, mevs in storms_by_map.items()),
+        key=lambda item: (item[0].lower(), item[1]),
+    )
     out.append(f"Window: **Day `{win_start:,.2f}` → Day `{win_end:,.2f}` (`{win_span:.2f}` days)**")
     out.append("")
-    out.append("| Settlement | Storms | Days Raining | % of Calendar Locked Down | Total Pollution Dumped |")
+    out.append("| Settlement | Storms | Days Raining | % of Calendar Locked Down | Max Pollution Budget |")
     out.append("| :--- | :---: | :---: | :---: | :---: |")
-    for name in storm_maps:
-        mevs = [e for e in all_toxic if e.settlement_name == name]
-        d_sum = sum(e.duration_days for e in mevs)
+    for name, _mkey, mevs in summary_entries:
+        d_sum = sum(clipped_duration(e, win_start, win_end) for e in mevs)
         p_sum = sum(e.pct_points for e in mevs)
         out.append(
             f"| `{name}` | {len(mevs)} | `{d_sum:.1f} d` | **`{d_sum / win_span * 100:.1f}%`** | `+{p_sum:.2f}%` |"
@@ -772,8 +848,21 @@ def main() -> int:
 
     md = generate_markdown(loaded, args.map)
     if args.output:
-        os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
-        with open(args.output, "w", encoding="utf-8") as f:
+        out_path = os.path.abspath(args.output)
+        for save_path in args.saves:
+            same = False
+            if os.path.exists(out_path) and os.path.samefile(out_path, save_path):
+                same = True
+            elif os.path.realpath(out_path) == os.path.realpath(save_path):
+                same = True
+            if same:
+                print(
+                    f"Error: output path '{args.output}' resolves to input save '{save_path}'; refusing to overwrite.",
+                    file=sys.stderr,
+                )
+                return 1
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as f:
             f.write(md)
         print(f"Wrote meteorological report to {args.output}")
     else:

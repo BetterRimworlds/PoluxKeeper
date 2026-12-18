@@ -260,7 +260,7 @@ fn abandoned_table_lines(maps: &[&AbandonedMap]) -> Vec<String> {
         "Tile ID",
         "Time Settled",
         "Initial Pollution %",
-        "Removed Pollution % (Net)",
+        "Removed Pollution % (Cumulative)",
         "Fertile %",
         "Rich Soil %",
         "Soft %",
@@ -288,7 +288,6 @@ fn abandoned_row(map: &AbandonedMap) -> Vec<String> {
     };
     let removed_pollution = match map.cumulative_removed {
         Some(removed) => format!("{}%", format_n(removed * 100.0, 1)),
-        None if map.tile >= 0 => "0.0%".to_string(),
         None => "n/a".to_string(),
     };
 
@@ -493,7 +492,7 @@ mod terrain_tests {
 
         let lines = abandoned_table_lines(&[&full, &legacy]);
         assert_eq!(lines.len(), 4);
-        assert!(lines[0].starts_with("| Index | Tile ID | Time Settled | Initial Pollution % | Removed Pollution % (Net) | Fertile %"));
+        assert!(lines[0].starts_with("| Index | Tile ID | Time Settled | Initial Pollution % | Removed Pollution % (Cumulative) | Fertile %"));
         assert!(lines[0].ends_with("| Original Biome | Current Biome |"));
         assert!(lines[1].starts_with("| ---"));
 
@@ -517,7 +516,7 @@ mod terrain_tests {
             "999",
             "n/a",
             "n/a",
-            "0.0%",
+            "n/a",
             "n/a",
             "n/a",
             "n/a",
