@@ -24,5 +24,6 @@
     <Compile Include="../Source/PoluxTeamworkRules.cs" Link="PoluxTeamworkRules.cs" />
     <Compile Include="../Source/PollutionHudCycleRules.cs" Link="PollutionHudCycleRules.cs" />
     <Compile Include="../Source/EcoQuestRules.cs" Link="EcoQuestRules.cs" />
+    <Compile Include="../Source/PoluxPlantSeedRules.cs" Link="PoluxPlantSeedRules.cs" />
   </ItemGroup>
 </Project>

@@ -2063,6 +2063,7 @@ PoluxTeamworkRulesTests.Run();
 SaturationStormRulesTests.Run();
 PollutionHudCycleRulesTests.Run();
 EcoQuestRulesTests.Run();
+PoluxPlantSeedRulesTests.Run();
 
 sealed class TestAutoCleanScanner : IAutoCleanSquareScanner
 {
