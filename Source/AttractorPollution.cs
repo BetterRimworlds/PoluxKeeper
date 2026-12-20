@@ -97,32 +97,132 @@ public sealed class AttractorPollution : WorldComponent
         dirty = true;
     }
 
+    public static bool IsLoadedMapTile(PlanetTile tile)
+    {
+        if (!tile.Valid)
+            return false;
+
+        List<Map> maps = Find.Maps;
+        if (maps == null)
+            return false;
+
+        for (int i = 0; i < maps.Count; i++)
+        {
+            Map map = maps[i];
+            if (map != null && map.Tile == tile)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static HashSet<int> CollectLoadedMapTileIds(PlanetTile origin)
+    {
+        var blocked = new HashSet<int>();
+        if (!origin.Valid)
+            return blocked;
+
+        int layerId = origin.Layer.LayerID;
+        List<Map> maps = Find.Maps;
+        if (maps == null)
+            return blocked;
+
+        for (int i = 0; i < maps.Count; i++)
+        {
+            Map map = maps[i];
+            if (map != null && map.Tile.Valid && map.Tile.Layer.LayerID == layerId && map.Tile.tileId != origin.tileId)
+                blocked.Add(map.Tile.tileId);
+        }
+
+        return blocked;
+    }
+
+    private static List<AttractorParticipant> CollectActiveParticipants(Map currentMap, int currentRadius)
+    {
+        var participants = new List<AttractorParticipant>();
+        if (currentMap?.Tile.Valid != true || currentRadius <= 0)
+            return participants;
+
+        int layerId = currentMap.Tile.Layer.LayerID;
+        participants.Add(new AttractorParticipant(currentMap.Tile.tileId, currentRadius));
+
+        List<Map> maps = Find.Maps;
+        if (maps == null)
+            return participants;
+
+        ThingDef attractorDef = DefDatabase<ThingDef>.GetNamedSilentFail("ToxicRainAttractor");
+        if (attractorDef == null)
+            return participants;
+
+        for (int i = 0; i < maps.Count; i++)
+        {
+            Map other = maps[i];
+            if (other == null || other == currentMap || other.Tile.Valid != true
+                || other.Tile.Layer.LayerID != layerId)
+                continue;
+
+            List<Thing> attractors = other.listerThings?.ThingsOfDef(attractorDef);
+            if (attractors == null)
+                continue;
+
+            for (int j = 0; j < attractors.Count; j++)
+            {
+                if (attractors[j] is not Building_ToxicRainAttractor building || !building.Spawned || building.Destroyed)
+                    continue;
+
+                if (building.IsRunningRegionalFlow)
+                {
+                    participants.Add(new AttractorParticipant(other.Tile.tileId, building.ActiveFlowRadius));
+                    break;
+                }
+
+                if (building.IsRunningSaturationStorm)
+                {
+                    participants.Add(new AttractorParticipant(other.Tile.tileId, 1));
+                    break;
+                }
+            }
+        }
+
+        return participants;
+    }
+
     public static List<AttractorSource> CollectSources(Map map, float removal, int radius)
     {
         var collected = new List<AttractorSource>();
         if (map?.Tile.Valid != true || radius <= 0)
             return collected;
 
-        map.Tile.Layer.Filler.FloodFill(
-            map.Tile,
-            _ => true,
-            delegate(PlanetTile tile, int dist)
+        int layerId = map.Tile.Layer.LayerID;
+        HashSet<int> blocked = CollectLoadedMapTileIds(map.Tile);
+        var scratchNeighbors = new List<PlanetTile>(8);
+        Dictionary<int, int> distances = AttractorFlow.ComputeOwnedDistances(
+            map.Tile.tileId,
+            radius,
+            null,
+            blocked,
+            (tileId, dest) =>
             {
-                if (dist <= 0 || dist > radius)
-                    return;
+                scratchNeighbors.Clear();
+                Find.WorldGrid.GetTileNeighbors(new PlanetTile(tileId, layerId), scratchNeighbors);
+                for (int i = 0; i < scratchNeighbors.Count; i++)
+                    dest.Add(scratchNeighbors[i].tileId);
+            });
 
-                Tile worldTile = Find.WorldGrid[tile];
-                if (worldTile == null)
-                    return;
+        foreach (KeyValuePair<int, int> entry in distances.OrderBy(kv => kv.Value).ThenBy(kv => kv.Key))
+        {
+            PlanetTile tile = new PlanetTile(entry.Key, layerId);
+            Tile worldTile = Find.WorldGrid[tile];
+            if (worldTile == null)
+                continue;
 
-                collected.Add(new AttractorSource
-                {
-                    tileId = tile.tileId,
-                    layerId = tile.Layer.LayerID,
-                    budget = removal
-                });
-            },
-            Find.WorldGrid.TilesNumWithinTraversalDistance(radius));
+            collected.Add(new AttractorSource
+            {
+                tileId = entry.Key,
+                layerId = layerId,
+                budget = removal
+            });
+        }
 
         return collected;
     }
@@ -143,6 +243,8 @@ public sealed class AttractorPollution : WorldComponent
         for (int i = 0; i < sources.Count; i++)
         {
             PlanetTile tile = new PlanetTile(sources[i].tileId, sources[i].layerId);
+            if (IsLoadedMapTile(tile))
+                continue;
             if (border != null && border.Contains(tile))
                 continue;
 
@@ -164,27 +266,73 @@ public sealed class AttractorPollution : WorldComponent
         if (deliverToMap && radius == 1)
             return TransferToMap(map, sources, allowance, cells, finalSlice);
 
-        var distances = new Dictionary<PlanetTile, int>();
-        map.Tile.Layer.Filler.FloodFill(map.Tile, _ => true,
-            (tile, distance) => { if (distance <= radius) distances[tile] = distance; },
-            Find.WorldGrid.TilesNumWithinTraversalDistance(radius));
-        var snapshot = sources.ToDictionary(s => s.tileId,
-            s => Find.WorldGrid[new PlanetTile(s.tileId, s.layerId)].pollution);
-        var neighbors = new List<PlanetTile>();
-        var routes = new Dictionary<int, List<int>>();
-        foreach (AttractorSource source in sources)
+        int layerId = map.Tile.Layer.LayerID;
+        HashSet<int> blocked = CollectLoadedMapTileIds(map.Tile);
+        List<AttractorParticipant> participants = CollectActiveParticipants(map, radius);
+        var scratchNeighbors = new List<PlanetTile>(8);
+        Dictionary<int, int> ownedDistances = AttractorFlow.ComputeOwnedDistances(
+            map.Tile.tileId,
+            radius,
+            participants,
+            blocked,
+            (tileId, dest) =>
+            {
+                scratchNeighbors.Clear();
+                Find.WorldGrid.GetTileNeighbors(new PlanetTile(tileId, layerId), scratchNeighbors);
+                for (int i = 0; i < scratchNeighbors.Count; i++)
+                    dest.Add(scratchNeighbors[i].tileId);
+            });
+
+        var byId = new Dictionary<int, AttractorSource>();
+        var snapshot = new Dictionary<int, float>();
+        var budgets = new Dictionary<int, float>();
+        var activeSources = new List<AttractorSource>();
+        for (int i = 0; i < sources.Count; i++)
         {
-            Find.WorldGrid.GetTileNeighbors(new PlanetTile(source.tileId, source.layerId), neighbors);
-            routes[source.tileId] = neighbors.Where(n => snapshot.ContainsKey(n.tileId)).Select(n => n.tileId).ToList();
+            AttractorSource source = sources[i];
+            if (source.layerId != layerId || !ownedDistances.ContainsKey(source.tileId))
+                continue;
+            if (byId.ContainsKey(source.tileId))
+                continue;
+
+            Tile worldTile = Find.WorldGrid[new PlanetTile(source.tileId, source.layerId)];
+            if (worldTile == null)
+                continue;
+
+            byId[source.tileId] = source;
+            snapshot[source.tileId] = worldTile.pollution;
+            budgets[source.tileId] = source.budget - source.delivered;
+            activeSources.Add(source);
         }
-        var byId = sources.ToDictionary(s => s.tileId);
+
+        if (snapshot.Count == 0)
+            return 0;
+
+        var routes = new Dictionary<int, List<int>>(snapshot.Count);
+        foreach (int tileId in snapshot.Keys)
+        {
+            scratchNeighbors.Clear();
+            Find.WorldGrid.GetTileNeighbors(new PlanetTile(tileId, layerId), scratchNeighbors);
+            var route = new List<int>(scratchNeighbors.Count);
+            for (int i = 0; i < scratchNeighbors.Count; i++)
+            {
+                int neighborId = scratchNeighbors[i].tileId;
+                if (snapshot.ContainsKey(neighborId))
+                    route.Add(neighborId);
+            }
+            routes[tileId] = route;
+        }
+
+        Dictionary<int, float> before = deliverToMap ? new Dictionary<int, float>(snapshot) : null;
         int packs = 0;
-        AttractorFlow.Move(snapshot, distances.ToDictionary(d => d.Key.tileId, d => d.Value), routes,
-            sources.ToDictionary(s => s.tileId, s => s.budget - s.delivered), allowance,
+        AttractorFlow.Move(snapshot, ownedDistances, routes, budgets, allowance,
             (sourceId, targetId, requested) =>
         {
             AttractorSource source = byId[sourceId];
             PlanetTile tile = new PlanetTile(source.tileId, source.layerId);
+            if (IsLoadedMapTile(tile))
+                return 0f;
+
             if (targetId < 0)
             {
                 if (!deliverToMap)
@@ -199,15 +347,30 @@ public sealed class AttractorPollution : WorldComponent
                 Changed(tile, -pull.Removed, allowNegative: false);
                 return pull.Removed;
             }
+
             PlanetTile target = new PlanetTile(targetId, source.layerId);
-            Find.WorldGrid[tile].pollution = Mathf.Max(0f, Find.WorldGrid[tile].pollution - requested);
-            Find.WorldGrid[target].pollution = Mathf.Min(1f, Find.WorldGrid[target].pollution + requested);
-            Changed(tile, -requested, allowNegative: true);
-            Changed(target, requested, allowNegative: true);
-            source.delivered += requested;
-            return requested;
+            if (IsLoadedMapTile(target))
+                return 0f;
+
+            Tile sourceTile = Find.WorldGrid[tile];
+            Tile targetTile = Find.WorldGrid[target];
+            if (sourceTile == null || targetTile == null)
+                return 0f;
+
+            float moved = Mathf.Min(requested, Mathf.Min(sourceTile.pollution, 1f - targetTile.pollution));
+            if (moved <= 0f)
+                return 0f;
+
+            sourceTile.pollution = Mathf.Max(0f, sourceTile.pollution - moved);
+            targetTile.pollution = Mathf.Min(1f, targetTile.pollution + moved);
+            Changed(tile, -moved, allowNegative: true);
+            Changed(target, moved, allowNegative: true);
+            source.delivered += moved;
+            return moved;
         }, deliverToColony: deliverToMap);
-        RecordNetRemovals(map, sources, snapshot);
+
+        if (deliverToMap && before != null)
+            RecordNetRemovals(map, activeSources, before);
         return packs;
     }
 
@@ -222,7 +385,14 @@ public sealed class AttractorPollution : WorldComponent
         for (int i = 0; i < sources.Count; i++)
         {
             AttractorSource source = sources[i];
-            Tile worldTile = Find.WorldGrid[new PlanetTile(source.tileId, source.layerId)];
+            PlanetTile tile = new PlanetTile(source.tileId, source.layerId);
+            if (IsLoadedMapTile(tile))
+            {
+                pollutions[i] = 0f;
+                continue;
+            }
+
+            Tile worldTile = Find.WorldGrid[tile];
             float p = worldTile?.pollution ?? 0f;
             snapshot[source.tileId] = p;
             pollutions[i] = p;
