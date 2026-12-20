@@ -336,26 +336,44 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
         {
             Building_ImperialReceivingBeacon beacon =
                 ImperialLogisticsUtility.FindReceivingBeaconOnMap(dest.Map);
-            if (beacon == null)
-                return false;
-
-            beacon.MeasureZone(out currentPacksInZone, out physicalFreeCapacity);
-            receiverLimit = beacon.ReceivingLimit;
-            receiverPaused = beacon.Paused;
-            RegisterFacility(
-                dest.ID, dest.Map.uniqueID, ImperialFacilityRole.Receiving,
-                receiverLimit, receiverPaused, currentPacksInZone, physicalFreeCapacity);
+            if (beacon != null)
+            {
+                beacon.MeasureZone(out currentPacksInZone, out physicalFreeCapacity);
+                receiverLimit = beacon.ReceivingLimit;
+                receiverPaused = beacon.Paused;
+                RegisterFacility(
+                    dest.ID, dest.Map.uniqueID, ImperialFacilityRole.Receiving,
+                    receiverLimit, receiverPaused, currentPacksInZone, physicalFreeCapacity);
+            }
+            else
+            {
+                IntVec3 center = ImperialLogisticsUtility.FallbackUnloadingCenter(dest.Map);
+                ImperialLogisticsUtility.MeasureUnloadingZone(
+                    dest.Map,
+                    center,
+                    ImperialLogisticsConstants.ReceivingZoneRadius,
+                    out currentPacksInZone,
+                    out physicalFreeCapacity);
+                receiverLimit = ImperialLogisticsConstants.DefaultReceivingLimit;
+                receiverPaused = false;
+            }
         }
         else
         {
             ImperialFacilityRecord rec = FindFacilityRecord(destinationSettlementId, ImperialFacilityRole.Receiving);
-            if (rec == null)
-                return false;
-
-            currentPacksInZone = rec.lastKnownPacksInZone;
-            receiverLimit = rec.receivingLimit;
-            physicalFreeCapacity = rec.lastKnownFreeCapacity;
-            receiverPaused = rec.receivingPaused;
+            if (rec != null)
+            {
+                currentPacksInZone = rec.lastKnownPacksInZone;
+                receiverLimit = rec.receivingLimit;
+                physicalFreeCapacity = rec.lastKnownFreeCapacity;
+                receiverPaused = rec.receivingPaused;
+            }
+            else
+            {
+                receiverLimit = ImperialLogisticsConstants.DefaultReceivingLimit;
+                physicalFreeCapacity = receiverLimit;
+                receiverPaused = false;
+            }
         }
 
         if (receiverPaused)
@@ -532,23 +550,36 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
 
         Building_ImperialReceivingBeacon beacon =
             ImperialLogisticsUtility.FindReceivingBeaconOnMap(dest.Map);
-        if (beacon == null || beacon.Destroyed || !beacon.Spawned)
+        IntVec3 unloadCenter = IntVec3.Invalid;
+        int receiverLimit = ImperialLogisticsConstants.DefaultReceivingLimit;
+        int currentPacks;
+        int physicalFree;
+
+        if (beacon != null && !beacon.Destroyed && beacon.Spawned)
         {
-            ledger.TryMarkHolding(entry.ShipmentId, ImperialHoldReason.DestinationDestroyed, 0);
-            SyncWorldObjectTile(entry);
-            return false;
+            if (beacon.Paused)
+            {
+                ledger.TryMarkHolding(entry.ShipmentId, ImperialHoldReason.DestinationPaused,
+                    now + ImperialLogisticsConstants.HoldingRetryIntervalTicks);
+                SyncWorldObjectTile(entry);
+                return false;
+            }
+
+            beacon.MeasureZone(out currentPacks, out physicalFree);
+            receiverLimit = beacon.ReceivingLimit;
+        }
+        else
+        {
+            unloadCenter = ImperialLogisticsUtility.FallbackUnloadingCenter(dest.Map);
+            ImperialLogisticsUtility.MeasureUnloadingZone(
+                dest.Map,
+                unloadCenter,
+                ImperialLogisticsConstants.ReceivingZoneRadius,
+                out currentPacks,
+                out physicalFree);
         }
 
-        if (beacon.Paused)
-        {
-            ledger.TryMarkHolding(entry.ShipmentId, ImperialHoldReason.DestinationPaused,
-                now + ImperialLogisticsConstants.HoldingRetryIntervalTicks);
-            SyncWorldObjectTile(entry);
-            return false;
-        }
-
-        beacon.MeasureZone(out int currentPacks, out int physicalFree);
-        int limitRemaining = beacon.ReceivingLimit - currentPacks;
+        int limitRemaining = receiverLimit - currentPacks;
         if (limitRemaining < entry.PackCount)
         {
             ledger.TryMarkHolding(entry.ShipmentId, ImperialHoldReason.DestinationFull,
@@ -570,7 +601,23 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
         if (!ledger.TryMarkDelivered(entry.ShipmentId))
             return false;
 
-        int placed = beacon.UnloadExactWastepacks(entry.PackCount);
+        int placed;
+        IntVec3 deliveryPosition;
+        if (beacon != null && !beacon.Destroyed && beacon.Spawned)
+        {
+            placed = beacon.UnloadExactWastepacks(entry.PackCount);
+            deliveryPosition = beacon.Position;
+        }
+        else
+        {
+            placed = ImperialLogisticsUtility.UnloadExactWastepacks(
+                dest.Map,
+                unloadCenter,
+                ImperialLogisticsConstants.ReceivingZoneRadius,
+                entry.PackCount);
+            deliveryPosition = unloadCenter;
+        }
+
         if (placed != entry.PackCount)
         {
             Log.Error($"[PoluxKeeper] Imperial shipment #{entry.ShipmentId}: expected {entry.PackCount} packs placed, got {placed}.");
@@ -581,11 +628,11 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
 
         Messages.Message(
             "PoluxKeeper_ImperialMsg_Delivered".Translate(entry.PackCount, dest.LabelCap),
-            new GlobalTargetInfo(beacon),
+            new GlobalTargetInfo(deliveryPosition, dest.Map),
             MessageTypeDefOf.NeutralEvent,
             historical: false);
 
-        AwardSurvivalMealsForDelivery(beacon, dest, placed);
+        AwardSurvivalMealsForDelivery(dest.Map, deliveryPosition, dest, placed);
         RecordOriginPacksDelivered(entry.OriginSettlementId, placed);
 
         return true;
@@ -752,12 +799,13 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
     }
 
     private void AwardSurvivalMealsForDelivery(
-        Building_ImperialReceivingBeacon beacon,
+        Map map,
+        IntVec3 position,
         Settlement dest,
         int deliveredPacks)
     {
         int ratio = PoluxKeeper.Settings?.wastepacksPerSurvivalMeal ?? 0;
-        if (ratio <= 0 || deliveredPacks <= 0 || beacon == null || beacon.Map == null)
+        if (ratio <= 0 || deliveredPacks <= 0 || map == null || !position.IsValid)
             return;
 
         int totalPacks = pendingSurvivalMealWastepacks + deliveredPacks;
@@ -782,7 +830,7 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
             int stack = System.Math.Min(remaining, mealDef.stackLimit);
             Thing meal = ThingMaker.MakeThing(mealDef);
             meal.stackCount = stack;
-            if (GenPlace.TryPlaceThing(meal, beacon.Position, beacon.Map, ThingPlaceMode.Near))
+            if (GenPlace.TryPlaceThing(meal, position, map, ThingPlaceMode.Near))
             {
                 spawned += stack;
             }
@@ -798,10 +846,10 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
 
         if (spawned > 0)
         {
-            beacon.Map?.GetComponent<EcoQuestMapComponent>()?.NoteFreightMealsDelivered(spawned);
+            map.GetComponent<EcoQuestMapComponent>()?.NoteFreightMealsDelivered(spawned);
             Messages.Message(
                 "PoluxKeeper_ImperialMsg_MealReward".Translate(spawned, deliveredPacks, dest.LabelCap),
-                new GlobalTargetInfo(beacon),
+                new GlobalTargetInfo(position, map),
                 MessageTypeDefOf.PositiveEvent,
                 historical: false);
         }

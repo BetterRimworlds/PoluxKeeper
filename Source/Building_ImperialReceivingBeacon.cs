@@ -76,39 +76,12 @@ public sealed class Building_ImperialReceivingBeacon : Building
 
     public void MeasureZone(out int currentPacksInZone, out int physicalFreeCapacityInPacks)
     {
-        currentPacksInZone = 0;
-        physicalFreeCapacityInPacks = 0;
-
-        if (Map == null)
-            return;
-
-        ThingDef wp = PoluxWasteUtility.WastepackDef;
-        int stackLimit = wp?.stackLimit ?? ImperialLogisticsConstants.WastepackStackLimit;
-
-        CellRect zone = CellRect.CenteredOn(Position, ImperialLogisticsConstants.ReceivingZoneRadius);
-        foreach (IntVec3 cell in zone)
-        {
-            if (!cell.InBounds(Map) || cell == Position)
-                continue;
-
-            Thing firstItem = cell.GetFirstItem(Map);
-            if (firstItem != null && ImperialLogisticsUtility.IsWastepack(firstItem))
-                currentPacksInZone += firstItem.stackCount;
-
-            if (!ImperialLogisticsUtility.IsCellValidForUnloading(Map, cell, Position))
-                continue;
-
-            if (firstItem == null)
-            {
-                physicalFreeCapacityInPacks += stackLimit;
-            }
-            else if (ImperialLogisticsUtility.IsWastepack(firstItem))
-            {
-                int room = stackLimit - firstItem.stackCount;
-                if (room > 0)
-                    physicalFreeCapacityInPacks += room;
-            }
-        }
+        ImperialLogisticsUtility.MeasureUnloadingZone(
+            Map,
+            Position,
+            ImperialLogisticsConstants.ReceivingZoneRadius,
+            out currentPacksInZone,
+            out physicalFreeCapacityInPacks);
     }
 
     // Places exactly `count` physical wastepacks on validated cells inside the
@@ -116,75 +89,10 @@ public sealed class Building_ImperialReceivingBeacon : Building
     // empty cells). Returns the exact number placed.
     public int UnloadExactWastepacks(int count)
     {
-        if (Map == null || count <= 0)
-            return 0;
-
-        ThingDef wp = PoluxWasteUtility.WastepackDef;
-        if (wp == null)
-            return 0;
-
-        int stackLimit = wp.stackLimit;
-        int remaining = count;
-        int placed = 0;
-        IntVec3 visualEffectCell = IntVec3.Invalid;
-
-        CellRect zone = CellRect.CenteredOn(Position, ImperialLogisticsConstants.ReceivingZoneRadius);
-
-        // Pass 1: top up partial wastepack stacks in the unloading zone.
-        foreach (IntVec3 cell in zone)
-        {
-            if (remaining <= 0)
-                break;
-            if (!ImperialLogisticsUtility.IsCellValidForUnloading(Map, cell, Position))
-                continue;
-
-            Thing existing = cell.GetFirstItem(Map);
-            if (existing != null && ImperialLogisticsUtility.IsWastepack(existing) &&
-                existing.stackCount < stackLimit)
-            {
-                int add = Mathf.Min(remaining, stackLimit - existing.stackCount);
-                existing.stackCount += add;
-                remaining -= add;
-                placed += add;
-                if (!visualEffectCell.IsValid)
-                    visualEffectCell = cell;
-            }
-        }
-
-        // Pass 2: spawn full/partial stacks on empty validated cells in the zone.
-        foreach (IntVec3 cell in zone)
-        {
-            if (remaining <= 0)
-                break;
-            if (!ImperialLogisticsUtility.IsCellValidForUnloading(Map, cell, Position))
-                continue;
-            if (cell.GetFirstItem(Map) != null)
-                continue;
-
-            int stackCount = Mathf.Min(remaining, stackLimit);
-            Thing stack = ThingMaker.MakeThing(wp);
-            stack.stackCount = stackCount;
-            if (GenPlace.TryPlaceThing(stack, cell, Map, ThingPlaceMode.Direct))
-            {
-                remaining -= stackCount;
-                placed += stackCount;
-                if (!visualEffectCell.IsValid)
-                    visualEffectCell = cell;
-            }
-            else
-            {
-                stack.Destroy(DestroyMode.Vanish);
-            }
-        }
-
+        int placed = ImperialLogisticsUtility.UnloadExactWastepacks(
+            Map, Position, ImperialLogisticsConstants.ReceivingZoneRadius, count);
         if (placed > 0)
-        {
-            IntVec3 fxCell = visualEffectCell.IsValid ? visualEffectCell : Position;
-            FleckMaker.ThrowLightningGlow(fxCell.ToVector3Shifted(), Map, 2.2f);
-            FleckMaker.ThrowSmoke(fxCell.ToVector3Shifted(), Map, 2.0f);
             RefreshStateAndRegistry();
-        }
-
         return placed;
     }
 

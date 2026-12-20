@@ -500,12 +500,12 @@ Assert(batchFrom501 == 500 && (501 - batchFrom501) == 1, "501 splits into 500 sh
 Assert(ImperialShipmentRules.ClampThreshold(100) == 250, "Threshold clamps minimum to 250");
 Assert(ImperialShipmentRules.ClampThreshold(900) == 500, "Threshold clamps maximum to 500");
 
-// 5. Destination validation & loop prevention
-Assert(ImperialEligibility.CanAssignDestination(1, 2, true, true, false), "Valid player receiving hub accepted");
+// 5. Destination validation: any other player-owned settlement is valid, beacon optional
+Assert(ImperialEligibility.CanAssignDestination(1, 2, true, true, false), "Valid player settlement accepted");
 Assert(!ImperialEligibility.CanAssignDestination(1, 1, true, true, false), "Origin settlement rejected");
 Assert(!ImperialEligibility.CanAssignDestination(1, 2, false, true, false), "Non-player settlement rejected");
-Assert(!ImperialEligibility.CanAssignDestination(1, 2, true, false, false), "Settlement without commissioned beacon rejected");
-Assert(!ImperialEligibility.CanAssignDestination(1, 2, true, true, true), "Settlement with dispatch terminal rejected (no loops)");
+Assert(ImperialEligibility.CanAssignDestination(1, 2, true, false, false), "Settlement without beacon accepted");
+Assert(ImperialEligibility.CanAssignDestination(1, 2, true, true, true), "Settlement with dispatch terminal accepted");
 
 // 6. Simultaneous origins cannot overbook a single receiver + exact conservation + exactly-once delivery
 var ledger = new ImperialShipmentLedger();
