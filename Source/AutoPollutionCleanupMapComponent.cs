@@ -412,13 +412,15 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         // Do not expand the cleaning area while any spawned wastepack is
         // outside an accepting storage group (for example, waiting on the
         // ground to be hauled).
-        if (HasUnstoredWastepacks())
+        InspectSpawnedWastepacks(out bool hasSpawnedWastepacks, out bool hasUnstoredWastepacks);
+        if (hasUnstoredWastepacks)
             return;
 
-        // Gate 3: at least one wastepack-accepting storage slot (or active
-        // Imperial dispatch terminal) still has room for hauled packs.
-        // Checked before the area pollution scan so full storage exits cheaply.
-        if (totalPollution > 0 && !HasWastepackStorageSpace())
+        // Gate 3: when spawned wastepacks exist on the map, require at least
+        // one wastepack-accepting storage slot (or active Imperial dispatch
+        // terminal) with room for hauled packs. When zero wastepacks exist on
+        // the map, allow expansion even without storage space.
+        if (totalPollution > 0 && hasSpawnedWastepacks && !HasWastepackStorageSpace())
             return;
 
         int cleanerCount = CountPollutionCleaners();
@@ -773,11 +775,14 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         return count;
     }
 
-    private bool HasUnstoredWastepacks()
+    private void InspectSpawnedWastepacks(out bool hasAnySpawned, out bool hasUnstored)
     {
+        hasAnySpawned = false;
+        hasUnstored = false;
+
         ThingDef wastepackDef = PoluxWasteUtility.WastepackDef;
         if (wastepackDef == null || map.listerThings == null)
-            return false;
+            return;
 
         List<Thing> packs = map.listerThings.ThingsOfDef(wastepackDef);
         HaulDestinationManager haulManager = map.haulDestinationManager;
@@ -787,13 +792,15 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             if (pack == null || !pack.Spawned || pack.Map != map)
                 continue;
 
+            hasAnySpawned = true;
             SlotGroup group = haulManager?.SlotGroupAt(pack.Position);
             StorageSettings settings = group?.Settings;
             if (settings == null || !settings.AllowedToAccept(wastepackDef))
-                return true;
+            {
+                hasUnstored = true;
+                return;
+            }
         }
-
-        return false;
     }
 
     private static int InspectAreaPollution(
