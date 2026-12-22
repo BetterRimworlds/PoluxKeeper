@@ -473,7 +473,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
                     fogGrid,
                     Math.Min(neededCells, remainingCapacity),
                     remainingCapacity,
-                    allowSolidSquare: false);
+                    allowSolidSquare: AutoPollutionCleanupRules.ShouldAllowSolidSquareDuringTopUp(unfoggedPollutedCount));
             }
             return;
         }

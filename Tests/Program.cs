@@ -1838,6 +1838,12 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
         Equal(48, AutoPollutionCleanupRules.ComputeTargetPollutedCells(8, 6), "8 cleaners * 6 cells = 48 target cells");
         Equal(1024, AutoPollutionCleanupRules.ComputeTargetPollutedCells(500, 6, 1024), "Target caps at maxBatchAdditions");
         Equal(0, AutoPollutionCleanupRules.ComputeTargetPollutedCells(8, 6, 0), "Zero maxBatchAdditions returns 0");
+
+        Assert(AutoPollutionCleanupRules.ShouldAllowSolidSquareDuringTopUp(0), "0 remaining allows solid top-up square");
+        Assert(AutoPollutionCleanupRules.ShouldAllowSolidSquareDuringTopUp(1), "1 remaining allows solid top-up square");
+        Assert(AutoPollutionCleanupRules.ShouldAllowSolidSquareDuringTopUp(4), "4 remaining allows solid top-up square");
+        Assert(!AutoPollutionCleanupRules.ShouldAllowSolidSquareDuringTopUp(5), "5 remaining blocks solid top-up square");
+        Assert(!AutoPollutionCleanupRules.ShouldAllowSolidSquareDuringTopUp(6), "6 remaining blocks solid top-up square");
     }
 
     // 11. Multi-square scattered accumulation up to minTargetCells
