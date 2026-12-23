@@ -5,6 +5,8 @@
   <PoluxKeeper_EcoQuest_ArchivedIntro>Final ecological restoration log for {0}.</PoluxKeeper_EcoQuest_ArchivedIntro>
   <PoluxKeeper_EcoQuest_LetterLabel>Ecological restoration: {0} ({1}% terraformed)</PoluxKeeper_EcoQuest_LetterLabel>
   <PoluxKeeper_EcoQuest_LetterBody>Ecological restoration has reached {1}% on {0}. An ongoing Ecological Restoration log has been added to your Quests tab to track meal deliveries, terraforming, pollution, Civic Center progress, and wastepack disposal.\n\n{2}</PoluxKeeper_EcoQuest_LetterBody>
+  <PoluxKeeper_EcoQuest_CompletedLetterLabel>Ecological restoration complete: {0}</PoluxKeeper_EcoQuest_CompletedLetterLabel>
+  <PoluxKeeper_EcoQuest_CompletedLetterBody>Ecological restoration has succeeded on {0}! Every counted land tile has been terraformed to Rich Soil and all map pollution has been eliminated.\n\n{1}</PoluxKeeper_EcoQuest_CompletedLetterBody>
   <PoluxKeeper_ShowUnterraformedOverlay>Show unterraformed terrain overlay</PoluxKeeper_ShowUnterraformedOverlay>
   <PoluxKeeper_UnterraformedHudReadout>{0} unterraformed</PoluxKeeper_UnterraformedHudReadout>
   <PoluxKeeper_UnterraformedHudReadoutSealed>{0} unterraformed ({1} sealed)</PoluxKeeper_UnterraformedHudReadoutSealed>

@@ -379,15 +379,19 @@ public sealed class EcoQuestMapComponent : MapComponent
         {
             QuestPart_PersistentEcoStatus part = PersistentEcoQuestFactory.FindStatusPart(q);
             string finalSummary = BuildLiveReportDescription(isFinalSnapshot: true);
-            bool completed = ecoQuestCompleted || IsEcoQuestComplete();
+            bool wasCompleted = ecoQuestCompleted;
+            bool completed = wasCompleted || IsEcoQuestComplete();
             PersistentEcoQuestFactory.FinalizeQuest(
                 q,
                 part,
                 PersistentEcoQuestFactory.MapDisplayName(map),
                 finalSummary,
                 completed);
-            if (completed)
+            if (completed && !wasCompleted)
+            {
                 ecoQuestCompleted = true;
+                PersistentEcoQuestFactory.SendCompletionPopup(map, q, BuildCompletionSummary());
+            }
         }
     }
 
@@ -707,6 +711,7 @@ public sealed class EcoQuestMapComponent : MapComponent
                     finalSummary,
                     completed: true);
                 ecoQuestCompleted = true;
+                PersistentEcoQuestFactory.SendCompletionPopup(map, mapQuest, BuildCompletionSummary());
             }
         }
     }
@@ -716,6 +721,38 @@ public sealed class EcoQuestMapComponent : MapComponent
         int remainingPollutionCells = map?.pollutionGrid?.TotalPollution ?? int.MaxValue;
         double fraction = GetTerraformingDoneFraction();
         return currentRemainingSteps == 0 && EcoQuestRules.IsCompleted(fraction, remainingPollutionCells);
+    }
+
+    public string BuildCompletionSummary()
+    {
+        EnsureFreshTerrainSample(force: true);
+        var sb = new StringBuilder(1024);
+        PlanetTile tile = map.Tile;
+
+        AppendTerraformingSection(sb);
+        sb.AppendLine();
+        AppendPollutionSection(sb, tile);
+        sb.AppendLine();
+        AppendWastepackDisposalSection(sb);
+        sb.AppendLine();
+        AppendRewardsSection(sb);
+
+        return sb.ToString().TrimEnd();
+    }
+
+    private void AppendRewardsSection(StringBuilder sb)
+    {
+        BiomeMealRewardMapComponent mealComp = map.GetComponent<BiomeMealRewardMapComponent>();
+        int queuedSurvival = mealComp?.SurvivalMealsRemaining ?? 0;
+        int queuedLavish = mealComp?.LavishMealsRemaining ?? 0;
+        int queuedTotal = queuedSurvival + queuedLavish;
+        int totalGiven = biomeSurvivalMealsDelivered + biomeLavishMealsDelivered + freightSurvivalMealsDelivered;
+
+        sb.AppendLine("Rewards");
+        sb.AppendLine($"• Total meals rewarded: {totalGiven:N0}");
+        sb.AppendLine($"• Biome restoration stipends delivered: {biomeSurvivalMealsDelivered:N0} packaged survival, {biomeLavishMealsDelivered:N0} lavish"
+            + (queuedTotal > 0 ? $" ({queuedTotal:N0} still queued)" : string.Empty));
+        sb.AppendLine($"• Imperial waste-freight rewards delivered: {freightSurvivalMealsDelivered:N0} packaged survival");
     }
 
     public string BuildLiveReportDescription(bool isFinalSnapshot = false)
