@@ -36,7 +36,7 @@
   <PoluxKeeper_ImperialTerminal_Blocked>Status note: {0}</PoluxKeeper_ImperialTerminal_Blocked>
 
   <PoluxKeeper_ImperialGizmo_SelectDest>Select destination</PoluxKeeper_ImperialGizmo_SelectDest>
-  <PoluxKeeper_ImperialGizmo_SelectDestDesc>Choose a player settlement with a commissioned Imperial Waste Receiving Beacon on the world map.</PoluxKeeper_ImperialGizmo_SelectDestDesc>
+  <PoluxKeeper_ImperialGizmo_SelectDestDesc>Choose any other player settlement from the list. A receiving beacon is optional.</PoluxKeeper_ImperialGizmo_SelectDestDesc>
   <PoluxKeeper_ImperialGizmo_Threshold>Threshold: {0} packs</PoluxKeeper_ImperialGizmo_Threshold>
   <PoluxKeeper_ImperialGizmo_ThresholdDesc>Automatically dispatch an Empire-funded waste shipment once buffered wastepacks reach this count ({0}–{1}).</PoluxKeeper_ImperialGizmo_ThresholdDesc>
   <PoluxKeeper_ImperialGizmo_ThresholdOption>{0} wastepacks</PoluxKeeper_ImperialGizmo_ThresholdOption>
@@ -52,9 +52,10 @@
   <PoluxKeeper_ImperialGizmo_RetryEntry>Retry shipment #{0} ({1} packs)</PoluxKeeper_ImperialGizmo_RetryEntry>
   <PoluxKeeper_ImperialGizmo_RerouteEntry>Reroute shipment #{0} ({1} packs)</PoluxKeeper_ImperialGizmo_RerouteEntry>
 
-  <PoluxKeeper_ImperialDest_Invalid>Select a different player settlement with a commissioned Imperial Waste Receiving Beacon.</PoluxKeeper_ImperialDest_Invalid>
-  <PoluxKeeper_ImperialDest_ValidLabel>Assign receiving hub: {0}</PoluxKeeper_ImperialDest_ValidLabel>
-  <PoluxKeeper_ImperialDest_InvalidLabel>No commissioned receiving beacon</PoluxKeeper_ImperialDest_InvalidLabel>
+  <PoluxKeeper_ImperialDest_Invalid>Select a different player settlement.</PoluxKeeper_ImperialDest_Invalid>
+  <PoluxKeeper_ImperialDest_ValidLabel>Assign receiving destination: {0}</PoluxKeeper_ImperialDest_ValidLabel>
+  <PoluxKeeper_ImperialDest_InvalidLabel>Not a player settlement</PoluxKeeper_ImperialDest_InvalidLabel>
+  <PoluxKeeper_ImperialDest_NoTargets>No other player settlements are available.</PoluxKeeper_ImperialDest_NoTargets>
   <PoluxKeeper_ImperialMsg_DestAssigned>Imperial waste dispatch destination assigned to {0}.</PoluxKeeper_ImperialMsg_DestAssigned>
 
   <!-- Receiving beacon -->

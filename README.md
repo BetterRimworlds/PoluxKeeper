@@ -383,9 +383,10 @@ the installation, commission it, and depart the map.
   terminal's 500-pack buffer using the standard **Hauling** work type. All non-wastepack
   items are rejected.
 - **One-time destination assignment**: Click **Select destination** to pick any other
-  player settlement with a commissioned **Imperial Waste Receiving Beacon** on the world
-  map. The destination persists across shipments and save/reload and is revalidated
-  before every launch.
+  player settlement from the list. A commissioned **Imperial Waste Receiving Beacon** is
+  optional; beaconless settlements receive shipments near their trade drop spot. The
+  destination persists across shipments and save/reload and is revalidated before every
+  launch.
 - **Batch size (250–500 packs)**: Configure the automatic launch threshold anywhere in
   `250–500` (default `500`), or use **Launch eligible shipment** manually (always
   enforcing the `250` minimum). Batches below 250 never depart; buffers above 500 ship
@@ -536,8 +537,9 @@ updating the assembly.
    components, Imperial engineers physically build and commission both facilities, and
    the engineers depart the map.
 4. Select the commissioned Dispatch Terminal on Settlement A, click **Select destination**,
-   and pick Settlement B on the world map. Confirm non-player settlements, Settlement A
-   itself, and settlements without a commissioned beacon cannot be selected.
+   and pick Settlement B from the list. Confirm every other player settlement appears
+   whether or not it has a commissioned beacon, and non-player settlements and Settlement A
+   itself do not.
 5. Watch colonists automatically haul toxic wastepacks (only wastepacks) into the
    terminal. Confirm 249 packs do not launch, 250–500 packs launch automatically at the
    configured threshold, an **Imperial Waste Freight** object flies across the world map,

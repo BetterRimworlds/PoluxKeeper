@@ -478,17 +478,23 @@ def build_ascii_clusters(
         c_start = min(e.start_day for e in cl)
         c_end = max(e.end_day for e in cl)
         span = max(c_end - c_start, 1.0)
-        names = sorted({e.settlement_name for e in cl})
+        rows: Dict[str, List[ToxicRainEvent]] = {}
+        for ev in cl:
+            rows.setdefault(storm_map_key(ev), []).append(ev)
+        labels = {
+            mkey: max(evs, key=lambda e: e.start_day).settlement_name
+            for mkey, evs in rows.items()
+        }
+        names = sorted(labels.values())
         pad = max(len(n) for n in names) + 2
 
         lines = [
             f"Cluster: Day {c_start:.1f} -> {c_end:.1f} ({span:.1f} days, {len(cl)} storms)"
         ]
-        for name in names:
+        for mkey in sorted(rows, key=lambda k: (labels[k].lower(), k)):
+            name = labels[mkey]
             row = [" "] * width
-            for ev in cl:
-                if ev.settlement_name != name:
-                    continue
+            for ev in rows[mkey]:
                 i0 = max(0, min(width - 1, int((ev.start_day - c_start) / span * width)))
                 i1 = max(i0 + 1, min(width, int((ev.end_day - c_start) / span * width + 0.5)))
                 for j in range(i0, i1):

@@ -358,13 +358,13 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
         Settlement origin = ImperialLogisticsUtility.SettlementForMap(Map);
         ImperialLogisticsWorldComponent logistics = ImperialLogisticsUtility.WorldLogistics;
 
-        // 1. Select receiving settlement on world map
+        // 1. Select any other player settlement from a list
         yield return new Command_Action
         {
             defaultLabel = "PoluxKeeper_ImperialGizmo_SelectDest".Translate(),
             defaultDesc = "PoluxKeeper_ImperialGizmo_SelectDestDesc".Translate(),
             icon = TexCommand.Attack,
-            action = () => BeginDestinationTargeting(origin, logistics)
+            action = () => ShowDestinationMenu(origin, logistics)
         };
 
         // 2. Configure launch threshold in [250, 500]
@@ -475,50 +475,38 @@ public sealed class Building_ImperialDispatchTerminal : Building, IThingHolder
         }
     }
 
-    private void BeginDestinationTargeting(Settlement origin, ImperialLogisticsWorldComponent logistics)
+    private void ShowDestinationMenu(Settlement origin, ImperialLogisticsWorldComponent logistics)
     {
         if (origin == null || logistics == null)
             return;
 
-        CameraJumper.TryJump(CameraJumper.GetWorldTarget(this));
-        Find.WorldTargeter.BeginTargeting(
-            target =>
-            {
-                Settlement dest = target.WorldObject as Settlement;
-                if (!logistics.IsValidReceivingDestination(origin.ID, dest))
-                {
-                    Messages.Message(
-                        "PoluxKeeper_ImperialDest_Invalid".Translate(),
-                        MessageTypeDefOf.RejectInput,
-                        historical: false);
-                    return false;
-                }
+        var options = new List<FloatMenuOption>();
+        List<Settlement> settlements = Find.WorldObjects.Settlements;
+        for (int i = 0; i < settlements.Count; i++)
+        {
+            Settlement dest = settlements[i];
+            if (dest == null || dest.Destroyed || !dest.Spawned)
+                continue;
+            if (!logistics.IsValidReceivingDestination(origin.ID, dest))
+                continue;
 
-                destinationSettlementId = dest.ID;
+            Settlement chosen = dest;
+            options.Add(new FloatMenuOption(chosen.LabelCap, () =>
+            {
+                destinationSettlementId = chosen.ID;
                 UpdateStateAndAutoLaunch();
                 Messages.Message(
-                    "PoluxKeeper_ImperialMsg_DestAssigned".Translate(dest.LabelCap),
-                    new GlobalTargetInfo(dest),
+                    "PoluxKeeper_ImperialMsg_DestAssigned".Translate(chosen.LabelCap),
+                    new GlobalTargetInfo(chosen),
                     MessageTypeDefOf.NeutralEvent,
                     historical: false);
-                return true;
-            },
-            canTargetTiles: false,
-            mouseAttachment: null,
-            closeWorldTabWhenFinished: true,
-            onUpdate: null,
-            extraLabelGetter: target =>
-            {
-                Settlement dest = target.WorldObject as Settlement;
-                if (dest == null)
-                    return null;
-                return logistics.IsValidReceivingDestination(origin.ID, dest)
-                    ? "PoluxKeeper_ImperialDest_ValidLabel".Translate(dest.LabelCap)
-                    : "PoluxKeeper_ImperialDest_InvalidLabel".Translate();
-            },
-            canSelectTarget: target =>
-                target.WorldObject is Settlement s &&
-                logistics.IsValidReceivingDestination(origin.ID, s));
+            }));
+        }
+
+        if (options.Count == 0)
+            options.Add(new FloatMenuOption("PoluxKeeper_ImperialDest_NoTargets".Translate(), null));
+
+        Find.WindowStack.Add(new FloatMenu(options));
     }
 }
 

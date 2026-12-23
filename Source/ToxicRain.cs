@@ -126,6 +126,9 @@ public static class ToxicRainTransfer
         Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
         for (int i = 0; i < neighbors.Count; i++)
         {
+            if (AttractorPollution.IsLoadedMapTile(neighbors[i]))
+                continue;
+
             Tile worldTile = Find.WorldGrid[neighbors[i]];
             if (worldTile != null && worldTile.pollution > 0f)
                 return true;
@@ -154,7 +157,7 @@ public static class ToxicRainTransfer
             PollutionPull pull = pulls[i];
             pull.Removed = 0f;
             pull.Packs = 0;
-            if (pull.Requested <= 0f || !pull.Tile.Valid)
+            if (pull.Requested <= 0f || !pull.Tile.Valid || AttractorPollution.IsLoadedMapTile(pull.Tile))
                 continue;
 
             Tile worldTile = Find.WorldGrid[pull.Tile];
@@ -369,7 +372,7 @@ public sealed class ToxicRainCycle : IExposable
             return false;
 
         List<AttractorSource> collected = AttractorPollution.CollectSources(map, removal, radius);
-        if (!AttractorPollution.HasPollutedSource(collected, map, includeBorder: deliverToMap))
+        if (!AttractorPollution.HasPollutedSource(collected, map, includeBorder: deliverToMap, radius: radius))
             return false;
 
         this.removal = removal;
@@ -429,7 +432,7 @@ public sealed class ToxicRainCycle : IExposable
             dumped = true;
             if (deliverToMap && removal - TotalDelivered() <= ToxicRainTransferRules.AllocationEpsilon)
                 finished = true;
-            if (!AttractorPollution.HasPollutedSource(sources, map, includeBorder: deliverToMap))
+            if (!AttractorPollution.HasPollutedSource(sources, map, includeBorder: deliverToMap, radius: radius))
                 finished = true;
             nextDumpIntervalTicks = finished
                 ? 0
