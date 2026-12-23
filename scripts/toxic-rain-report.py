@@ -151,6 +151,27 @@ def clipped_duration(ev: ToxicRainEvent, window_start: float, window_end: float)
     return max(0.0, min(window_end, ev.end_day) - max(window_start, ev.start_day))
 
 
+def union_clipped_duration(
+    events: List[ToxicRainEvent], window_start: float, window_end: float
+) -> float:
+    intervals = sorted(
+        (max(window_start, ev.start_day), min(window_end, ev.end_day))
+        for ev in events
+        if min(window_end, ev.end_day) > max(window_start, ev.start_day)
+    )
+    if not intervals:
+        return 0.0
+    total = 0.0
+    cur_s, cur_e = intervals[0]
+    for s, e in intervals[1:]:
+        if s <= cur_e:
+            cur_e = max(cur_e, e)
+        else:
+            total += cur_e - cur_s
+            cur_s, cur_e = s, e
+    return total + (cur_e - cur_s)
+
+
 def parse_size(raw: Optional[str]) -> Tuple[int, int]:
     if not raw:
         return (250, 250)
@@ -730,7 +751,7 @@ def generate_markdown(saves: List[SaveData], map_filters: List[str]) -> str:
             or (e.map_uid is None and e.settlement_name.lower() == ms.settlement_name.lower())
         ]
         if map_storms:
-            tot_d = sum(clipped_duration(e, win_start, win_end) for e in map_storms)
+            tot_d = union_clipped_duration(map_storms, win_start, win_end)
             tot_p = sum(e.pct_points for e in map_storms)
             pct_time = (tot_d / win_span * 100.0) if win_span > 0 else 0.0
             out.append("")
@@ -756,7 +777,10 @@ def generate_markdown(saves: List[SaveData], map_filters: List[str]) -> str:
     out.append("## 3. Empire-Wide Toxic Rain Overlap Analysis")
     out.append("")
     if not all_toxic or win_span <= 0:
-        out.append("_No Toxic Rain events found in the archive._")
+        out.append(
+            "_No matching English `Toxic rain:` archive letters found in the report window "
+            "(localized/non-English archive letters are not currently parsed)._"
+        )
         out.append("")
         return "\n".join(out)
 
@@ -780,7 +804,7 @@ def generate_markdown(saves: List[SaveData], map_filters: List[str]) -> str:
     out.append("| Settlement | Storms | Days Raining | % of Calendar Locked Down | Max Pollution Budget |")
     out.append("| :--- | :---: | :---: | :---: | :---: |")
     for name, _mkey, mevs in summary_entries:
-        d_sum = sum(clipped_duration(e, win_start, win_end) for e in mevs)
+        d_sum = union_clipped_duration(mevs, win_start, win_end)
         p_sum = sum(e.pct_points for e in mevs)
         out.append(
             f"| `{name}` | {len(mevs)} | `{d_sum:.1f} d` | **`{d_sum / win_span * 100:.1f}%`** | `+{p_sum:.2f}%` |"

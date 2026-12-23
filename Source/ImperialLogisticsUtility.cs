@@ -30,6 +30,13 @@ public static class ImperialLogisticsUtility
     public const string BuildSiteJobDefName = "PoluxKeeper_ImperialBuildSite";
     public const string LoadTerminalJobDefName = "PoluxKeeper_LoadImperialDispatchTerminal";
     public const string ImperialLaborerKindDefName = "Empire_Common_Laborer";
+    public const string CivicCharterDefName = "PoluxKeeper_ImperialCivicCharter";
+    public const string CivicSiteDefName = "PoluxKeeper_ImperialCivicSite";
+    public const string CivicConstructDutyDefName = "PoluxKeeper_ImperialCivicConstruct";
+    public const string CivicHaulJobDefName = "PoluxKeeper_ImperialCivicHaul";
+    public const string CivicBuildStepJobDefName = "PoluxKeeper_ImperialCivicBuildStep";
+    public const string CivicDisassembleStepJobDefName = "PoluxKeeper_ImperialCivicDisassembleStep";
+    public const string CivicDeployBedrollJobDefName = "PoluxKeeper_ImperialCivicDeployBedroll";
 
     private static ThingDef dispatchMarkerDef;
     private static ThingDef receivingMarkerDef;
@@ -41,6 +48,13 @@ public static class ImperialLogisticsUtility
     private static JobDef buildSiteJobDef;
     private static JobDef loadTerminalJobDef;
     private static PawnKindDef imperialLaborerKindDef;
+    private static ThingDef civicCharterDef;
+    private static ThingDef civicSiteDef;
+    private static DutyDef civicConstructDutyDef;
+    private static JobDef civicHaulJobDef;
+    private static JobDef civicBuildStepJobDef;
+    private static JobDef civicDisassembleStepJobDef;
+    private static JobDef civicDeployBedrollJobDef;
 
     public static ThingDef DispatchMarkerDef =>
         dispatchMarkerDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(DispatchMarkerDefName);
@@ -71,6 +85,27 @@ public static class ImperialLogisticsUtility
 
     public static PawnKindDef ImperialLaborerKindDef =>
         imperialLaborerKindDef ??= DefDatabase<PawnKindDef>.GetNamedSilentFail(ImperialLaborerKindDefName);
+
+    public static ThingDef CivicCharterDef =>
+        civicCharterDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(CivicCharterDefName);
+
+    public static ThingDef CivicSiteDef =>
+        civicSiteDef ??= DefDatabase<ThingDef>.GetNamedSilentFail(CivicSiteDefName);
+
+    public static DutyDef CivicConstructDutyDef =>
+        civicConstructDutyDef ??= DefDatabase<DutyDef>.GetNamedSilentFail(CivicConstructDutyDefName);
+
+    public static JobDef CivicHaulJobDef =>
+        civicHaulJobDef ??= DefDatabase<JobDef>.GetNamedSilentFail(CivicHaulJobDefName);
+
+    public static JobDef CivicBuildStepJobDef =>
+        civicBuildStepJobDef ??= DefDatabase<JobDef>.GetNamedSilentFail(CivicBuildStepJobDefName);
+
+    public static JobDef CivicDisassembleStepJobDef =>
+        civicDisassembleStepJobDef ??= DefDatabase<JobDef>.GetNamedSilentFail(CivicDisassembleStepJobDefName);
+
+    public static JobDef CivicDeployBedrollJobDef =>
+        civicDeployBedrollJobDef ??= DefDatabase<JobDef>.GetNamedSilentFail(CivicDeployBedrollJobDefName);
 
     public static bool FeatureAvailable =>
         ModsConfig.BiotechActive &&

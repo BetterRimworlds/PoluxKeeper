@@ -40,6 +40,12 @@ public static class BiomeProgressionRules
     public const float BorealMaxTemperature = 0f;
     public const float TundraToTemperateMinTemperature = 10f;
 
+    /// <summary>
+    /// Arid shrubland and scarlands do generate rich soil, but only on the
+    /// high-fertility tail. Half the open land as rich soil is fertilizer work.
+    /// </summary>
+    public const double FertilizedRichSoilFraction = 0.50;
+
     public static double TerrainGroundScore(
         string defName,
         float fertility,
@@ -182,5 +188,46 @@ public static class BiomeProgressionRules
         }
 
         return string.Equals(cursor, currentBiomeDefName, StringComparison.Ordinal) ? null : cursor;
+    }
+
+    /// <summary>
+    /// Terrain a fertilizer pack writes that this biome's fertility table does
+    /// not place. A finished desert of rich soil still matches. Natural soil
+    /// and rich soil on arid shrubland do not.
+    /// </summary>
+    public static bool TerrainShowsFertilizerWork(string biomeDefName, string terrainDefName)
+    {
+        if (string.IsNullOrEmpty(biomeDefName) || string.IsNullOrEmpty(terrainDefName))
+            return false;
+
+        switch (biomeDefName)
+        {
+            case "ExtremeDesert":
+            case "IceSheet":
+                return terrainDefName == "MossyTerrain" ||
+                    terrainDefName == "MarshyTerrain" ||
+                    terrainDefName == "Soil" ||
+                    terrainDefName == "SoilRich";
+            case "Desert":
+                return terrainDefName == "MossyTerrain" ||
+                    terrainDefName == "MarshyTerrain" ||
+                    terrainDefName == "SoilRich";
+            case "AridShrubland":
+            case "Scarlands":
+                return terrainDefName == "MossyTerrain" ||
+                    terrainDefName == "MarshyTerrain";
+            case "Tundra":
+                return terrainDefName == "MarshyTerrain";
+            default:
+                return false;
+        }
+    }
+
+    public static bool RichSoilFractionShowsFertilizerWork(string biomeDefName, double richSoilFraction)
+    {
+        if (biomeDefName != "AridShrubland" && biomeDefName != "Scarlands")
+            return false;
+
+        return richSoilFraction >= FertilizedRichSoilFraction;
     }
 }

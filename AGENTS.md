@@ -14,6 +14,9 @@ implementation this skeleton came from.
   `Added test scripts for the distroless image builds.` Match this repo’s
   subject style: short, past tense, optional `[Quests]` / `[m]` tag. Use a
   concise subject line and, when it helps, a body explaining the *why*.
+- **Wrap commit message lines around 100 characters (±5).** Never leave long
+  unwrapped lines in commit message bodies or bullet items; wrap continuation
+  lines cleanly (with hanging indentation for lists).
 - **Use pinentry for the GPG passphrase.** Commits are signed; enter the
   key passphrase in the pinentry prompt when asked, and never disable
   signing. If gpg fails with `cannot open '/dev/tty'`, re-run the commit

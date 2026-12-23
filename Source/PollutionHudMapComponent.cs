@@ -26,6 +26,9 @@ public sealed class PollutionHudMapComponent : MapComponent
     private static readonly Color OrangeColor = new Color(1.00f, 0.60f, 0.10f);
     private static readonly Color RedColor = new Color(1.00f, 0.22f, 0.22f);
     private static readonly Color DarkRedColor = new Color(0.72f, 0.08f, 0.08f);
+    private static readonly Color CivicLightBlue = new Color(0.45f, 0.80f, 1.00f);
+
+    private const int CivicRefreshIntervalTicks = 30;
 
     private readonly List<int> pollutedSpotScratch = new List<int>(PollutionHudCycleRules.MaxCycleSpots + 1);
     private readonly Action cycleAction;
@@ -37,50 +40,200 @@ public sealed class PollutionHudMapComponent : MapComponent
     private Color cachedColor = VerdantGreen;
     private int lastVisitedSpotCellIndex = -1;
 
+    private int lastCivicCheckTick = -1;
+    private int lastCivicPolluted = -1;
+    private bool cachedCivicWithinReach;
+    private int currentCivicShipped;
+    private int currentCivicThreshold;
+    private int cachedCivicShipped = -1;
+    private int cachedCivicThreshold = -1;
+    private string cachedCivicLabel = string.Empty;
+    private Vector2 cachedCivicSize;
+
     public PollutionHudMapComponent(Map map) : base(map)
     {
         cycleAction = CycleNextPollutionSpot;
     }
 
+    private static bool CanShowHud()
+    {
+        return Current.ProgramState == ProgramState.Playing &&
+            ModsConfig.BiotechActive &&
+            PoluxKeeper.Settings != null &&
+            PoluxKeeper.Settings.showPollutionHud &&
+            !WorldRendererUtility.WorldRendered &&
+            Find.ScreenshotModeHandler?.Active != true;
+    }
+
     internal static bool WantsHud()
     {
-        if (Current.ProgramState != ProgramState.Playing ||
-            !ModsConfig.BiotechActive ||
-            PoluxKeeper.Settings == null ||
-            !PoluxKeeper.Settings.showPollutionHud ||
-            WorldRendererUtility.WorldRendered ||
-            Find.ScreenshotModeHandler?.Active == true)
-        {
+        if (!CanShowHud())
             return false;
-        }
 
         Map current = Find.CurrentMap;
         if (current?.pollutionGrid == null || current.Area <= 0)
             return false;
 
-        return current.pollutionGrid.TotalPollution > 0;
+        if (current.pollutionGrid.TotalPollution > 0)
+            return true;
+
+        PollutionHudMapComponent comp = current.GetComponent<PollutionHudMapComponent>();
+        return comp != null && comp.IsCivicHudActive();
+    }
+
+    private bool IsCivicHudActive()
+    {
+        if (map?.pollutionGrid == null || map.Area <= 0)
+            return false;
+
+        RefreshCivicState(map.pollutionGrid.TotalPollution, map.Area);
+        return cachedCivicWithinReach;
+    }
+
+    private void RefreshCivicState(int polluted, int total)
+    {
+        int nowTick = Find.TickManager?.TicksGame ?? 0;
+        if (lastCivicCheckTick >= 0 &&
+            polluted == lastCivicPolluted &&
+            nowTick >= lastCivicCheckTick &&
+            (nowTick - lastCivicCheckTick) < CivicRefreshIntervalTicks)
+        {
+            return;
+        }
+
+        lastCivicCheckTick = nowTick;
+        lastCivicPolluted = polluted;
+
+        bool serviceOperational = ImperialLogisticsUtility.FeatureAvailable &&
+            ImperialLogisticsUtility.CheckOperationalServiceStatus() == EligibilityRejectionReason.None;
+        Settlement origin = ImperialLogisticsUtility.SettlementForMap(map);
+        bool isPlayerSettlement = origin != null && origin.Faction == Faction.OfPlayer && !origin.Destroyed;
+        ImperialLogisticsWorldComponent logistics = isPlayerSettlement ? ImperialLogisticsUtility.WorldLogistics : null;
+        ImperialCivicProgressRecord civic = logistics != null ? logistics.GetCivicProgress(origin.ID) : null;
+        int shipped = civic != null ? civic.cumulativeShippedPacks : 0;
+        CivicTier unlockedTier = ImperialCivicRules.ComputeUnlockedTier(shipped, total);
+        CivicTier nextTier = ImperialCivicRules.GetNextTier(unlockedTier);
+        bool allTiersUnlocked = nextTier == CivicTier.None;
+
+        if (!serviceOperational || !isPlayerSettlement || allTiersUnlocked)
+        {
+            cachedCivicWithinReach = false;
+            return;
+        }
+
+        bool hasReceiving = ImperialLogisticsUtility.HasFacilityOrMarkerOfRole(map, ImperialFacilityRole.Receiving);
+        if (hasReceiving)
+        {
+            cachedCivicWithinReach = false;
+            return;
+        }
+
+        bool hasDispatch = ImperialLogisticsUtility.HasFacilityOrMarkerOfRole(map, ImperialFacilityRole.Dispatch);
+        if (!hasDispatch && !ImperialEligibility.IsStrictlyOverHalfPolluted(polluted, total))
+        {
+            cachedCivicWithinReach = false;
+            return;
+        }
+
+        int threshold = ImperialLogisticsWorldComponent.GetCivicThresholdForMap(map, nextTier);
+        int inTransit = logistics != null ? logistics.Ledger.ActivePacksFrom(origin.ID) : 0;
+        Building_ImperialDispatchTerminal terminal = hasDispatch
+            ? ImperialLogisticsUtility.FindDispatchTerminalOnMap(map)
+            : null;
+        int buffered = terminal != null ? terminal.BufferedWastepackCount : 0;
+
+        // Fast path: check reachability before scanning spawned wastepack stacks on the map.
+        bool withinReach = ImperialCivicRules.IsCivicCenterWithinReach(
+            serviceOperational,
+            isPlayerSettlement,
+            allTiersUnlocked,
+            hasReceiving,
+            hasDispatch,
+            polluted,
+            total,
+            shipped,
+            inTransit,
+            buffered,
+            spawnedPacksOnMap: 0,
+            threshold);
+
+        if (!withinReach)
+        {
+            int spawnedPacks = CountSpawnedWastepacks(map);
+            if (spawnedPacks > 0)
+            {
+                withinReach = ImperialCivicRules.IsCivicCenterWithinReach(
+                    serviceOperational,
+                    isPlayerSettlement,
+                    allTiersUnlocked,
+                    hasReceiving,
+                    hasDispatch,
+                    polluted,
+                    total,
+                    shipped,
+                    inTransit,
+                    buffered,
+                    spawnedPacks,
+                    threshold);
+            }
+        }
+
+        cachedCivicWithinReach = withinReach;
+        if (!withinReach)
+            return;
+
+        currentCivicShipped = shipped;
+        currentCivicThreshold = threshold;
+    }
+
+    private static int CountSpawnedWastepacks(Map map)
+    {
+        ThingDef packDef = PoluxWasteUtility.WastepackDef;
+        if (map?.listerThings == null || packDef == null)
+            return 0;
+
+        List<Thing> stacks = map.listerThings.ThingsOfDef(packDef);
+        int total = 0;
+        for (int i = 0; i < stacks.Count; i++)
+        {
+            Thing t = stacks[i];
+            if (t != null && !t.Destroyed)
+                total += t.stackCount;
+        }
+        return total;
     }
 
     public override void MapComponentOnGUI()
     {
-        if (!WantsHud() || Find.CurrentMap != map)
+        if (Find.CurrentMap != map)
+            return;
+
+        if (!CanShowHud() || map?.pollutionGrid == null || map.Area <= 0)
         {
-            if (Find.CurrentMap == map)
-                PollutionHudWindow.Dismiss();
+            PollutionHudWindow.Dismiss();
             return;
         }
 
         int total = map.Area;
         int polluted = map.pollutionGrid.TotalPollution;
-        GameFont oldFont = Text.Font;
-        bool oldWordWrap = Text.WordWrap;
-        try
-        {
-            Text.Font = GameFont.Medium;
-            Text.WordWrap = false;
+        RefreshCivicState(polluted, total);
 
-            if (polluted != cachedPolluted || total != cachedTotal)
+        bool showPollution = polluted > 0;
+        bool showCivic = cachedCivicWithinReach;
+        if (!showPollution && !showCivic)
+        {
+            PollutionHudWindow.Dismiss();
+            return;
+        }
+
+        if (showPollution && (polluted != cachedPolluted || total != cachedTotal))
+        {
+            GameFont oldFont = Text.Font;
+            bool oldWordWrap = Text.WordWrap;
+            try
             {
+                Text.Font = GameFont.Medium;
+                Text.WordWrap = false;
                 cachedPolluted = polluted;
                 cachedTotal = total;
                 float ratio = (float)polluted / total;
@@ -90,18 +243,51 @@ public sealed class PollutionHudMapComponent : MapComponent
                 cachedSize = Text.CalcSize(cachedLabel);
                 cachedColor = ColorForRatio(ratio);
             }
-        }
-        finally
-        {
-            Text.Font = oldFont;
-            Text.WordWrap = oldWordWrap;
+            finally
+            {
+                Text.Font = oldFont;
+                Text.WordWrap = oldWordWrap;
+            }
         }
 
-        bool canCycle = PollutionHudCycleRules.CanCycle(polluted);
+        if (showCivic && (currentCivicShipped != cachedCivicShipped || currentCivicThreshold != cachedCivicThreshold))
+        {
+            GameFont oldFont = Text.Font;
+            bool oldWordWrap = Text.WordWrap;
+            try
+            {
+                Text.Font = GameFont.Small;
+                Text.WordWrap = false;
+                cachedCivicShipped = currentCivicShipped;
+                cachedCivicThreshold = currentCivicThreshold;
+                float pct = currentCivicThreshold > 0
+                    ? Mathf.Clamp01((float)currentCivicShipped / currentCivicThreshold) * 100f
+                    : 0f;
+                cachedCivicLabel = "PoluxKeeper_PollutionHudCivicReadout".Translate(
+                    currentCivicShipped.ToString("N0"),
+                    currentCivicThreshold.ToString("N0"),
+                    pct.ToString("0.0")).ToString();
+                cachedCivicSize = Text.CalcSize(cachedCivicLabel);
+            }
+            finally
+            {
+                Text.Font = oldFont;
+                Text.WordWrap = oldWordWrap;
+            }
+        }
+
+        bool canCycle = showPollution && PollutionHudCycleRules.CanCycle(polluted);
         if (!canCycle)
             lastVisitedSpotCellIndex = -1;
 
-        PollutionHudWindow.Present(cachedLabel, cachedColor, cachedSize, canCycle ? cycleAction : null);
+        PollutionHudWindow.Present(
+            showPollution ? cachedLabel : null,
+            cachedColor,
+            showPollution ? cachedSize : Vector2.zero,
+            canCycle ? cycleAction : null,
+            showCivic ? cachedCivicLabel : null,
+            CivicLightBlue,
+            showCivic ? cachedCivicSize : Vector2.zero);
     }
 
     private void CycleNextPollutionSpot()

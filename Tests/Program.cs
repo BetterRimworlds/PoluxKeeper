@@ -10,6 +10,16 @@ if (args.Contains("PoluxWasteBatchRulesTests"))
     PoluxWasteBatchRulesTests.Run();
     return;
 }
+if (args.Contains("ImperialCivicRulesTests"))
+{
+    ImperialCivicRulesTests.Run();
+    return;
+}
+if (args.Contains("BiomeMealRewardRulesTests"))
+{
+    BiomeMealRewardRulesTests.Run();
+    return;
+}
 
 static void Equal(float expected, float actual, string label)
 {
@@ -545,6 +555,8 @@ Assert(ImperialShipmentRules.EstimateFlightTicks(200f) == 24000,
     "200-tile planet-wide flight computes smoothly without 70-tile cap");
 
 Console.WriteLine("All imperial-logistics assertions passed.");
+ImperialCivicRulesTests.Run();
+BiomeMealRewardRulesTests.Run();
 
 // BiomeProgressionRules tests
 {
@@ -615,6 +627,46 @@ Console.WriteLine("All imperial-logistics assertions passed.");
         "SeaIce is not transitioned");
     Assert(BiomeProgressionRules.EvaluateTargetBiome("CustomModdedBiome", 18f, 1.0, 0.0, true) == null,
         "Unknown/modded biomes are left untouched");
+
+    // 8. Fertilizer packs count as restoration even with no Polux tree.
+    Assert(FertilizerTerrainRules.IsFertilizerAdvancement("Sand", "Gravel"),
+        "A pack advances sand one step to gravel");
+    Assert(FertilizerTerrainRules.IsFertilizerAdvancement("Soil", "SoilRich"),
+        "A pack advances soil one step to rich soil");
+    Assert(FertilizerTerrainRules.IsFertilizerAdvancement("Granite_Rough", "Gravel"),
+        "A pack advances rough stone to gravel");
+    Assert(!FertilizerTerrainRules.IsFertilizerAdvancement("Soil", "Marsh"),
+        "A moisture pump is not a fertilizer step");
+    Assert(!FertilizerTerrainRules.IsFertilizerAdvancement("Sand", "SoilRich"),
+        "Skipping the fertilizer ladder is not one pack");
+    Assert(!FertilizerTerrainRules.IsFertilizerAdvancement(null, "Gravel"),
+        "Map generation from empty ground is not a pack");
+    Assert(BiomeProgressionRules.TerrainShowsFertilizerWork("Desert", "SoilRich"),
+        "Rich soil on a desert was placed by fertilizer");
+    Assert(BiomeProgressionRules.TerrainShowsFertilizerWork("ExtremeDesert", "Soil"),
+        "Soil on an extreme desert was placed by fertilizer");
+    Assert(!BiomeProgressionRules.TerrainShowsFertilizerWork("Desert", "Soil"),
+        "Deserts generate ordinary soil");
+    Assert(!BiomeProgressionRules.TerrainShowsFertilizerWork("Desert", "Sand"),
+        "Sand is natural desert ground");
+    Assert(BiomeProgressionRules.TerrainShowsFertilizerWork("AridShrubland", "MossyTerrain"),
+        "Mossy ground on arid shrubland was placed by fertilizer");
+    Assert(!BiomeProgressionRules.TerrainShowsFertilizerWork("AridShrubland", "SoilRich"),
+        "Arid shrubland generates rich soil");
+    Assert(BiomeProgressionRules.TerrainShowsFertilizerWork("IceSheet", "Soil"),
+        "Soil on an ice sheet was placed by fertilizer");
+    Assert(!BiomeProgressionRules.TerrainShowsFertilizerWork("Tundra", "SoilRich"),
+        "Tundra generates rich soil");
+    Assert(!BiomeProgressionRules.TerrainShowsFertilizerWork("Tundra", "Gravel"),
+        "Natural elevation can place gravel on tundra");
+    Assert(!BiomeProgressionRules.RichSoilFractionShowsFertilizerWork("AridShrubland", 0.49),
+        "A modest rich-soil tail is still natural arid shrubland");
+    Assert(BiomeProgressionRules.RichSoilFractionShowsFertilizerWork("AridShrubland", 0.50),
+        "Half the arid map as rich soil was fertilized");
+    Assert(!BiomeProgressionRules.RichSoilFractionShowsFertilizerWork("Tundra", 1.0),
+        "Tundra rich soil alone does not prove fertilizer");
+    Assert(!BiomeProgressionRules.RichSoilFractionShowsFertilizerWork("Desert", 1.0),
+        "Desert rich soil is recognized per cell, not by fraction");
 }
 
 Console.WriteLine("All biome-progression assertions passed.");

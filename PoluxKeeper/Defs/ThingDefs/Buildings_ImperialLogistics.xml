@@ -121,7 +121,7 @@
   <ThingDef ParentName="BuildingBase" MayRequire="ludeon.rimworld.royalty">
     <defName>PoluxKeeper_ImperialReceivingBeacon</defName>
     <label>imperial waste receiving beacon</label>
-    <description>An Empire-financed receiving beacon and intake manager for inter-settlement toxic wastepack shipments. Designates a 15×15 reserved unloading zone around itself and coordinates backpressure limits with Imperial dispatch terminals so incoming deliveries never overrun the settlement. It can also call an Imperial passenger shuttle to land nearby.</description>
+    <description>An Empire-financed receiving beacon and intake manager for inter-settlement toxic wastepack shipments. Designates a 15×15 reserved unloading zone around itself and coordinates backpressure limits with Imperial dispatch terminals so incoming deliveries never overrun the settlement. The beacon can be uninstalled and reinstalled elsewhere, moving its unloading zone with it. It can also call an Imperial passenger shuttle to land nearby.</description>
     <thingClass>BetterRimworlds.PoluxKeeper.Building_ImperialReceivingBeacon</thingClass>
     <graphicData>
       <texPath>Things/Building/Misc/ShipLandingBeacon</texPath>
@@ -140,6 +140,7 @@
     <rotatable>false</rotatable>
     <selectable>true</selectable>
     <tickerType>Rare</tickerType>
+    <minifiedDef>MinifiedThing</minifiedDef>
     <terrainAffordanceNeeded>Light</terrainAffordanceNeeded>
     <techLevel>Ultra</techLevel>
     <drawerType>MapMeshAndRealTime</drawerType>
@@ -158,6 +159,72 @@
         <glowColor>(164, 255, 138, 0)</glowColor>
       </li>
     </comps>
+  </ThingDef>
+
+  <!-- Imperial Civic Grant: Civic Charter Marker item dropped near the Dispatch Terminal. -->
+  <ThingDef ParentName="ResourceBase" MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialCivicCharter</defName>
+    <label>imperial civic charter</label>
+    <description>An Empire-issued civic construction charter awarded for sustained toxic wastepack shipments from this settlement.\n\nSelect this charter and click "Place Mess Hall &amp; Rec Room" to choose the exact placement and rotation of a fully enclosed, self-powered two-room steel compound built by a 4-engineer Imperial construction crew at no cost to your colony.</description>
+    <thingClass>BetterRimworlds.PoluxKeeper.Thing_ImperialCivicCharter</thingClass>
+    <graphicData>
+      <texPath>Things/Ethereal/MonumentMarkerBlueprint</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <color>(240, 215, 130)</color>
+    </graphicData>
+    <stackLimit>1</stackLimit>
+    <tradeability>None</tradeability>
+    <destroyOnDrop>false</destroyOnDrop>
+    <selectable>true</selectable>
+    <useHitPoints>true</useHitPoints>
+    <statBases>
+      <MaxHitPoints>300</MaxHitPoints>
+      <Mass>1</Mass>
+      <Flammability>0</Flammability>
+      <DeteriorationRate>0</DeteriorationRate>
+      <Beauty>2</Beauty>
+    </statBases>
+    <thingCategories>
+      <li>ItemsMisc</li>
+    </thingCategories>
+  </ThingDef>
+
+  <!-- Imperial Civic Grant: Active construction site controller for the Mess Hall & Rec Room compound. -->
+  <ThingDef ParentName="BuildingBase" MayRequire="ludeon.rimworld.royalty">
+    <defName>PoluxKeeper_ImperialCivicSite</defName>
+    <label>imperial civic construction site</label>
+    <description>An active Empire-funded construction site for a Mess Hall and Rec Room compound. Imperial supplies and a 4-engineer crew will construct the floors, hidden power conduits, steel walls and doors, roof, dining and recreation furniture, wall lamps, and an exterior toxifier generator.</description>
+    <thingClass>BetterRimworlds.PoluxKeeper.Building_ImperialCivicSite</thingClass>
+    <graphicData>
+      <texPath>Things/Ethereal/MonumentMarkerBlueprint</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <color>(140, 220, 255, 190)</color>
+    </graphicData>
+    <size>(1,1)</size>
+    <altitudeLayer>FloorEmplacement</altitudeLayer>
+    <passability>Standable</passability>
+    <fillPercent>0</fillPercent>
+    <rotatable>true</rotatable>
+    <selectable>true</selectable>
+    <tickerType>Rare</tickerType>
+    <techLevel>Ultra</techLevel>
+    <drawerType>MapMeshAndRealTime</drawerType>
+    <leaveResourcesWhenKilled>false</leaveResourcesWhenKilled>
+    <resourcesFractionWhenDeconstructed>0</resourcesFractionWhenDeconstructed>
+    <canOverlapZones>true</canOverlapZones>
+    <clearBuildingArea>false</clearBuildingArea>
+    <useHitPoints>false</useHitPoints>
+    <building>
+      <isEdifice>false</isEdifice>
+      <claimable>false</claimable>
+      <deconstructible>false</deconstructible>
+      <isTargetable>false</isTargetable>
+      <canBeDamagedByAttacks>false</canBeDamagedByAttacks>
+      <ai_neverTrashThis>true</ai_neverTrashThis>
+    </building>
+    <statBases>
+      <Flammability>0</Flammability>
+    </statBases>
   </ThingDef>
 
 </Defs>

@@ -29,7 +29,9 @@ public enum ImperialConstructionState
     Commissioned = 3,
     Blocked = 4,
     FailedRecoverable = 5,
-    Cancelled = 6
+    Cancelled = 6,
+    AwaitingSiteClear = 7,
+    Disassembling = 8
 }
 
 public enum ImperialTerminalState
@@ -398,6 +400,18 @@ public sealed class ImperialShipmentLedger
                 count++;
         }
         return count;
+    }
+
+    public int ActivePacksFrom(int originSettlementId)
+    {
+        int total = 0;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            ImperialShipmentEntry e = entries[i];
+            if (e.IsActive && e.OriginSettlementId == originSettlementId)
+                total += e.PackCount;
+        }
+        return total;
     }
 
     public int CountActiveTo(int destinationSettlementId)

@@ -10,8 +10,10 @@
     <Compile Include="../Source/SaturationStormRules.cs" Link="SaturationStormRules.cs" />
     <Compile Include="../Source/ToxicRainTransferRules.cs" Link="ToxicRainTransferRules.cs" />
     <Compile Include="../Source/BiomeProgressionRules.cs" Link="BiomeProgressionRules.cs" />
+    <Compile Include="../Source/BiomeMealRewardRules.cs" Link="BiomeMealRewardRules.cs" />
     <Compile Include="../Source/FertilizerMath.cs" Link="FertilizerMath.cs" />
     <Compile Include="../Source/ImperialLogisticsRules.cs" Link="ImperialLogisticsRules.cs" />
+    <Compile Include="../Source/ImperialCivicRules.cs" Link="ImperialCivicRules.cs" />
     <Compile Include="../Source/PoluxWasteBatchRules.cs" Link="PoluxWasteBatchRules.cs" />
     <Compile Include="../Source/PollutionCleanSpeedRules.cs" Link="PollutionCleanSpeedRules.cs" />
     <Compile Include="../Source/PollutionCleanSpacingRules.cs" Link="PollutionCleanSpacingRules.cs" />
