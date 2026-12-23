@@ -372,7 +372,7 @@ public sealed class ToxicRainCycle : IExposable
             return false;
 
         List<AttractorSource> collected = AttractorPollution.CollectSources(map, removal, radius);
-        if (!AttractorPollution.HasPollutedSource(collected, map, includeBorder: deliverToMap))
+        if (!AttractorPollution.HasPollutedSource(collected, map, includeBorder: deliverToMap, radius: radius))
             return false;
 
         this.removal = removal;
@@ -432,7 +432,7 @@ public sealed class ToxicRainCycle : IExposable
             dumped = true;
             if (deliverToMap && removal - TotalDelivered() <= ToxicRainTransferRules.AllocationEpsilon)
                 finished = true;
-            if (!AttractorPollution.HasPollutedSource(sources, map, includeBorder: deliverToMap))
+            if (!AttractorPollution.HasPollutedSource(sources, map, includeBorder: deliverToMap, radius: radius))
                 finished = true;
             nextDumpIntervalTicks = finished
                 ? 0

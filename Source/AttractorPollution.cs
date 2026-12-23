@@ -230,7 +230,8 @@ public sealed class AttractorPollution : WorldComponent
         return collected;
     }
 
-    public static bool HasPollutedSource(List<AttractorSource> sources, Map map = null, bool includeBorder = true)
+    public static bool HasPollutedSource(List<AttractorSource> sources, Map map = null,
+        bool includeBorder = true, int radius = 0)
     {
         if (sources == null || sources.Count == 0)
             return false;
@@ -243,8 +244,34 @@ public sealed class AttractorPollution : WorldComponent
             border = new HashSet<PlanetTile>(neighbors);
         }
 
+        Dictionary<int, int> ownedDistances = null;
+        int mapLayerId = -1;
+        if (map?.Tile.Valid == true && radius > 0 && !(includeBorder && radius == 1))
+        {
+            mapLayerId = map.Tile.Layer.LayerID;
+            HashSet<int> blocked = CollectLoadedMapTileIds(map.Tile);
+            List<AttractorParticipant> participants = CollectActiveParticipants(map, radius);
+            var scratchNeighbors = new List<PlanetTile>(8);
+            ownedDistances = AttractorFlow.ComputeOwnedDistances(
+                map.Tile.tileId,
+                radius,
+                participants,
+                blocked,
+                (tileId, dest) =>
+                {
+                    scratchNeighbors.Clear();
+                    Find.WorldGrid.GetTileNeighbors(new PlanetTile(tileId, mapLayerId), scratchNeighbors);
+                    for (int i = 0; i < scratchNeighbors.Count; i++)
+                        dest.Add(scratchNeighbors[i].tileId);
+                });
+        }
+
         for (int i = 0; i < sources.Count; i++)
         {
+            if (ownedDistances != null &&
+                (sources[i].layerId != mapLayerId || !ownedDistances.ContainsKey(sources[i].tileId)))
+                continue;
+
             PlanetTile tile = new PlanetTile(sources[i].tileId, sources[i].layerId);
             if (IsLoadedMapTile(tile))
                 continue;
