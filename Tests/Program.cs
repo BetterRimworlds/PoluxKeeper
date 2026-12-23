@@ -657,8 +657,8 @@ BiomeMealRewardRulesTests.Run();
         "Soil on an ice sheet was placed by fertilizer");
     Assert(!BiomeProgressionRules.TerrainShowsFertilizerWork("Tundra", "SoilRich"),
         "Tundra generates rich soil");
-    Assert(BiomeProgressionRules.TerrainShowsFertilizerWork("Tundra", "Gravel"),
-        "Gravel on tundra was placed by fertilizer");
+    Assert(!BiomeProgressionRules.TerrainShowsFertilizerWork("Tundra", "Gravel"),
+        "Natural elevation can place gravel on tundra");
     Assert(!BiomeProgressionRules.RichSoilFractionShowsFertilizerWork("AridShrubland", 0.49),
         "A modest rich-soil tail is still natural arid shrubland");
     Assert(BiomeProgressionRules.RichSoilFractionShowsFertilizerWork("AridShrubland", 0.50),

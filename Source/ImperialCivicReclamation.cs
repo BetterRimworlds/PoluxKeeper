@@ -132,7 +132,7 @@ public sealed class ImperialCivicReclamationMapComponent : MapComponent
             return;
         }
 
-        int tier = Math.Max(site.BuiltUpToTier, site.HasConstructionStarted ? site.ActiveTargetTier : 0);
+        int tier = site.BuiltUpToTier;
         RecordCompound(site.Position, site.OriginRotation, site.ColonistCount, tier);
     }
 
@@ -142,7 +142,7 @@ public sealed class ImperialCivicReclamationMapComponent : MapComponent
             return true;
 
         Building_ImperialCivicSite site = FindCivicSiteOnMap();
-        return site != null && (site.BuiltUpToTier > 0 || site.HasConstructionStarted);
+        return site != null && site.BuiltUpToTier > 0;
     }
 
     private Building_ImperialCivicSite FindCivicSiteOnMap()

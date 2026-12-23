@@ -500,6 +500,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
     private List<Pawn> assignedEngineers = new List<Pawn>();
     private Pawn masterCraftsman;
     private List<Building_Bed> deployedBedrolls = new List<Building_Bed>();
+    private List<Thing> spawnedCivicStructures = new List<Thing>();
+    private bool hasTrackedCivicStructures;
 
     private List<IntVec3> cachedOutlineCells;
     private HashSet<IntVec3> cachedFootprintSet;
@@ -773,6 +775,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         Scribe_Collections.Look(ref assignedEngineers, "assignedEngineers", LookMode.Reference);
         Scribe_References.Look(ref masterCraftsman, "masterCraftsman");
         Scribe_Collections.Look(ref deployedBedrolls, "deployedBedrolls", LookMode.Reference);
+        Scribe_Collections.Look(ref spawnedCivicStructures, "spawnedCivicStructures", LookMode.Reference);
+        Scribe_Values.Look(ref hasTrackedCivicStructures, "hasTrackedCivicStructures", false);
 
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
@@ -781,11 +785,13 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             trackedImperialSupplies ??= new List<Thing>();
             assignedEngineers ??= new List<Pawn>();
             deployedBedrolls ??= new List<Building_Bed>();
+            spawnedCivicStructures ??= new List<Thing>();
             trackedImperialSupplies.RemoveAll(t => t == null || t.Destroyed);
             assignedEngineers.RemoveAll(p => p == null || p.Destroyed);
             if (masterCraftsman != null && masterCraftsman.Destroyed)
                 masterCraftsman = null;
             deployedBedrolls.RemoveAll(b => b == null || b.Destroyed);
+            spawnedCivicStructures.RemoveAll(t => t == null || t.Destroyed);
             cachedOutlineCells = null;
             cachedFootprintSet = null;
         }
@@ -1640,9 +1646,14 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         return highest;
     }
 
-    private Thing FindDisassemblyTarget(CivicBuildStepState step)
+    private bool IsSpawnedCivicStructure(Thing thing)
     {
-        if (Map == null || step == null || string.IsNullOrEmpty(step.defName))
+        return thing != null && spawnedCivicStructures != null && spawnedCivicStructures.Contains(thing);
+    }
+
+    private Thing FindMatchingDisassemblyThing(CivicBuildStepState step, string targetDefName)
+    {
+        if (Map == null || step == null || string.IsNullOrEmpty(targetDefName))
             return null;
 
         IntVec3 center = StepCell(step);
@@ -1653,7 +1664,8 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
             {
                 Thing t = things[i];
                 if (t != null && t != this && !t.Destroyed && t.Spawned &&
-                    t.def != null && t.def.defName == step.defName)
+                    t.def != null && t.def.defName == targetDefName &&
+                    (!hasTrackedCivicStructures || IsSpawnedCivicStructure(t)))
                 {
                     return t;
                 }
@@ -1673,12 +1685,33 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 {
                     Thing t = things[j];
                     if (t != null && t != this && !t.Destroyed && t.Spawned &&
-                        t.def != null && t.def.defName == step.defName)
+                        t.def != null && t.def.defName == targetDefName &&
+                        (!hasTrackedCivicStructures || IsSpawnedCivicStructure(t)))
                     {
                         return t;
                     }
                 }
             }
+        }
+
+        return null;
+    }
+
+    private Thing FindDisassemblyTarget(CivicBuildStepState step)
+    {
+        if (Map == null || step == null || string.IsNullOrEmpty(step.defName))
+            return null;
+
+        Thing direct = FindMatchingDisassemblyThing(step, step.defName);
+        if (direct != null)
+            return direct;
+
+        // If an expansion has not yet replaced a shared civic wall with its planned door,
+        // reclaim the original wall so it is not left orphaned.
+        if (step.phase == CivicBuildPhase.Structure &&
+            step.defName == ImperialCivicLayoutPlanner.DefDoor)
+        {
+            return FindMatchingDisassemblyThing(step, ImperialCivicLayoutPlanner.DefWall);
         }
 
         return null;
@@ -1969,8 +2002,9 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                 {
                     if (target is Building_Bookcase bookcase)
                     {
-                        bookcase.GetDirectlyHeldThings()?.ClearAndDestroyContents(DestroyMode.Vanish);
+                        ReleaseNonCivicBooksFromBookcase(bookcase);
                     }
+                    spawnedCivicStructures?.Remove(target);
                     target.Destroy(DestroyMode.Vanish);
                 }
                 break;
@@ -2649,19 +2683,102 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         }
     }
 
+    private Thing FindBlockingBuildingForStep(CivicBuildStepState step)
+    {
+        if (Map == null || step == null ||
+            step.phase == CivicBuildPhase.Floor ||
+            step.phase == CivicBuildPhase.Roof)
+        {
+            return null;
+        }
+
+        List<(int Dx, int Dz)> relCells = ImperialCivicLayoutPlanner.GetOccupiedCells(step.ToBlueprintStep());
+        for (int i = 0; i < relCells.Count; i++)
+        {
+            IntVec3 c = Position + new IntVec3(relCells[i].Dx, 0, relCells[i].Dz);
+            if (!c.InBounds(Map))
+                continue;
+
+            List<Thing> things = c.GetThingList(Map);
+            for (int j = 0; j < things.Count; j++)
+            {
+                Thing t = things[j];
+                if (t == null || t == this || t.Destroyed || !t.Spawned || t is not Building)
+                    continue;
+                if (ImperialCivicConstructionUtility.IsIgnoredPlacementBuilding(t))
+                    continue;
+                if (builtUpToTier > 0 &&
+                    t is Building_Bed bed &&
+                    deployedBedrolls != null &&
+                    deployedBedrolls.Contains(bed))
+                {
+                    continue;
+                }
+                if (IsSpawnedCivicStructure(t))
+                    continue;
+                if (ImperialCivicRules.StepRequiresClearingExisting(
+                        step.defName,
+                        t.def?.defName ?? string.Empty,
+                        t.def?.mineable == true,
+                        builtUpToTier > 0))
+                {
+                    return t;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private void ReleaseNonCivicBooksFromBookcase(Building_Bookcase bookcase)
+    {
+        ThingOwner held = bookcase?.GetDirectlyHeldThings();
+        if (held == null || Map == null)
+            return;
+
+        for (int i = held.Count - 1; i >= 0; i--)
+        {
+            Thing item = held[i];
+            if (item == null || item.Destroyed)
+                continue;
+
+            if (item.def?.defName == ImperialCivicLayoutPlanner.DefNovel)
+            {
+                held.Remove(item);
+                item.Destroy(DestroyMode.Vanish);
+                continue;
+            }
+
+            if (!held.TryDrop(item, bookcase.Position, Map, ThingPlaceMode.Near, out _))
+            {
+                held.Remove(item);
+                GenPlace.TryPlaceThing(item, bookcase.Position, Map, ThingPlaceMode.Near);
+            }
+        }
+    }
+
     private void CompleteStep(CivicBuildStepState step, Pawn worker)
     {
-        step.completed = true;
-        step.workDone = step.workTotal;
-        step.claimedBy = null;
-        step.claimExpireTick = 0;
-
         if (Map == null)
             return;
 
         IntVec3 cell = StepCell(step);
         if (!cell.InBounds(Map))
             return;
+
+        Thing blocker = FindBlockingBuildingForStep(step);
+        if (blocker != null)
+        {
+            step.claimedBy = null;
+            step.claimExpireTick = 0;
+            statusDetail = $"Blocked by {blocker.LabelCap} at {blocker.Position}";
+            return;
+        }
+
+        step.completed = true;
+        step.workDone = step.workTotal;
+        step.claimedBy = null;
+        step.claimExpireTick = 0;
 
         ClearStepOccupiedCells(step);
 
@@ -2722,6 +2839,9 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                     else
                     {
                         GenSpawn.Spawn(built, spawnCell, Map, rot, WipeMode.Vanish);
+                        spawnedCivicStructures ??= new List<Thing>();
+                        spawnedCivicStructures.Add(built);
+                        hasTrackedCivicStructures = true;
                     }
 
                     if (built is Building_Bookcase bookcase)
@@ -2867,6 +2987,35 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         Map map = Map;
         IntVec3 pos = Position;
 
+        if (map != null)
+        {
+            ThingDef charterDef = ImperialLogisticsUtility.CivicCharterDef;
+            if (charterDef != null)
+            {
+                Thing refunded = ThingMaker.MakeThing(charterDef);
+                bool placed = GenPlace.TryPlaceThing(refunded, pos, map, ThingPlaceMode.Near);
+                if (!placed)
+                {
+                    placed = GenPlace.TryPlaceThing(
+                        refunded,
+                        pos,
+                        map,
+                        ThingPlaceMode.Near,
+                        extraValidator: c => !IsInsideCompoundFootprint(c));
+                }
+                if (!placed)
+                {
+                    refunded.Destroy(DestroyMode.Vanish);
+                    Messages.Message(
+                        "Cannot cancel site: no valid cell available to place the refunded charter.",
+                        new TargetInfo(pos, map),
+                        MessageTypeDefOf.RejectInput,
+                        historical: false);
+                    return;
+                }
+            }
+        }
+
         state = ImperialConstructionState.Cancelled;
         materialContainer.ClearAndDestroyContents(DestroyMode.Vanish);
         CleanupUnusedImperialSupplies();
@@ -2875,13 +3024,6 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
 
         if (map != null)
         {
-            ThingDef charterDef = ImperialLogisticsUtility.CivicCharterDef;
-            if (charterDef != null)
-            {
-                Thing refunded = ThingMaker.MakeThing(charterDef);
-                GenPlace.TryPlaceThing(refunded, pos, map, ThingPlaceMode.Near);
-            }
-
             Messages.Message(
                 "PoluxKeeper_ImperialCivic_SiteCancelled".Translate(),
                 new TargetInfo(pos, map),
@@ -2924,6 +3066,7 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
         if (masterCraftsman != null && masterCraftsman.Destroyed)
             masterCraftsman = null;
         deployedBedrolls?.RemoveAll(b => b == null || b.Destroyed);
+        spawnedCivicStructures?.RemoveAll(t => t == null || t.Destroyed);
     }
 
     private int CountTrackedSupply(ThingDef def)
@@ -3156,9 +3299,16 @@ public sealed class Building_ImperialCivicSite : Building, IThingHolder
                     resupplyAttempts = 0;
                     crewDispatches = 0;
                     statusDetail = string.Empty;
-                    state = !HasConstructionStarted && !IsSiteClear()
-                        ? ImperialConstructionState.AwaitingSiteClear
-                        : ImperialConstructionState.AwaitingSupplies;
+                    if (Map.GetComponent<ImperialCivicReclamationMapComponent>()?.ReclamationStatus == CivicReclamationStatus.Disassembling)
+                    {
+                        state = ImperialConstructionState.Disassembling;
+                    }
+                    else
+                    {
+                        state = !HasConstructionStarted && !IsSiteClear()
+                            ? ImperialConstructionState.AwaitingSiteClear
+                            : ImperialConstructionState.AwaitingSupplies;
+                    }
                     nextActionTick = Find.TickManager.TicksGame + 60;
                 }
             };

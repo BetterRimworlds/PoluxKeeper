@@ -126,6 +126,7 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
     private List<ImperialShipmentScribe> scribeShipments = new List<ImperialShipmentScribe>();
     private List<ImperialCivicProgressRecord> civicGrants = new List<ImperialCivicProgressRecord>();
     private int savedNextShipmentId = 1;
+    private int pendingSurvivalMealWastepacks;
 
     public ImperialShipmentLedger Ledger => ledger;
 
@@ -144,6 +145,7 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
         }
 
         Scribe_Values.Look(ref savedNextShipmentId, "nextShipmentId", 1);
+        Scribe_Values.Look(ref pendingSurvivalMealWastepacks, "pendingSurvivalMealWastepacks", 0);
         Scribe_Collections.Look(ref facilities, "facilities", LookMode.Deep);
         Scribe_Collections.Look(ref scribeShipments, "shipments", LookMode.Deep);
         Scribe_Collections.Look(ref civicGrants, "civicGrants", LookMode.Deep);
@@ -748,7 +750,7 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
         Find.WindowStack.Add(dialog);
     }
 
-    private static void AwardSurvivalMealsForDelivery(
+    private void AwardSurvivalMealsForDelivery(
         Building_ImperialReceivingBeacon beacon,
         Settlement dest,
         int deliveredPacks)
@@ -757,13 +759,20 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
         if (ratio <= 0 || deliveredPacks <= 0 || beacon == null || beacon.Map == null)
             return;
 
-        int mealCount = deliveredPacks / ratio;
+        int totalPacks = pendingSurvivalMealWastepacks + deliveredPacks;
+        int mealCount = totalPacks / ratio;
         if (mealCount <= 0)
+        {
+            pendingSurvivalMealWastepacks = totalPacks;
             return;
+        }
 
         ThingDef mealDef = ThingDefOf.MealSurvivalPack;
         if (mealDef == null)
+        {
+            pendingSurvivalMealWastepacks = totalPacks;
             return;
+        }
 
         int remaining = mealCount;
         int spawned = 0;
@@ -783,6 +792,8 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
             }
             remaining -= stack;
         }
+
+        pendingSurvivalMealWastepacks = totalPacks - (spawned * ratio);
 
         if (spawned > 0)
         {

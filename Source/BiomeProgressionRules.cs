@@ -204,24 +204,20 @@ public static class BiomeProgressionRules
         {
             case "ExtremeDesert":
             case "IceSheet":
-                return terrainDefName == "Gravel" ||
-                    terrainDefName == "MossyTerrain" ||
+                return terrainDefName == "MossyTerrain" ||
                     terrainDefName == "MarshyTerrain" ||
                     terrainDefName == "Soil" ||
                     terrainDefName == "SoilRich";
             case "Desert":
-                return terrainDefName == "Gravel" ||
-                    terrainDefName == "MossyTerrain" ||
+                return terrainDefName == "MossyTerrain" ||
                     terrainDefName == "MarshyTerrain" ||
                     terrainDefName == "SoilRich";
             case "AridShrubland":
             case "Scarlands":
-                return terrainDefName == "Gravel" ||
-                    terrainDefName == "MossyTerrain" ||
+                return terrainDefName == "MossyTerrain" ||
                     terrainDefName == "MarshyTerrain";
             case "Tundra":
-                return terrainDefName == "Gravel" ||
-                    terrainDefName == "MarshyTerrain";
+                return terrainDefName == "MarshyTerrain";
             default:
                 return false;
         }
