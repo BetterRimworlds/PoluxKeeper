@@ -189,13 +189,17 @@ fn ticks_per_pump_rate() -> f64 {
 pub struct AbandonedMap {
     pub unique_id: i32,
     pub tile: i32,
+    pub layer_id: i32,
     pub size_x: i32,
     pub size_z: i32,
     pub biome: String,
     pub original_biome: Option<String>,
     pub hilliness: String,
+    pub generation_tick: i32,
+    pub removed_tick: i32,
     pub pollution_at_gen: f64,
     pub pollution_now: i32,
+    pub cumulative_removed: Option<f64>,
     pub greening: Option<AbandonedGreening>,
 }
 
@@ -235,6 +239,14 @@ impl AbandonedMap {
             self.pollution_at_gen.round_ties_even() as i32 - self.pollution_now
         } else {
             0
+        }
+    }
+
+    pub fn settled_days(&self) -> Option<f64> {
+        if self.generation_tick >= 0 && self.removed_tick >= self.generation_tick {
+            Some((self.removed_tick - self.generation_tick) as f64 / 60000.0)
+        } else {
+            None
         }
     }
 }
@@ -332,6 +344,15 @@ pub fn load(path: &str, radius: f64) -> Result<SaveStats, String> {
     stats.restored_units = restored_units;
     stats.restoration = read_restored_tiles(root);
     stats.abandoned_maps = read_abandoned_maps(root);
+    for map in &mut stats.abandoned_maps {
+        if map.tile >= 0 {
+            map.cumulative_removed = stats
+                .restoration
+                .iter()
+                .find(|entry| entry.tile == map.tile && entry.layer_id == map.layer_id)
+                .map(|entry| entry.removed);
+        }
+    }
 
     let meta = child(root, "meta").or_else(|| descendants(root, "meta").next());
     stats.game_version = meta
@@ -1237,18 +1258,29 @@ fn read_abandoned_entry(entry: Node) -> AbandonedMap {
         None
     };
 
+    let generation_tick = child(entry, "generationTick")
+        .map(|node| parse_int(&value(node), -1))
+        .unwrap_or(-1);
+    let removed_tick = child(entry, "removedTick")
+        .map(|node| parse_int(&value(node), -1))
+        .unwrap_or(-1);
+
     AbandonedMap {
         unique_id: read_i32(entry, "uniqueId"),
         tile: read_i32(entry, "tileId"),
+        layer_id: read_i32(entry, "layerId"),
         size_x: read_i32(entry, "sizeX"),
         size_z: read_i32(entry, "sizeZ"),
         biome,
         original_biome,
         hilliness: child_value(entry, "hilliness"),
+        generation_tick,
+        removed_tick,
         pollution_at_gen: child(entry, "pollutionAtGen")
             .map(|node| parse_double(&value(node)))
             .unwrap_or(-1.0),
         pollution_now: read_i32(entry, "pollutionNow"),
+        cumulative_removed: None,
         greening,
     }
 }
@@ -1649,5 +1681,39 @@ mod restoration_tests {
         assert_eq!(ids, vec![7, 11]);
         assert_eq!(maps[0].pollution_now, 224);
         assert_eq!(maps[1].pollution_now, 9);
+    }
+
+    #[test]
+    fn reads_abandoned_map_settled_ticks() {
+        let xml = r#"
+            <save>
+              <world>
+                <components>
+                  <li Class="BetterRimworlds.PoluxKeeper.PlanetRestoration">
+                    <abandonedMaps>
+                      <li>
+                        <uniqueId>3</uniqueId>
+                        <tileId>26607</tileId>
+                        <layerId>1</layerId>
+                        <generationTick>120000</generationTick>
+                        <removedTick>720000</removedTick>
+                      </li>
+                      <li>
+                        <uniqueId>4</uniqueId>
+                        <tileId>26608</tileId>
+                      </li>
+                    </abandonedMaps>
+                  </li>
+                </components>
+              </world>
+            </save>
+        "#;
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        let maps = read_abandoned_maps(doc.root_element());
+
+        assert_eq!(maps.len(), 2);
+        assert_eq!(maps[0].layer_id, 1);
+        assert_eq!(maps[0].settled_days(), Some(10.0));
+        assert_eq!(maps[1].settled_days(), None);
     }
 }
