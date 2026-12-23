@@ -290,7 +290,7 @@ public sealed class BiomeTransitionMapComponent : MapComponent
                 if (ground == null)
                     continue;
 
-                bool isMountain = PoluxFertilizerSpread.IsMountainCell(map, cell, ground);
+                bool isMountain = PoluxFertilizerSpread.IsMountainCell(map, cell);
                 if (isMountain)
                     continue;
 

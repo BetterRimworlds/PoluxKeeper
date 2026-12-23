@@ -244,7 +244,7 @@ public sealed class EcoQuestMapComponent : MapComponent
                 bool hasRock = PoluxFertilizerSpread.HasMineableRock(map, cell);
                 bool isFoundation = ground.isFoundation;
                 bool isFloor = ground.IsFloor;
-                bool isMountain = PoluxFertilizerSpread.IsMountainCell(map, cell, ground);
+                bool isMountain = PoluxFertilizerSpread.IsMountainCell(map, cell);
 
                 int stepIdx = EcoQuestRules.TerrainStepIndex(
                     ground.defName,
@@ -340,7 +340,7 @@ public sealed class EcoQuestMapComponent : MapComponent
                                 ground.isFoundation,
                                 ground.IsFloor,
                                 PoluxFertilizerSpread.HasMineableRock(map, cell),
-                                PoluxFertilizerSpread.IsMountainCell(map, cell, ground),
+                                PoluxFertilizerSpread.IsMountainCell(map, cell),
                                 out bool countsTowardLand);
                             return !countsTowardLand;
                         });
@@ -551,6 +551,10 @@ public sealed class EcoQuestMapComponent : MapComponent
             ? BiomeMealRewardRules.RewardForStep(currentBiomeDef)
             : default;
 
+        int forecastFreightPacks = hasInboundFreight
+            ? (inboundEntry?.PackCount ?? 0) + (logistics?.PendingSurvivalMealWastepacks ?? 0)
+            : 0;
+
         NextMealDeliveryInfo info = EcoQuestRules.ResolveNextMealDelivery(
             nowTick,
             survivalRem,
@@ -564,7 +568,7 @@ public sealed class EcoQuestMapComponent : MapComponent
             weatherBlocked,
             hasInboundFreight,
             inboundEntry?.ArrivalTick ?? 0,
-            inboundEntry?.PackCount ?? 0,
+            forecastFreightPacks,
             packsPerMeal,
             maybeNextStep.HasValue,
             nextBiomeReward.SurvivalMeals,
@@ -628,9 +632,7 @@ public sealed class EcoQuestMapComponent : MapComponent
                 string nextLabel = nextBiome?.LabelCap.ToString() ?? step.TargetBiomeDefName;
                 double groundPct = currentGroundScore * 100.0;
                 double reqGroundPct = step.RequiredGroundScore * 100.0;
-                double pollPct = map.Area > 0
-                    ? (double)(map.pollutionGrid?.TotalPollution ?? 0) * 100.0 / map.Area
-                    : 0.0;
+                double pollPct = GetProgressionPollutionPct();
                 double maxPollPct = step.MaxPollutionFraction * 100.0;
                 string pollNote = pollPct > maxPollPct ? $", pollution {pollPct:0.0}% / <={maxPollPct:0}%" : string.Empty;
                 int firstSurv = Math.Min(nextBiomeReward.SurvivalMeals, survivalBatch);
@@ -743,9 +745,7 @@ public sealed class EcoQuestMapComponent : MapComponent
             string nextLabel = nextDef?.LabelCap.ToString() ?? nextStep.Value.TargetBiomeDefName;
             double groundPct = currentGroundScore * 100.0;
             double reqPct = nextStep.Value.RequiredGroundScore * 100.0;
-            double pollPct = map.Area > 0
-                ? (double)(map.pollutionGrid?.TotalPollution ?? 0) * 100.0 / map.Area
-                : 0.0;
+            double pollPct = GetProgressionPollutionPct();
             double maxPollPct = nextStep.Value.MaxPollutionFraction * 100.0;
             string pollWarn = pollPct > maxPollPct
                 ? $" (pollution gate: {pollPct:0.0}% / <={maxPollPct:0}%)"
@@ -762,6 +762,17 @@ public sealed class EcoQuestMapComponent : MapComponent
         int packsApplied = SumEnricherPacksApplied();
         int packsEjected = SumEnricherPacksEjected();
         sb.AppendLine($"• Polux network: {poluxTrees:N0} Polux tree(s), {enrichers:N0} Root Enricher(s) ({packsApplied:N0} fertilizer packs applied, {packsEjected:N0} ejected)");
+    }
+
+    private double GetProgressionPollutionPct()
+    {
+        if (!ModsConfig.BiotechActive || map.pollutionGrid == null)
+            return 0.0;
+
+        int pollutable = map.pollutionGrid.AllPollutableCells.Count;
+        return pollutable > 0
+            ? (double)map.pollutionGrid.TotalPollution * 100.0 / pollutable
+            : 0.0;
     }
 
     private void AppendPollutionSection(StringBuilder sb, PlanetTile tile)
@@ -782,7 +793,7 @@ public sealed class EcoQuestMapComponent : MapComponent
             string deltaStr = netDelta >= 0
                 ? $"net removed {netDelta:N0} cells"
                 : $"net added {Math.Abs(netDelta):N0} cells (neighboring toxic rain)";
-            sb.AppendLine($"• Since map generation: {atGenPct:0.1}% ({atGen:N0} cells) → {deltaStr}");
+            sb.AppendLine($"• Since map generation: {atGenPct:0.0}% ({atGen:N0} cells) → {deltaStr}");
         }
 
         PlanetRestoration worldRest = Find.World?.GetComponent<PlanetRestoration>();
@@ -790,7 +801,7 @@ public sealed class EcoQuestMapComponent : MapComponent
         {
             float tilePoll = Find.WorldGrid[tile].pollution;
             float removedUnits = worldRest?.GetRemoved(tile) ?? 0f;
-            sb.AppendLine($"• World tile #{tile.tileId}: {tilePoll * 100f:0.1}% current pollution · {removedUnits * 100f:0.1}% tile-units cleaned");
+            sb.AppendLine($"• World tile #{tile.tileId}: {tilePoll * 100f:0.0}% current pollution · {removedUnits * 100f:0.0}% tile-units cleaned");
         }
 
         BiomeMealRewardMapComponent mealComp = map.GetComponent<BiomeMealRewardMapComponent>();
@@ -861,7 +872,7 @@ public sealed class EcoQuestMapComponent : MapComponent
             string extra = string.Empty;
             if (inTransit > 0 || buffered > 0)
                 extra = $" (+{inTransit:N0} in transit, +{buffered:N0} buffered)";
-            sb.AppendLine($"• Next expansion: Tier {(int)nextTier} ({ImperialCivicConstructionUtility.TierLabel(nextTier)}) — {shipped:N0} / {nextThreshold:N0} wastepacks shipped ({pct:0.1}%){extra}");
+            sb.AppendLine($"• Next expansion: Tier {(int)nextTier} ({ImperialCivicConstructionUtility.TierLabel(nextTier)}) — {shipped:N0} / {nextThreshold:N0} wastepacks shipped ({pct:0.0}%){extra}");
         }
         else
         {

@@ -588,17 +588,13 @@ public static class PoluxFertilizerSpread
         return edifice != null && edifice.def != null && edifice.def.mineable;
     }
 
-    public static bool IsMountainCell(Map map, IntVec3 cell, TerrainDef ground = null)
+    public static bool IsMountainCell(Map map, IntVec3 cell)
     {
         if (map == null || !cell.InBounds(map))
             return false;
 
         RoofDef roof = map.roofGrid?.RoofAt(cell);
-        if (roof != null && roof.isNatural)
-            return true;
-
-        TerrainDef terrain = ground ?? GroundAt(map, cell);
-        return terrain != null && FertilizerTerrainRules.IsRoughStone(terrain.defName);
+        return roof != null && roof.isNatural;
     }
 
     public static bool CanImprove(Map map, IntVec3 cell)

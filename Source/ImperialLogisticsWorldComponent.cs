@@ -129,6 +129,7 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
     private int pendingSurvivalMealWastepacks;
 
     public ImperialShipmentLedger Ledger => ledger;
+    public int PendingSurvivalMealWastepacks => pendingSurvivalMealWastepacks;
 
     public ImperialLogisticsWorldComponent(World world) : base(world) { }
 
