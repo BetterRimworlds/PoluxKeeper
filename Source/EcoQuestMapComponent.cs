@@ -71,12 +71,34 @@ public sealed class EcoQuestMapComponent : MapComponent
     private string cachedReportText;
     private int cachedReportTick = -1;
 
+    // Unfinished terrain visualization caches (Option B: visual only, does not change quest math)
+    private readonly List<int> unfinishedCellIndices = new List<int>();
+    private readonly List<int> sealedUnfinishedCellIndices = new List<int>();
+    private readonly List<IntVec3> visibleReachableScratch = new List<IntVec3>();
+    private readonly List<IntVec3> visibleSealedScratch = new List<IntVec3>();
+    private readonly List<int> cycleSpotScratch = new List<int>(PollutionHudCycleRules.MaxCycleSpots + 1);
+    private bool[] rockBlockedScratch;
+    private bool[] edgeReachableScratch;
+    private int[] bfsQueueScratch;
+    private int lastVisitedUnfinishedCellIndex = -1;
+    private static Material reachableBrownFillMat;
+    private static Material sealedBrownFillMat;
+
+    private static readonly Color ReachableBrownFillColor = new Color(0.55f, 0.34f, 0.16f, 0.48f);
+    private static readonly Color ReachableBrownBorderColor = new Color(0.38f, 0.20f, 0.06f, 0.90f);
+    private static readonly Color SealedBrownFillColor = new Color(0.52f, 0.28f, 0.10f, 0.58f);
+    private static readonly Color SealedBrownBorderColor = new Color(0.92f, 0.32f, 0.08f, 0.95f);
+    private static readonly Color HudBackdropColor = new Color(0.18f, 0.10f, 0.04f, 0.80f);
+    private static readonly Color HudTextColor = new Color(0.96f, 0.82f, 0.62f, 1.0f);
+
     public EcoQuestMapComponent(Map map) : base(map)
     {
     }
 
     public bool EcoQuestCreated => ecoQuestCreated;
     public Quest MapQuest => mapQuest;
+    public int UnfinishedCellCount => unfinishedCellIndices.Count;
+    public int SealedUnfinishedCellCount => sealedUnfinishedCellIndices.Count;
 
     public void NotifyTerrainImproved()
     {
@@ -165,6 +187,188 @@ public sealed class EcoQuestMapComponent : MapComponent
         EvaluateQuestEligibility();
     }
 
+    public override void MapComponentUpdate()
+    {
+        if (!ShouldDrawUnterraformedOverlay())
+            return;
+
+        EnsureFreshTerrainSample(force: false);
+        if (unfinishedCellIndices.Count == 0 && sealedUnfinishedCellIndices.Count == 0)
+            return;
+
+        CellIndices indices = map.cellIndices;
+        int numGridCells = indices.NumGridCells;
+        CellRect viewRect = Find.CameraDriver.CurrentViewRect.ExpandedBy(1);
+
+        visibleReachableScratch.Clear();
+        for (int i = 0; i < unfinishedCellIndices.Count; i++)
+        {
+            int idx = unfinishedCellIndices[i];
+            if ((uint)idx >= (uint)numGridCells)
+                continue;
+            IntVec3 cell = indices.IndexToCell(idx);
+            if (viewRect.Contains(cell))
+                visibleReachableScratch.Add(cell);
+        }
+
+        visibleSealedScratch.Clear();
+        for (int i = 0; i < sealedUnfinishedCellIndices.Count; i++)
+        {
+            int idx = sealedUnfinishedCellIndices[i];
+            if ((uint)idx >= (uint)numGridCells)
+                continue;
+            IntVec3 cell = indices.IndexToCell(idx);
+            if (viewRect.Contains(cell))
+                visibleSealedScratch.Add(cell);
+        }
+
+        if (visibleReachableScratch.Count > 0)
+        {
+            DrawBrownTileOverlay(
+                visibleReachableScratch,
+                ref reachableBrownFillMat,
+                ReachableBrownFillColor,
+                ReachableBrownBorderColor);
+        }
+
+        if (visibleSealedScratch.Count > 0)
+        {
+            DrawBrownTileOverlay(
+                visibleSealedScratch,
+                ref sealedBrownFillMat,
+                SealedBrownFillColor,
+                SealedBrownBorderColor);
+        }
+
+        visibleReachableScratch.Clear();
+        visibleSealedScratch.Clear();
+    }
+
+    public override void MapComponentOnGUI()
+    {
+        if (!ShouldDrawUnterraformedOverlay())
+            return;
+
+        EnsureFreshTerrainSample(force: false);
+        int totalUnfinished = unfinishedCellIndices.Count + sealedUnfinishedCellIndices.Count;
+        if (totalUnfinished <= 0)
+            return;
+
+        int sealedCount = sealedUnfinishedCellIndices.Count;
+        string readout = sealedCount > 0
+            ? "PoluxKeeper_UnterraformedHudReadoutSealed".Translate(totalUnfinished.ToString("N0"), sealedCount.ToString("N0")).ToString()
+            : "PoluxKeeper_UnterraformedHudReadout".Translate(totalUnfinished.ToString("N0")).ToString();
+
+        bool canCycle = PollutionHudCycleRules.CanCycle(sealedCount > 0 ? sealedCount : totalUnfinished);
+        GameFont oldFont = Text.Font;
+        TextAnchor oldAnchor = Text.Anchor;
+        bool oldWordWrap = Text.WordWrap;
+        Color oldColor = GUI.color;
+        try
+        {
+            Text.Font = GameFont.Small;
+            Text.Anchor = TextAnchor.MiddleCenter;
+            Text.WordWrap = false;
+            Vector2 size = Text.CalcSize(readout);
+            float w = size.x + 20f;
+            float h = size.y + 8f;
+            // Anchor near top-right below the pollution HUD bar.
+            float x = UI.screenWidth - w - 8f;
+            float y = 52f;
+            Rect rect = new Rect(x, y, w, h).Rounded();
+            Widgets.DrawBoxSolid(rect, HudBackdropColor);
+            Widgets.DrawHighlightIfMouseover(rect);
+            GUI.color = HudTextColor;
+            Widgets.Label(rect, readout);
+
+            if (canCycle)
+            {
+                if (Mouse.IsOver(rect))
+                    TooltipHandler.TipRegion(rect, "PoluxKeeper_UnterraformedHudCycleTooltip".Translate());
+                if (Widgets.ButtonInvisible(rect))
+                    CycleNextUnfinishedCell();
+            }
+        }
+        finally
+        {
+            Text.Font = oldFont;
+            Text.Anchor = oldAnchor;
+            Text.WordWrap = oldWordWrap;
+            GUI.color = oldColor;
+        }
+    }
+
+    private bool ShouldDrawUnterraformedOverlay()
+    {
+        return Current.ProgramState == ProgramState.Playing
+            && Find.CurrentMap == map
+            && PoluxKeeper.Settings != null
+            && PoluxKeeper.Settings.showUnterraformedOverlay
+            && !WorldRendererUtility.WorldRendered
+            && Find.ScreenshotModeHandler?.Active != true
+            && Find.CameraDriver != null;
+    }
+
+    private void CycleNextUnfinishedCell()
+    {
+        List<int> source = sealedUnfinishedCellIndices.Count > 0
+            ? sealedUnfinishedCellIndices
+            : unfinishedCellIndices;
+
+        if (!PollutionHudCycleRules.CanCycle(source.Count))
+        {
+            lastVisitedUnfinishedCellIndex = -1;
+            return;
+        }
+
+        cycleSpotScratch.Clear();
+        for (int i = 0; i < source.Count; i++)
+            cycleSpotScratch.Add(source[i]);
+        cycleSpotScratch.Sort();
+
+        if (!PollutionHudCycleRules.TryGetNextCellIndex(
+                cycleSpotScratch,
+                lastVisitedUnfinishedCellIndex,
+                out int nextCellIndex))
+        {
+            lastVisitedUnfinishedCellIndex = -1;
+            return;
+        }
+
+        lastVisitedUnfinishedCellIndex = nextCellIndex;
+        IntVec3 targetCell = map.cellIndices.IndexToCell(nextCellIndex);
+        CameraJumper.TryJump(targetCell, map);
+    }
+
+    private static void DrawBrownTileOverlay(
+        List<IntVec3> cells,
+        ref Material material,
+        Color fillColor,
+        Color borderColor)
+    {
+        if (material == null)
+        {
+            material = MaterialPool.MatFrom(
+                BaseContent.WhiteTex,
+                ShaderDatabase.MetaOverlay,
+                fillColor);
+        }
+
+        float altitude = AltitudeLayer.MetaOverlays.AltitudeFor();
+        for (int i = 0; i < cells.Count; i++)
+        {
+            Vector3 pos = cells[i].ToVector3Shifted();
+            pos.y = altitude;
+            Graphics.DrawMesh(
+                MeshPool.plane10,
+                Matrix4x4.TRS(pos, Quaternion.identity, Vector3.one),
+                material,
+                0);
+        }
+
+        GenDraw.DrawFieldEdges(cells, borderColor);
+    }
+
     internal void OnAbandon()
     {
         if (!ecoQuestCreated)
@@ -225,6 +429,21 @@ public sealed class EcoQuestMapComponent : MapComponent
 
         int width = map.Size.x;
         int height = map.Size.z;
+        int totalCells = width * height;
+        if (rockBlockedScratch == null || rockBlockedScratch.Length < totalCells)
+        {
+            rockBlockedScratch = new bool[totalCells];
+            edgeReachableScratch = new bool[totalCells];
+            bfsQueueScratch = new int[totalCells];
+        }
+        else
+        {
+            Array.Clear(rockBlockedScratch, 0, totalCells);
+        }
+
+        unfinishedCellIndices.Clear();
+        sealedUnfinishedCellIndices.Clear();
+
         long remainingSteps = 0;
         double scoreSum = 0.0;
         int landCells = 0;
@@ -234,14 +453,19 @@ public sealed class EcoQuestMapComponent : MapComponent
 
         for (int z = 0; z < height; z++)
         {
+            int rowStart = z * width;
             for (int x = 0; x < width; x++)
             {
+                int idx = rowStart + x;
                 IntVec3 cell = new IntVec3(x, 0, z);
                 TerrainDef ground = PoluxFertilizerSpread.GroundAt(map, cell);
                 if (ground == null)
                     continue;
 
                 bool hasRock = PoluxFertilizerSpread.HasMineableRock(map, cell);
+                if (hasRock)
+                    rockBlockedScratch[idx] = true;
+
                 bool isFoundation = ground.isFoundation;
                 bool isFloor = ground.IsFloor;
                 bool isMountain = PoluxFertilizerSpread.IsMountainCell(map, cell);
@@ -261,7 +485,10 @@ public sealed class EcoQuestMapComponent : MapComponent
                     continue;
 
                 landCells++;
-                remainingSteps += EcoQuestRules.RemainingStepsForIndex(stepIdx);
+                int cellRemaining = EcoQuestRules.RemainingStepsForIndex(stepIdx);
+                remainingSteps += cellRemaining;
+                if (cellRemaining > 0)
+                    unfinishedCellIndices.Add(idx);
 
                 double cellScore = BiomeProgressionRules.TerrainGroundScore(
                     ground.defName,
@@ -286,6 +513,28 @@ public sealed class EcoQuestMapComponent : MapComponent
                     fertSteps += Math.Max(0, stepIdx - 1);
                 }
             }
+        }
+
+        // Classify unfinished cells as edge-reachable vs sealed inside rock (visual overlay only).
+        if (unfinishedCellIndices.Count > 0)
+        {
+            EcoQuestRules.MarkEdgeConnectedNonRockCells(
+                width,
+                height,
+                rockBlockedScratch,
+                edgeReachableScratch,
+                bfsQueueScratch);
+
+            int writeIdx = 0;
+            for (int i = 0; i < unfinishedCellIndices.Count; i++)
+            {
+                int cellIdx = unfinishedCellIndices[i];
+                if (edgeReachableScratch[cellIdx])
+                    unfinishedCellIndices[writeIdx++] = cellIdx;
+                else
+                    sealedUnfinishedCellIndices.Add(cellIdx);
+            }
+            unfinishedCellIndices.RemoveRange(writeIdx, unfinishedCellIndices.Count - writeIdx);
         }
 
         currentRemainingSteps = remainingSteps;

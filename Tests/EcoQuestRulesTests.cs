@@ -163,6 +163,60 @@ static class EcoQuestRulesTests
         Near(100.0, EcoQuestRules.ComputePoluxWastepackEquivalents(600, 6), "600 cells / 6 = 100.0 pack eq.");
         Near(625.0, EcoQuestRules.ComputeTotalDisposedWastepackEquivalents(600, 25, 500, 6), "100 + 25 + 500 = 625.0 (no double count)");
 
+        // 8. Edge-connected non-rock reachability (sealed pockets vs open ground)
+        {
+            // 7x7 grid:
+            //   1x1 sealed pocket at (2, 2)
+            //   L-shaped 3-cell sealed pocket at (4, 4), (5, 4), (4, 5)
+            //   Diagonal gap does NOT connect a sealed pocket to the outside.
+            const int w = 7;
+            const int h = 7;
+            bool[] rock = new bool[w * h];
+            bool[] reach = new bool[w * h];
+            int[] queue = new int[w * h];
+
+            // Ring around (2, 2)
+            rock[1 * w + 2] = true;
+            rock[3 * w + 2] = true;
+            rock[2 * w + 1] = true;
+            rock[2 * w + 3] = true;
+
+            // Seal L-shape (4,4), (5,4), (4,5)
+            rock[3 * w + 4] = true;
+            rock[3 * w + 5] = true;
+            rock[4 * w + 3] = true;
+            rock[4 * w + 6] = true;
+            rock[5 * w + 3] = true;
+            rock[5 * w + 5] = true;
+            rock[6 * w + 4] = true;
+
+            EcoQuestRules.MarkEdgeConnectedNonRockCells(w, h, rock, reach, queue);
+
+            Assert(!reach[2 * w + 2], "1x1 sealed pocket is unreachable");
+            Assert(!reach[4 * w + 4], "sealed cluster (4,4) is unreachable");
+            Assert(!reach[4 * w + 5], "sealed cluster (5,4) is unreachable");
+            Assert(!reach[5 * w + 4], "sealed cluster (4,5) is unreachable");
+            Assert(reach[0], "corner edge cell is reachable");
+            Assert(reach[1 * w + 1], "diagonal neighbor outside rock ring is reachable");
+            Assert(reach[6 * w + 6], "opposite corner is reachable");
+
+            // River / rock ridge splitting map into two open halves (both touch map edge)
+            Array.Clear(rock, 0, rock.Length);
+            for (int z = 0; z < h; z++)
+                rock[z * w + 3] = true;
+            EcoQuestRules.MarkEdgeConnectedNonRockCells(w, h, rock, reach, queue);
+            Assert(reach[2 * w + 1], "left open half touching edge is reachable");
+            Assert(reach[2 * w + 5], "right open half touching edge is reachable");
+            Assert(!reach[2 * w + 3], "rock ridge cell itself is not reachable");
+
+            // All rock -> nothing reachable
+            for (int i = 0; i < rock.Length; i++)
+                rock[i] = true;
+            EcoQuestRules.MarkEdgeConnectedNonRockCells(w, h, rock, reach, queue);
+            for (int i = 0; i < reach.Length; i++)
+                Assert(!reach[i], "all-rock map has no reachable cells");
+        }
+
         Console.WriteLine("All EcoQuestRules assertions passed.");
     }
 }

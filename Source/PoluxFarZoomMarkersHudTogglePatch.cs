@@ -48,6 +48,12 @@ internal static class PoluxFarZoomMarkersHudTogglePatch
             ResolvePollutionHudIcon(),
             "PoluxKeeper_ShowPollutionHud".Translate(),
             SoundDefOf.Mouseover_ButtonToggle);
+
+        row.ToggleableIcon(
+            ref PoluxKeeper.Settings.showUnterraformedOverlay,
+            TexButton.ShowFertilityOverlay,
+            "PoluxKeeper_ShowUnterraformedOverlay".Translate(),
+            SoundDefOf.Mouseover_ButtonToggle);
     }
 
     private static Texture2D ResolveIcon()
