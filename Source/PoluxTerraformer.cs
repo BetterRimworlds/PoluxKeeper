@@ -574,6 +574,8 @@ public class Building_PoluxRootEnricher : Building
     private int mechaniteRareTicksRemaining;
 
     public int TotalPacksApplied => totalPacksApplied;
+    public int TotalPollutionProcessed => totalPollutionProcessed;
+    public int TotalPacksEjected => totalPacksEjected;
     private bool wasteRuptureFailed;
 
     public bool WasteAutomationEnabled => wasteAutomationEnabled;

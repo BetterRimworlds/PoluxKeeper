@@ -25,6 +25,7 @@ public class PoluxKeeper : Mod
     {
         Settings = GetSettings<Settings>();
         var harmony = new Harmony("BetterRimworlds.PoluxKeeper");
+        ApplyPatch(harmony, typeof(EcoQuestAbandonPatch));
         ApplyPatch(harmony, typeof(PoluxTerraformerConstructionPatch));
         ApplyPatch(harmony, typeof(PoluxTerraformerSpawnPatch));
         ApplyPatch(harmony, typeof(PoluxTerraformerSelectPatch));

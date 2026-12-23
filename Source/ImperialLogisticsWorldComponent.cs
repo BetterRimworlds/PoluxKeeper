@@ -129,6 +129,7 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
     private int pendingSurvivalMealWastepacks;
 
     public ImperialShipmentLedger Ledger => ledger;
+    public int PendingSurvivalMealWastepacks => pendingSurvivalMealWastepacks;
 
     public ImperialLogisticsWorldComponent(World world) : base(world) { }
 
@@ -797,6 +798,7 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
 
         if (spawned > 0)
         {
+            beacon.Map?.GetComponent<EcoQuestMapComponent>()?.NoteFreightMealsDelivered(spawned);
             Messages.Message(
                 "PoluxKeeper_ImperialMsg_MealReward".Translate(spawned, deliveredPacks, dest.LabelCap),
                 new GlobalTargetInfo(beacon),
@@ -868,6 +870,32 @@ public sealed class ImperialLogisticsWorldComponent : WorldComponent
                 list.Add(e);
         }
         return list;
+    }
+
+    public bool TryGetNextInboundShipmentFor(
+        int destinationSettlementId,
+        out ImperialShipmentEntry earliestInTransit)
+    {
+        earliestInTransit = null;
+        if (destinationSettlementId < 0)
+            return false;
+
+        IReadOnlyList<ImperialShipmentEntry> entries = ledger.Entries;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            ImperialShipmentEntry entry = entries[i];
+            if (entry == null
+                || entry.State != ImperialShipmentState.InTransit
+                || entry.DestinationSettlementId != destinationSettlementId)
+            {
+                continue;
+            }
+
+            if (earliestInTransit == null || entry.ArrivalTick < earliestInTransit.ArrivalTick)
+                earliestInTransit = entry;
+        }
+
+        return earliestInTransit != null;
     }
 
     private ImperialFacilityRecord FindFacilityRecord(int settlementId, ImperialFacilityRole role)

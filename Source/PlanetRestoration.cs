@@ -241,6 +241,8 @@ public sealed class RestorationMapComponent : MapComponent
 
     public RestorationMapComponent(Map map) : base(map) { }
 
+    public int PollutionAtGenCells => atGenCells >= 0 ? atGenCells : ReadPollutionAtGen(map);
+
     public override void ExposeData()
     {
         base.ExposeData();
@@ -539,6 +541,9 @@ internal static class CompAtomizerDoAtomizePatch
         __instance.parent.MapHeld
             ?.GetComponent<RestorationMapComponent>()
             ?.NoteAtomizedCells(cells);
+        __instance.parent.MapHeld
+            ?.GetComponent<EcoQuestMapComponent>()
+            ?.NotePackAtomized(1);
     }
 }
 

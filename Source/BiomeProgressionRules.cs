@@ -56,8 +56,31 @@ public static class BiomeProgressionRules
         bool hasMineableRock,
         out bool countsTowardLand)
     {
+        return TerrainGroundScore(
+            defName,
+            fertility,
+            isNatural,
+            isWater,
+            isFoundation,
+            isFloor,
+            hasMineableRock,
+            isMountain: false,
+            out countsTowardLand);
+    }
+
+    public static double TerrainGroundScore(
+        string defName,
+        float fertility,
+        bool isNatural,
+        bool isWater,
+        bool isFoundation,
+        bool isFloor,
+        bool hasMineableRock,
+        bool isMountain,
+        out bool countsTowardLand)
+    {
         countsTowardLand = false;
-        if (string.IsNullOrEmpty(defName) || hasMineableRock || isWater || isFoundation || isFloor)
+        if (isMountain || string.IsNullOrEmpty(defName) || hasMineableRock || isWater || isFoundation || isFloor)
             return 0.0;
 
         if (!isNatural && !FertilizerTerrainRules.IsRoughStone(defName))

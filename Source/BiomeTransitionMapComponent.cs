@@ -60,11 +60,33 @@ public sealed class BiomeTransitionMapComponent : MapComponent
 
     public string OriginalBiomeDefName => originalBiomeDefName;
     public int TransitionsApplied => transitionsApplied;
+    public bool HasRestorationActivity => hasTerraformerActivity || fertilizerWorkSeen;
+
+    public double LastGroundScore
+    {
+        get
+        {
+            if (!hasSample && map?.Biome != null)
+                SampleGroundCover(map.Biome.defName);
+            return lastGroundScore;
+        }
+    }
+
+    public double LastPollutionFraction
+    {
+        get
+        {
+            if (!hasSample && map?.Biome != null)
+                SampleGroundCover(map.Biome.defName);
+            return lastPollutionFraction;
+        }
+    }
 
     public void NotifyTerrainImproved()
     {
         hasTerraformerActivity = true;
         terrainChangedSinceSample = true;
+        map?.GetComponent<EcoQuestMapComponent>()?.NotifyTerrainImproved();
     }
 
     public override void ExposeData()
@@ -268,6 +290,10 @@ public sealed class BiomeTransitionMapComponent : MapComponent
                 if (ground == null)
                     continue;
 
+                bool isMountain = PoluxFertilizerSpread.IsMountainCell(map, cell);
+                if (isMountain)
+                    continue;
+
                 if (!fertilizerTerrain &&
                     BiomeProgressionRules.TerrainShowsFertilizerWork(biomeDefName, ground.defName))
                 {
@@ -282,6 +308,7 @@ public sealed class BiomeTransitionMapComponent : MapComponent
                     ground.isFoundation,
                     ground.IsFloor,
                     PoluxFertilizerSpread.HasMineableRock(map, cell),
+                    isMountain,
                     out bool counts);
 
                 if (!counts)
