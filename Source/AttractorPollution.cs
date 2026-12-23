@@ -165,6 +165,7 @@ public sealed class AttractorPollution : WorldComponent
             if (attractors == null)
                 continue;
 
+            int bestRadius = 0;
             for (int j = 0; j < attractors.Count; j++)
             {
                 if (attractors[j] is not Building_ToxicRainAttractor building || !building.Spawned || building.Destroyed)
@@ -172,16 +173,18 @@ public sealed class AttractorPollution : WorldComponent
 
                 if (building.IsRunningRegionalFlow)
                 {
-                    participants.Add(new AttractorParticipant(other.Tile.tileId, building.ActiveFlowRadius));
-                    break;
+                    int flowRadius = building.ActiveFlowRadius;
+                    if (flowRadius > bestRadius)
+                        bestRadius = flowRadius;
                 }
-
-                if (building.IsRunningSaturationStorm)
+                else if (building.IsRunningSaturationStorm && bestRadius < 1)
                 {
-                    participants.Add(new AttractorParticipant(other.Tile.tileId, 1));
-                    break;
+                    bestRadius = 1;
                 }
             }
+
+            if (bestRadius > 0)
+                participants.Add(new AttractorParticipant(other.Tile.tileId, bestRadius));
         }
 
         return participants;

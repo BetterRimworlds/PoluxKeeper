@@ -498,7 +498,9 @@ internal static class WorkGiverPlantSeedPatch
             {
                 if (plantToCut != null)
                 {
-                    __result = JobMaker.MakeJob(JobDefOf.CutPlant, plantToCut);
+                    Job cutJob = JobMaker.MakeJob(JobDefOf.CutPlant, plantToCut);
+                    cutJob.playerForced = forced;
+                    __result = cutJob;
                 }
                 else if (__result.def == JobDefOf.PlantSeed)
                 {
