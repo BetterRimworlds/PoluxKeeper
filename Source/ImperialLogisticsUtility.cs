@@ -363,4 +363,129 @@ public static class ImperialLogisticsUtility
             return false;
         return true;
     }
+
+    public static IntVec3 FallbackUnloadingCenter(Map map)
+    {
+        if (map == null)
+            return IntVec3.Invalid;
+        IntVec3 spot = DropCellFinder.TradeDropSpot(map);
+        return spot.IsValid && spot.InBounds(map) ? spot : map.Center;
+    }
+
+    public static void MeasureUnloadingZone(
+        Map map,
+        IntVec3 center,
+        int radius,
+        out int currentPacksInZone,
+        out int physicalFreeCapacityInPacks)
+    {
+        currentPacksInZone = 0;
+        physicalFreeCapacityInPacks = 0;
+
+        if (map == null || !center.IsValid)
+            return;
+
+        ThingDef wp = PoluxWasteUtility.WastepackDef;
+        int stackLimit = wp?.stackLimit ?? ImperialLogisticsConstants.WastepackStackLimit;
+
+        CellRect zone = CellRect.CenteredOn(center, radius);
+        foreach (IntVec3 cell in zone)
+        {
+            if (!cell.InBounds(map) || cell == center)
+                continue;
+
+            Thing firstItem = cell.GetFirstItem(map);
+            if (firstItem != null && IsWastepack(firstItem))
+                currentPacksInZone += firstItem.stackCount;
+
+            if (!IsCellValidForUnloading(map, cell, center))
+                continue;
+
+            if (firstItem == null)
+            {
+                physicalFreeCapacityInPacks += stackLimit;
+            }
+            else if (IsWastepack(firstItem))
+            {
+                int room = stackLimit - firstItem.stackCount;
+                if (room > 0)
+                    physicalFreeCapacityInPacks += room;
+            }
+        }
+    }
+
+    // Places exactly `count` physical wastepacks on validated cells around
+    // `center` (merging into partial stacks first, then filling empty cells).
+    public static int UnloadExactWastepacks(Map map, IntVec3 center, int radius, int count)
+    {
+        if (map == null || !center.IsValid || count <= 0)
+            return 0;
+
+        ThingDef wp = PoluxWasteUtility.WastepackDef;
+        if (wp == null)
+            return 0;
+
+        int stackLimit = wp.stackLimit;
+        int remaining = count;
+        int placed = 0;
+        IntVec3 visualEffectCell = IntVec3.Invalid;
+
+        CellRect zone = CellRect.CenteredOn(center, radius);
+
+        // Pass 1: top up partial wastepack stacks in the unloading zone.
+        foreach (IntVec3 cell in zone)
+        {
+            if (remaining <= 0)
+                break;
+            if (!IsCellValidForUnloading(map, cell, center))
+                continue;
+
+            Thing existing = cell.GetFirstItem(map);
+            if (existing != null && IsWastepack(existing) &&
+                existing.stackCount < stackLimit)
+            {
+                int add = UnityEngine.Mathf.Min(remaining, stackLimit - existing.stackCount);
+                existing.stackCount += add;
+                remaining -= add;
+                placed += add;
+                if (!visualEffectCell.IsValid)
+                    visualEffectCell = cell;
+            }
+        }
+
+        // Pass 2: spawn full/partial stacks on empty validated cells in the zone.
+        foreach (IntVec3 cell in zone)
+        {
+            if (remaining <= 0)
+                break;
+            if (!IsCellValidForUnloading(map, cell, center))
+                continue;
+            if (cell.GetFirstItem(map) != null)
+                continue;
+
+            int stackCount = UnityEngine.Mathf.Min(remaining, stackLimit);
+            Thing stack = ThingMaker.MakeThing(wp);
+            stack.stackCount = stackCount;
+            if (GenPlace.TryPlaceThing(stack, cell, map, ThingPlaceMode.Direct))
+            {
+                remaining -= stackCount;
+                placed += stackCount;
+                if (!visualEffectCell.IsValid)
+                    visualEffectCell = cell;
+            }
+            else
+            {
+                stack.Destroy(DestroyMode.Vanish);
+            }
+        }
+
+        if (placed > 0)
+        {
+            IntVec3 fxCell = visualEffectCell.IsValid ? visualEffectCell : center;
+            FleckMaker.ThrowLightningGlow(fxCell.ToVector3Shifted(), map, 2.2f);
+            FleckMaker.ThrowSmoke(fxCell.ToVector3Shifted(), map, 2.0f);
+        }
+
+        return placed;
+    }
 }

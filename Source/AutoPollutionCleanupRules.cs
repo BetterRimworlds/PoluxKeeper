@@ -108,6 +108,7 @@ public static class AutoPollutionCleanupRules
     public const int MaxSquareSize = 32;
 
     public const int SolidRowThreshold = 6;
+    public const int SolidSquareTopUpMaxRemaining = 4;
 
     // Fogged polluted cells at or below this count are removed. A larger
     // fogged neighborhood is kept so the player can be shown where it is.
@@ -123,6 +124,14 @@ public static class AutoPollutionCleanupRules
     public const int MaxSearchCellsPerUpdate = 4096;
     public const int MaxBatchAdditions = 1024;
     public const int MaxRetireCellsPerUpdate = 1024;
+
+    // When fewer than 5 unfogged polluted tiles remain in PollutionClear, allow
+    // a top-up sweep to paint a solid square instead of stalling on a few
+    // leftover tiles.
+    public static bool ShouldAllowSolidSquareDuringTopUp(int unfoggedPollutedCount)
+    {
+        return unfoggedPollutedCount <= SolidSquareTopUpMaxRemaining;
+    }
 
     public static bool IsSmallFoggedPollutionPocket(int foggedPollutedIn3x3)
     {

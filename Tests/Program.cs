@@ -115,6 +115,167 @@ Equal(1f, p[1], "Border-only: bordering tile fills to 100%");
 Equal(0.595f, p[2], "Border-only: distance-2 capped by bordering tile remaining capacity");
 Equal(0f, Step(p, distance, chain, rate, deliverToColony: false), "Border-only full border: blocked");
 Equal(0.595f, p[2], "Border-only: full bordering tile blocks distance-2");
+
+// Multi-attractor Voronoi partitioning and loaded-map exclusion tests.
+static Dictionary<int, List<int>> BuildGrid(int width, int height)
+{
+    var g = new Dictionary<int, List<int>>(width * height);
+    for (int y = 0; y < height; y++)
+    {
+        for (int x = 0; x < width; x++)
+        {
+            int id = y * width + x;
+            var n = new List<int>(4);
+            if (x > 0) n.Add(id - 1);
+            if (x + 1 < width) n.Add(id + 1);
+            if (y > 0) n.Add(id - width);
+            if (y + 1 < height) n.Add(id + width);
+            g[id] = n;
+        }
+    }
+    return g;
+}
+
+static void RunPartitionedStep(
+    int origin,
+    int radius,
+    IReadOnlyList<AttractorParticipant> participants,
+    HashSet<int> blocked,
+    Dictionary<int, List<int>> graph,
+    Dictionary<int, float> worldPollution,
+    float allowance)
+{
+    var owned = AttractorFlow.ComputeOwnedDistances(
+        origin,
+        radius,
+        participants,
+        blocked,
+        (t, dest) => dest.AddRange(graph[t]));
+    var snap = new Dictionary<int, float>(owned.Count);
+    var routes = new Dictionary<int, List<int>>(owned.Count);
+    var budgets = new Dictionary<int, float>(owned.Count);
+    foreach (int t in owned.Keys)
+    {
+        snap[t] = worldPollution[t];
+        budgets[t] = 1f;
+        routes[t] = graph[t].Where(n => owned.ContainsKey(n)).ToList();
+    }
+    AttractorFlow.Move(snap, owned, routes, budgets, allowance, (src, dst, req) =>
+    {
+        if (blocked.Contains(src) || blocked.Contains(dst))
+            throw new Exception($"Attractor touched blocked loaded-map tile: {src} -> {dst}");
+        float moved = Math.Min(req, Math.Min(worldPollution[src], 1f - worldPollution[dst]));
+        worldPollution[src] -= moved;
+        worldPollution[dst] += moved;
+        return moved;
+    }, deliverToColony: false);
+}
+
+// 1. Loaded colony map inside an attractor's radius is never drained or written to, and outer pollution routes around it.
+{
+    var g = BuildGrid(7, 5); // origin A=(0,2)=14, loaded colony E=(2,2)=16, polluted outer tile P=(4,2)=18
+    int originA = 2 * 7 + 0;
+    int colonyE = 2 * 7 + 2;
+    int outerP = 2 * 7 + 4;
+    var blocked = new HashSet<int> { colonyE };
+    var ownedA = AttractorFlow.ComputeOwnedDistances(
+        originA, 10, new[] { new AttractorParticipant(originA, 10) }, blocked,
+        (t, dest) => dest.AddRange(g[t]));
+    if (ownedA.ContainsKey(colonyE))
+        throw new Exception("Loaded colony tile must never appear in owned distances.");
+    if (!ownedA.ContainsKey(outerP) || ownedA[outerP] != 6)
+        throw new Exception($"Outer tile behind loaded colony should detour at distance 6, got {ownedA.GetValueOrDefault(outerP, -1)}.");
+
+    var wp = g.Keys.ToDictionary(t => t, _ => 0f);
+    wp[colonyE] = 0.80f; // Colony E has real map pollution that vanilla PollutionGrid would keep restoring.
+    wp[outerP] = 0.25f;
+    float initialNonColony = wp.Where(kv => kv.Key != colonyE).Sum(kv => kv.Value);
+    for (int step = 0; step < 12; step++)
+    {
+        RunPartitionedStep(originA, 10, new[] { new AttractorParticipant(originA, 10) }, blocked, g, wp, 0.05f);
+        // Simulate vanilla PollutionGrid resetting Colony E's world tile back to 0.80f every tick.
+        Equal(0.80f, wp[colonyE], "Loaded colony tile must remain untouched");
+        wp[colonyE] = 0.80f;
+    }
+    Equal(initialNonColony, wp.Where(kv => kv.Key != colonyE).Sum(kv => kv.Value), "Non-colony mass conserved with zero cloning");
+    Equal(0f, wp[outerP], "Outer tile drained by routing around loaded colony");
+    float borderSum = g[originA].Sum(n => wp[n]);
+    Equal(0.25f, borderSum, "All outer pollution arrived on attractor border around loaded colony");
+}
+
+// 2. Two overlapping simultaneous attractors + a loaded colony between them: disjoint partition, geodesic convexity, zero cloning, zero tug-of-war.
+{
+    var g = BuildGrid(11, 5); // A=(1,2)=23, E=(5,2)=27 (loaded colony), B=(9,2)=31; overlap radius=10
+    int originA = 2 * 11 + 1;
+    int colonyE = 2 * 11 + 5;
+    int originB = 2 * 11 + 9;
+    var participants = new[]
+    {
+        new AttractorParticipant(originA, 10),
+        new AttractorParticipant(originB, 10)
+    };
+    var blockedA = new HashSet<int> { colonyE, originB };
+    var blockedB = new HashSet<int> { colonyE, originA };
+    var ownedA = AttractorFlow.ComputeOwnedDistances(originA, 10, participants, blockedA, (t, dest) => dest.AddRange(g[t]));
+    var ownedB = AttractorFlow.ComputeOwnedDistances(originB, 10, participants, blockedB, (t, dest) => dest.AddRange(g[t]));
+
+    if (ownedA.Keys.Intersect(ownedB.Keys).Any())
+        throw new Exception("Overlapping active attractors must have strictly disjoint tile ownership.");
+    if (ownedA.ContainsKey(colonyE) || ownedB.ContainsKey(colonyE))
+        throw new Exception("Loaded colony between overlapping attractors must be excluded from both.");
+    foreach (var (owned, label) in new[] { (ownedA, "A"), (ownedB, "B") })
+    {
+        foreach (var kv in owned)
+        {
+            if (kv.Value >= 2 && !g[kv.Key].Any(n => owned.TryGetValue(n, out int nd) && nd == kv.Value - 1))
+                throw new Exception($"Geodesic convexity violated for {label} at tile {kv.Key} (d={kv.Value}).");
+        }
+    }
+
+    var wp = g.Keys.ToDictionary(t => t, _ => 0f);
+    wp[colonyE] = 0.003f; // Like Evehope!
+    int leftTile = 2 * 11 + 4;  // closer to A (dA=3, dB=5)
+    int rightTile = 2 * 11 + 6; // closer to B (dA=5, dB=3)
+    wp[leftTile] = 0.20f;
+    wp[rightTile] = 0.30f;
+
+    for (int step = 0; step < 10; step++)
+    {
+        RunPartitionedStep(originA, 10, participants, blockedA, g, wp, 0.05f);
+        RunPartitionedStep(originB, 10, participants, blockedB, g, wp, 0.05f);
+    }
+
+    Equal(0.003f, wp[colonyE], "Evehope-like colony pollution untouched");
+    Equal(0.50f, wp.Where(kv => kv.Key != colonyE).Sum(kv => kv.Value), "Two overlapping attractors conserve total pollution");
+    Equal(0.20f, g[originA].Sum(n => wp[n]), "Left pollution went cleanly to Attractor A without tug-of-war");
+    Equal(0.30f, g[originB].Sum(n => wp[n]), "Right pollution went cleanly to Attractor B without tug-of-war");
+    // Clean tiles around Evehope on perpendicular rows must stay clean (no sideways smearing).
+    Equal(0f, wp[1 * 11 + 5], "No sideways smear north of loaded colony");
+    Equal(0f, wp[3 * 11 + 5], "No sideways smear south of loaded colony");
+}
+
+// 3. Active Saturation Storm (radius 1) protects its border ring from a nearby regional attractor, and dynamic handoff works once it stops.
+{
+    var g = BuildGrid(7, 3); // A=(0,1)=7 (regional r=10), B=(4,1)=11 (saturation storm r=1)
+    int originA = 1 * 7 + 0;
+    int originB = 1 * 7 + 4;
+    int bBorderTowardA = 1 * 7 + 3; // d(B)=1, d(A)=3
+    var blockedA = new HashSet<int> { originB };
+    var withStorm = new[]
+    {
+        new AttractorParticipant(originA, 10),
+        new AttractorParticipant(originB, 1)
+    };
+    var ownedWhileStorm = AttractorFlow.ComputeOwnedDistances(originA, 10, withStorm, blockedA, (t, dest) => dest.AddRange(g[t]));
+    if (ownedWhileStorm.ContainsKey(bBorderTowardA))
+        throw new Exception("Regional attractor must not steal a bordering tile from an active Saturation Storm.");
+
+    // Once B's storm finishes, A dynamically expands to claim bBorderTowardA (still excluding originB itself).
+    var afterStorm = new[] { new AttractorParticipant(originA, 10) };
+    var ownedAfterStorm = AttractorFlow.ComputeOwnedDistances(originA, 10, afterStorm, blockedA, (t, dest) => dest.AddRange(g[t]));
+    if (!ownedAfterStorm.ContainsKey(bBorderTowardA) || ownedAfterStorm.ContainsKey(originB))
+        throw new Exception("Regional attractor should claim freed border tile after storm stops while still skipping loaded map originB.");
+}
 Console.WriteLine("All attractor-flow assertions passed.");
 
 // FertilizerMath tests
@@ -500,12 +661,12 @@ Assert(batchFrom501 == 500 && (501 - batchFrom501) == 1, "501 splits into 500 sh
 Assert(ImperialShipmentRules.ClampThreshold(100) == 250, "Threshold clamps minimum to 250");
 Assert(ImperialShipmentRules.ClampThreshold(900) == 500, "Threshold clamps maximum to 500");
 
-// 5. Destination validation & loop prevention
-Assert(ImperialEligibility.CanAssignDestination(1, 2, true, true, false), "Valid player receiving hub accepted");
+// 5. Destination validation: any other player-owned settlement is valid, beacon optional
+Assert(ImperialEligibility.CanAssignDestination(1, 2, true, true, false), "Valid player settlement accepted");
 Assert(!ImperialEligibility.CanAssignDestination(1, 1, true, true, false), "Origin settlement rejected");
 Assert(!ImperialEligibility.CanAssignDestination(1, 2, false, true, false), "Non-player settlement rejected");
-Assert(!ImperialEligibility.CanAssignDestination(1, 2, true, false, false), "Settlement without commissioned beacon rejected");
-Assert(!ImperialEligibility.CanAssignDestination(1, 2, true, true, true), "Settlement with dispatch terminal rejected (no loops)");
+Assert(ImperialEligibility.CanAssignDestination(1, 2, true, false, false), "Settlement without beacon accepted");
+Assert(ImperialEligibility.CanAssignDestination(1, 2, true, true, true), "Settlement with dispatch terminal accepted");
 
 // 6. Simultaneous origins cannot overbook a single receiver + exact conservation + exactly-once delivery
 var ledger = new ImperialShipmentLedger();
@@ -1677,6 +1838,12 @@ Console.WriteLine("All smart-pollution-cleanup assertions passed.");
         Equal(48, AutoPollutionCleanupRules.ComputeTargetPollutedCells(8, 6), "8 cleaners * 6 cells = 48 target cells");
         Equal(1024, AutoPollutionCleanupRules.ComputeTargetPollutedCells(500, 6, 1024), "Target caps at maxBatchAdditions");
         Equal(0, AutoPollutionCleanupRules.ComputeTargetPollutedCells(8, 6, 0), "Zero maxBatchAdditions returns 0");
+
+        Assert(AutoPollutionCleanupRules.ShouldAllowSolidSquareDuringTopUp(0), "0 remaining allows solid top-up square");
+        Assert(AutoPollutionCleanupRules.ShouldAllowSolidSquareDuringTopUp(1), "1 remaining allows solid top-up square");
+        Assert(AutoPollutionCleanupRules.ShouldAllowSolidSquareDuringTopUp(4), "4 remaining allows solid top-up square");
+        Assert(!AutoPollutionCleanupRules.ShouldAllowSolidSquareDuringTopUp(5), "5 remaining blocks solid top-up square");
+        Assert(!AutoPollutionCleanupRules.ShouldAllowSolidSquareDuringTopUp(6), "6 remaining blocks solid top-up square");
     }
 
     // 11. Multi-square scattered accumulation up to minTargetCells
@@ -1902,6 +2069,7 @@ PoluxTeamworkRulesTests.Run();
 SaturationStormRulesTests.Run();
 PollutionHudCycleRulesTests.Run();
 EcoQuestRulesTests.Run();
+PoluxPlantSeedRulesTests.Run();
 
 sealed class TestAutoCleanScanner : IAutoCleanSquareScanner
 {

@@ -201,8 +201,8 @@ public static class ImperialEligibility
         return EligibilityRejectionReason.None;
     }
 
-    // Destination must be a different, player-owned settlement with a commissioned
-    // Receiving Beacon and no Dispatch Terminal (prevents cyclic re-export loops).
+    // Destination can be any other player-owned settlement; a receiving beacon
+    // or dispatch terminal is not required.
     public static bool CanAssignDestination(
         int originSettlementId,
         int destinationSettlementId,
@@ -215,10 +215,6 @@ public static class ImperialEligibility
         if (originSettlementId == destinationSettlementId)
             return false;
         if (!destinationIsPlayerOwned)
-            return false;
-        if (!destinationHasCommissionedBeacon)
-            return false;
-        if (destinationHasDispatchTerminal)
             return false;
         return true;
     }

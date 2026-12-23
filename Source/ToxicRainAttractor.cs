@@ -62,6 +62,10 @@ public class Building_ToxicRainAttractor : Building
 
     public bool IsRunningSaturationStorm => running && saturationStorm;
 
+    public bool IsRunningRegionalFlow => running && !saturationStorm && cycle.Active;
+
+    public int ActiveFlowRadius => cycle.radius > 0 ? cycle.radius : Radius;
+
     public bool HasPowerForSaturationStorm()
     {
         return HasGridPower && power != null && power.PowerOutput < 0f;
@@ -446,6 +450,9 @@ public class Building_ToxicRainAttractor : Building
         Find.WorldGrid.GetTileNeighbors(map.Tile, neighbors);
         for (int i = 0; i < neighbors.Count; i++)
         {
+            if (AttractorPollution.IsLoadedMapTile(neighbors[i]))
+                continue;
+
             Tile worldTile = Find.WorldGrid[neighbors[i]];
             if (worldTile != null && worldTile.pollution > 0f)
                 total += worldTile.pollution;

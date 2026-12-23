@@ -219,7 +219,11 @@ public class GameCondition_SaturationStorm : GameCondition_ForceWeather
         float max = 0f;
         for (int i = 0; i < tiles.Count; i++)
         {
-            Tile worldTile = Find.WorldGrid[tiles[i].Tile];
+            PlanetTile tile = tiles[i].Tile;
+            if (AttractorPollution.IsLoadedMapTile(tile))
+                continue;
+
+            Tile worldTile = Find.WorldGrid[tile];
             if (worldTile != null && worldTile.pollution > max)
                 max = worldTile.pollution;
         }
@@ -234,6 +238,12 @@ public class GameCondition_SaturationStorm : GameCondition_ForceWeather
         {
             SaturationTileState state = tiles[i];
             PlanetTile tile = state.Tile;
+            if (AttractorPollution.IsLoadedMapTile(tile))
+            {
+                state.pendingAllowance = 0f;
+                continue;
+            }
+
             Tile worldTile = Find.WorldGrid[tile];
             if (worldTile == null || worldTile.pollution <= SaturationStormRules.BorderCleanEpsilon)
             {
