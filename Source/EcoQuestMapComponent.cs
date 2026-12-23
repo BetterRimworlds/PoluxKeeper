@@ -328,10 +328,21 @@ public sealed class EcoQuestMapComponent : MapComponent
                         index =>
                         {
                             IntVec3 cell = new IntVec3(index % sizeX, 0, index / sizeX);
-                            return PoluxFertilizerSpread.IsMountainCell(
-                                map,
-                                cell,
-                                PoluxFertilizerSpread.GroundAt(map, cell));
+                            TerrainDef ground = PoluxFertilizerSpread.GroundAt(map, cell);
+                            if (ground == null)
+                                return true;
+
+                            EcoQuestRules.TerrainStepIndex(
+                                ground.defName,
+                                ground.fertility,
+                                ground.natural,
+                                ground.IsWater,
+                                ground.isFoundation,
+                                ground.IsFloor,
+                                PoluxFertilizerSpread.HasMineableRock(map, cell),
+                                PoluxFertilizerSpread.IsMountainCell(map, cell, ground),
+                                out bool countsTowardLand);
+                            return !countsTowardLand;
                         });
                 }
                 catch (Exception ex)
