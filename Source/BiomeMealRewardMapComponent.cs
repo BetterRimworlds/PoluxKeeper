@@ -154,9 +154,13 @@ public sealed class BiomeMealRewardMapComponent : MapComponent
         if (recipient == null)
             return;
 
+        IntVec3 dropSpot = recipient.FindDropSpot();
+        if (!dropSpot.IsValid || !dropSpot.InBounds(recipient.map))
+            return;
+
         Faction empire = ImperialLogisticsUtility.GetEmpireFaction();
-        recipient.DeliverMeals(ThingDefOf.MealSurvivalPack, SurvivalMealsRemaining, 0, empire);
-        recipient.DeliverMeals(LavishMealDef ?? ThingDefOf.MealSurvivalPack, LavishMealsRemaining, 0, empire);
+        recipient.DeliverMeals(ThingDefOf.MealSurvivalPack, SurvivalMealsRemaining, 0, empire, dropSpot);
+        recipient.DeliverMeals(LavishMealDef ?? ThingDefOf.MealSurvivalPack, LavishMealsRemaining, 0, empire, dropSpot);
         queue.LoadState(0, 0, -1, -1);
     }
 

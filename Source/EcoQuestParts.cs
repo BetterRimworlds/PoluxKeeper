@@ -41,8 +41,6 @@ public sealed class QuestPart_PersistentEcoStatus : QuestPart
     {
         get
         {
-            if (!string.IsNullOrEmpty(frozenDescription))
-                return frozenDescription;
             Map liveMap = FindLiveMap();
             if (liveMap != null)
             {
@@ -173,7 +171,7 @@ public static class PersistentEcoQuestFactory
         return null;
     }
 
-    public static Quest FindExistingMapQuest(Map map)
+    public static Quest FindExistingMapQuest(Map map, bool includeHistorical = false)
     {
         if (map == null || Find.QuestManager == null)
             return null;
@@ -182,7 +180,7 @@ public static class PersistentEcoQuestFactory
         for (int i = 0; i < existing.Count; i++)
         {
             Quest q = existing[i];
-            if (q == null || q.Historical || q.root?.defName != QuestDefName)
+            if (q == null || (!includeHistorical && q.Historical) || q.root?.defName != QuestDefName)
                 continue;
 
             QuestPart_PersistentEcoStatus part = FindStatusPart(q);

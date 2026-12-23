@@ -167,24 +167,24 @@ public sealed class EcoQuestMapComponent : MapComponent
 
     internal void OnAbandon()
     {
-        if (ecoQuestCreated && !ecoQuestCompleted)
-        {
-            Quest q = (mapQuest != null && !mapQuest.Historical)
-                ? mapQuest
-                : PersistentEcoQuestFactory.FindExistingMapQuest(map);
-            if (q != null)
-            {
-                QuestPart_PersistentEcoStatus part = PersistentEcoQuestFactory.FindStatusPart(q);
-                string finalSummary = BuildLiveReportDescription(isFinalSnapshot: true);
-                PersistentEcoQuestFactory.FinalizeQuest(
-                    q,
-                    part,
-                    PersistentEcoQuestFactory.MapDisplayName(map),
-                    finalSummary,
-                    IsEcoQuestComplete());
-            }
-        }
+        if (!ecoQuestCreated)
+            return;
 
+        Quest q = mapQuest ?? PersistentEcoQuestFactory.FindExistingMapQuest(map, includeHistorical: true);
+        if (q != null)
+        {
+            QuestPart_PersistentEcoStatus part = PersistentEcoQuestFactory.FindStatusPart(q);
+            string finalSummary = BuildLiveReportDescription(isFinalSnapshot: true);
+            bool completed = ecoQuestCompleted || IsEcoQuestComplete();
+            PersistentEcoQuestFactory.FinalizeQuest(
+                q,
+                part,
+                PersistentEcoQuestFactory.MapDisplayName(map),
+                finalSummary,
+                completed);
+            if (completed)
+                ecoQuestCompleted = true;
+        }
     }
 
     public double GetTerraformingDoneFraction()
