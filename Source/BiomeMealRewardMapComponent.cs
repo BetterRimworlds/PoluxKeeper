@@ -87,36 +87,43 @@ public sealed class BiomeMealRewardMapComponent : MapComponent
         if (empire != null && empire.HostileTo(Faction.OfPlayer))
             return;
 
-        bool weatherBlocked = IsToxicRainActive();
+        if (IsToxicRainActive())
+            return;
+
+        IntVec3 dropSpot = FindDropSpot();
+        if (!dropSpot.IsValid || !dropSpot.InBounds(map))
+            return;
+
         int now = Find.TickManager?.TicksGame ?? 0;
 
         int survivalDrop = queue.TryTakeDueSurvivalDrop(
             now,
             settings.biomeSurvivalMealBatch,
             settings.biomeSurvivalMealCadenceDays,
-            weatherBlocked);
+            weatherBlocked: false);
         if (survivalDrop > 0)
-            DeliverMeals(ThingDefOf.MealSurvivalPack, survivalDrop, queue.SurvivalMealsRemaining, empire);
+            DeliverMeals(ThingDefOf.MealSurvivalPack, survivalDrop, queue.SurvivalMealsRemaining, empire, dropSpot);
 
         int lavishDrop = queue.TryTakeDueLavishDrop(
             now,
             settings.biomeLavishMealBatch,
             settings.biomeLavishMealCadenceDays,
-            weatherBlocked);
+            weatherBlocked: false);
         if (lavishDrop > 0)
         {
             ThingDef lavishDef = LavishMealDef ?? ThingDefOf.MealSurvivalPack;
-            DeliverMeals(lavishDef, lavishDrop, queue.LavishMealsRemaining, empire);
+            DeliverMeals(lavishDef, lavishDrop, queue.LavishMealsRemaining, empire, dropSpot);
         }
     }
 
-    private void DeliverMeals(ThingDef mealDef, int count, int remainingAfterDrop, Faction empire)
+    private void DeliverMeals(
+        ThingDef mealDef,
+        int count,
+        int remainingAfterDrop,
+        Faction empire,
+        IntVec3 dropSpot)
     {
         if (mealDef == null || count <= 0 || map == null)
-            return;
-
-        IntVec3 dropSpot = FindDropSpot();
-        if (!dropSpot.IsValid || !dropSpot.InBounds(map))
             return;
 
         var things = new List<Thing>();
