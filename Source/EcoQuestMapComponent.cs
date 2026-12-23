@@ -272,9 +272,9 @@ public sealed class EcoQuestMapComponent : MapComponent
             Vector2 size = Text.CalcSize(readout);
             float w = size.x + 20f;
             float h = size.y + 8f;
-            // Anchor near top-right below the pollution HUD bar.
-            float x = UI.screenWidth - w - 8f;
-            float y = 52f;
+            // Anchor near bottom-left, raised ~200px above the bottom edge.
+            float x = 8f;
+            float y = Mathf.Max(0f, UI.screenHeight - h - 200f);
             Rect rect = new Rect(x, y, w, h).Rounded();
             Widgets.DrawBoxSolid(rect, HudBackdropColor);
             Widgets.DrawHighlightIfMouseover(rect);
