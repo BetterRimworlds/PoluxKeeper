@@ -259,6 +259,34 @@ public static class PersistentEcoQuestFactory
         Find.LetterStack.ReceiveLetter(letter);
     }
 
+    public static void SendCompletionPopup(Map map, Quest quest, string completionSummary)
+    {
+        if (map == null)
+            return;
+
+        string label = MapDisplayName(map);
+        string title = "PoluxKeeper_EcoQuest_CompletedLetterLabel".Translate(label).ToString();
+        string body = "PoluxKeeper_EcoQuest_CompletedLetterBody".Translate(label, completionSummary).ToString();
+
+        if (Find.LetterStack != null)
+        {
+            LookTargets targets = map.Parent != null ? new LookTargets(map.Parent) : LookTargets.Invalid;
+            ChoiceLetter letter = LetterMaker.MakeLetter(
+                title,
+                body,
+                LetterDefOf.PositiveEvent,
+                targets,
+                relatedFaction: ImperialLogisticsUtility.GetEmpireFaction(),
+                quest: quest);
+            Find.LetterStack.ReceiveLetter(letter);
+        }
+
+        if (Find.WindowStack != null)
+        {
+            Find.WindowStack.Add(new Dialog_MessageBox(body, title: title));
+        }
+    }
+
     public static void FinalizeQuest(
         Quest quest,
         QuestPart_PersistentEcoStatus part,

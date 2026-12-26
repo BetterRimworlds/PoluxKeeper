@@ -18,6 +18,7 @@ public class Settings : ModSettings
 {
     public bool showFarZoomMarkers = false;
     public bool showPollutionHud = true;
+    public bool showUnterraformedOverlay = false;
     public bool pollutionHudPositionSet;
     public float pollutionHudAnchorX;
     public float pollutionHudAnchorY;
@@ -45,6 +46,7 @@ public class Settings : ModSettings
     {
         Scribe_Values.Look(ref showFarZoomMarkers, "brw.BetterRimworlds.PoluxKeeper.showFarZoomMarkers", false);
         Scribe_Values.Look(ref showPollutionHud, "brw.BetterRimworlds.PoluxKeeper.showPollutionHud", true);
+        Scribe_Values.Look(ref showUnterraformedOverlay, "brw.BetterRimworlds.PoluxKeeper.showUnterraformedOverlay", false);
         Scribe_Values.Look(ref pollutionHudPositionSet, "brw.BetterRimworlds.PoluxKeeper.pollutionHudPositionSet", false);
         Scribe_Values.Look(ref pollutionHudAnchorX, "brw.BetterRimworlds.PoluxKeeper.pollutionHudAnchorX", 0f);
         Scribe_Values.Look(ref pollutionHudAnchorY, "brw.BetterRimworlds.PoluxKeeper.pollutionHudAnchorY", 0f);
@@ -112,6 +114,7 @@ public class Settings : ModSettings
 
         listing_Standard.CheckboxLabeled("PoluxKeeper_ShowMarkers".Translate(), ref showFarZoomMarkers);
         listing_Standard.CheckboxLabeled("PoluxKeeper_ShowPollutionHud".Translate(), ref showPollutionHud);
+        listing_Standard.CheckboxLabeled("PoluxKeeper_ShowUnterraformedOverlay".Translate(), ref showUnterraformedOverlay);
         listing_Standard.CheckboxLabeled("PoluxKeeper_ShowTerraformerTendrils".Translate(), ref showTerraformerTendrils);
         listing_Standard.CheckboxLabeled("PoluxKeeper_EnableBiomeTransition".Translate(), ref enableBiomeTransition);
         listing_Standard.CheckboxLabeled("PoluxKeeper_ClearPollutionAreaInPoluxRadius".Translate(), ref clearPollutionAreaInPoluxRadius);

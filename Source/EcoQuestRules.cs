@@ -215,6 +215,110 @@ public static class EcoQuestRules
         return terraformingFraction >= 1.0 && remainingPollutionCells <= 0;
     }
 
+    /// <summary>
+    /// Marks every non-rock cell reachable via cardinal steps from any non-rock cell on the
+    /// four map borders. Sealed pockets enclosed inside mineable rock remain <c>false</c>.
+    /// </summary>
+    public static void MarkEdgeConnectedNonRockCells(
+        int width,
+        int height,
+        bool[] blockedByRock,
+        bool[] reachableOut,
+        int[] queueScratch)
+    {
+        int total = width * height;
+        if (width <= 0 || height <= 0 || blockedByRock == null || reachableOut == null || queueScratch == null
+            || blockedByRock.Length < total || reachableOut.Length < total || queueScratch.Length < total)
+        {
+            return;
+        }
+
+        Array.Clear(reachableOut, 0, total);
+        int head = 0;
+        int tail = 0;
+
+        for (int x = 0; x < width; x++)
+        {
+            int top = x;
+            if (!blockedByRock[top] && !reachableOut[top])
+            {
+                reachableOut[top] = true;
+                queueScratch[tail++] = top;
+            }
+
+            int bottom = (height - 1) * width + x;
+            if (!blockedByRock[bottom] && !reachableOut[bottom])
+            {
+                reachableOut[bottom] = true;
+                queueScratch[tail++] = bottom;
+            }
+        }
+
+        for (int z = 1; z < height - 1; z++)
+        {
+            int rowStart = z * width;
+            if (!blockedByRock[rowStart] && !reachableOut[rowStart])
+            {
+                reachableOut[rowStart] = true;
+                queueScratch[tail++] = rowStart;
+            }
+
+            int rowEnd = rowStart + width - 1;
+            if (!blockedByRock[rowEnd] && !reachableOut[rowEnd])
+            {
+                reachableOut[rowEnd] = true;
+                queueScratch[tail++] = rowEnd;
+            }
+        }
+
+        while (head < tail)
+        {
+            int idx = queueScratch[head++];
+            int x = idx % width;
+            int z = idx / width;
+
+            if (x > 0)
+            {
+                int n = idx - 1;
+                if (!blockedByRock[n] && !reachableOut[n])
+                {
+                    reachableOut[n] = true;
+                    queueScratch[tail++] = n;
+                }
+            }
+
+            if (x + 1 < width)
+            {
+                int n = idx + 1;
+                if (!blockedByRock[n] && !reachableOut[n])
+                {
+                    reachableOut[n] = true;
+                    queueScratch[tail++] = n;
+                }
+            }
+
+            if (z > 0)
+            {
+                int n = idx - width;
+                if (!blockedByRock[n] && !reachableOut[n])
+                {
+                    reachableOut[n] = true;
+                    queueScratch[tail++] = n;
+                }
+            }
+
+            if (z + 1 < height)
+            {
+                int n = idx + width;
+                if (!blockedByRock[n] && !reachableOut[n])
+                {
+                    reachableOut[n] = true;
+                    queueScratch[tail++] = n;
+                }
+            }
+        }
+    }
+
     public static NextMealDeliveryInfo ResolveNextMealDelivery(
         int nowTick,
         int survivalRemaining,

@@ -441,7 +441,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
         {
             areaFoggedPollutedScratch.Clear();
             unfoggedPollutedCount = InspectAreaPollution(
-                area, pollutionGrid, fogGrid, map.cellIndices, map.Size.x, map.Size.z, targetCells, areaFoggedPollutedScratch);
+                map, area, pollutionGrid, fogGrid, map.cellIndices, map.Size.x, map.Size.z, targetCells, areaFoggedPollutedScratch);
             if (unfoggedPollutedCount >= targetCells)
             {
                 areaFoggedPollutedScratch.Clear();
@@ -804,6 +804,7 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
     }
 
     private static int InspectAreaPollution(
+        Map map,
         Area_PollutionClear area,
         PollutionGrid pollutionGrid,
         FogGrid fogGrid,
@@ -833,6 +834,11 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             }
             else
             {
+                // Stock RimWorld colonists cannot clean pollution beneath
+                // impassable things (such as walls or toxifier generators).
+                if (map != null && cell.Impassable(map))
+                    continue;
+
                 unfoggedCount++;
                 if (unfoggedCount >= limit)
                     return unfoggedCount;
@@ -1204,6 +1210,9 @@ public sealed class AutoPollutionCleanupMapComponent : MapComponent, IAutoCleanS
             pendingSquareHiddenIndices.Add(activeCellIndices.CellToIndex(cell));
             return false;
         }
+
+        if (map != null && cell.Impassable(map))
+            return false;
 
         return true;
     }
